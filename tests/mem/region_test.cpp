@@ -624,8 +624,8 @@ __global__ void CheckWords(const std::uint32_t* data, std::size_t words,
 // ends; the ledger follows every move.
 void Lending() {
   auto pool = PagePool::ForDevice(0);
-  if (!pool->exportable()) {
-    std::puts("mem_region_test: pages not exportable; lending skipped");
+  if (!pool->cpu_mappable()) {
+    std::puts("mem_region_test: pages not CPU-mappable; lending skipped");
     return;
   }
   // Last case: stop the pool thread so it never borrows on its own (it does
