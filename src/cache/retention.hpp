@@ -115,6 +115,11 @@ struct RetentionRequest {
   bool persistable{true};
   // A speculative generated copy may replace only another unused frontier.
   bool optional_frontier{false};
+  // A disk-only capture (over budget, or refused RAM after eviction): the
+  // RAM records its tokens extend that have a disk copy are superseded by
+  // it, so byte pressure reclaims those before any other conversation's
+  // (see RetentionPolicy::Victim).
+  bool supersedes_prefixes{false};
 };
 // Caller serializes policy, index and history operations. Ledger and index
 // outlive this object; sink, if present, does too. Callbacks/sinks cannot
@@ -163,8 +168,6 @@ public:
   void SetDemotion(std::function<void(std::shared_ptr<const Checkpoint>)>);
   [[nodiscard]] bool IsUnusedFrontier(CheckpointId) const;
   void Touch(CheckpointId);
-  // A pinned restore may outlive its retention record.
-  [[nodiscard]] bool TryTouch(CheckpointId);
   void Remove(CheckpointId);
   [[nodiscard]] std::uint32_t Rank(CheckpointId) const;
   [[nodiscard]] std::size_t Size() const { return size_; }
