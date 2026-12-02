@@ -136,9 +136,6 @@ QwenDFlashGpuSnapshot::~QwenDFlashGpuSnapshot() {
   if (d_k_ != nullptr) {
     (void)hipFree(d_k_);
   }
-  if (d_v_ != nullptr) {
-    (void)hipFree(d_v_);
-  }
 }
 
 std::size_t QwenDFlashGpuSnapshot::PersistentPayloadBytes() const {
@@ -716,8 +713,10 @@ std::unique_ptr<QwenDFlashGpuSnapshot> QwenDFlashGpuExecutor::SaveSnapshot()
   if (bytes == 0) {
     return snapshot;
   }
-  HIP_CHECK(hipMalloc(&snapshot->d_k_, bytes));
-  HIP_CHECK(hipMalloc(&snapshot->d_v_, bytes));
+  // One owner for both frozen regions avoids a second device-wide allocation
+  // wait while a peer is prefilling. Persistent K/V layout is unchanged.
+  HIP_CHECK(hipMalloc(&snapshot->d_k_, snapshot->payload_bytes_));
+  snapshot->d_v_ = static_cast<float*>(snapshot->d_k_) + total_elements;
   auto* snapshot_k = static_cast<float*>(snapshot->d_k_);
   auto* snapshot_v = static_cast<float*>(snapshot->d_v_);
   for (std::size_t layer = 0; layer < snapshot->num_layers_; ++layer) {
