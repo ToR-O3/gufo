@@ -315,7 +315,9 @@ std::size_t Region::shared_pages() const {
 
 std::shared_ptr<SharedPage> Region::Share(std::size_t page,
                                           std::size_t end_byte) {
-  if (!pool_ || !shareable_ || !StateLedger::Process().LendingEnabled())
+  // Device-only sharing does not borrow cache pages. CPU-mapped lending
+  // may be unavailable even when the pool can share its device pages.
+  if (!pool_ || !shareable_ || !pool_->exportable())
     return nullptr;
   const std::lock_guard lock(mutex_);
   if (page >= pages_.size() || !mapped_[page] ||

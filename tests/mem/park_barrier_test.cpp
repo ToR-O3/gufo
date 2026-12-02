@@ -11,6 +11,7 @@
 #include "src/core/hip/state_page_pool.hpp"
 #include "src/core/hip/state_region.hpp"
 #include "src/core/hip/state_shared_page.hpp"
+#include "src/mem/ledger.hpp"
 #include "src/mem/remap_barrier.hpp"
 int main() {
   using namespace gufo::mem;
@@ -23,8 +24,10 @@ int main() {
   }
   const auto pool = PagePool::ForDevice(0);
   assert(pool && pool->exportable());
-  if (!pool->cpu_mappable())
+  if (!pool->cpu_mappable()) {
     assert(!CreateVmmLendableRange(kPageBytes));
+    assert(!StateLedger::Process().LendingEnabled());
+  }
   std::printf("device_page_sharing=1 cpu_page_lending=%d",
               pool->cpu_mappable());
   std::putchar(10);
