@@ -54,7 +54,8 @@ hipMemAllocationProp DeviceProp(int device) {
 
 // Pages that can be exported as device-memory files, so the RAM cache can
 // give its payload pages a CPU view. Probed once: the driver may refuse.
-bool SupportsExport(hipMemAllocationProp prop) {
+bool SupportsExport(hipMemAllocationProp prop, bool* cpu_mappable) {
+  *cpu_mappable = false;
   if (!platform::CanMapDeviceFiles())
     return false;
   prop.requestedHandleType = hipMemHandleTypePosixFileDescriptor;
@@ -82,7 +83,8 @@ bool SupportsExport(hipMemAllocationProp prop) {
     }
   }
   (void)hipMemRelease(handle);
-  return mapped;
+  *cpu_mappable = mapped;
+  return exported;
 }
 
 // Per pool, the copies and clears this thread queued: `failed` is set when
@@ -190,12 +192,14 @@ PagePool::PagePool(int device, std::function<bool(std::uint64_t)> may_create,
   if (hipMemGetInfo(&heap_free, &heap_total) != hipSuccess)
     (void)hipGetLastError();
   exportable_ = HeapCoversHost(heap_total, memory ? memory->total_bytes : 0) &&
-                SupportsExport(prop_);
+                SupportsExport(prop_, &cpu_mappable_);
   if (exportable_) {
     prop_.requestedHandleType = hipMemHandleTypePosixFileDescriptor;
-    StateLedger::Process().EnableLending();
-    SetLendableRangeFactory(&CreateVmmLendableRange);
     SetSharedRowsFactory(&CreateParkedRows);
+    if (cpu_mappable_) {
+      StateLedger::Process().EnableLending();
+      SetLendableRangeFactory(&CreateVmmLendableRange);
+    }
   }
   // Every demand-mapped region remaps addresses (RemapBarrier).
   InstallRemapBarrierDevice();

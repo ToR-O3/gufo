@@ -7,6 +7,7 @@
 #include <string>
 
 #include "src/core/hip/remap_barrier_device.hpp"
+#include "src/core/hip/state_lendable_range.hpp"
 #include "src/core/hip/state_page_pool.hpp"
 #include "src/core/hip/state_region.hpp"
 #include "src/core/hip/state_shared_page.hpp"
@@ -20,6 +21,13 @@ int main() {
     std::puts("page sharing unavailable");
     return 77;
   }
+  const auto pool = PagePool::ForDevice(0);
+  assert(pool && pool->exportable());
+  if (!pool->cpu_mappable())
+    assert(!CreateVmmLendableRange(kPageBytes));
+  std::printf("device_page_sharing=1 cpu_page_lending=%d",
+              pool->cpu_mappable());
+  std::putchar(10);
   std::string error;
   auto region = Region::Create({.row_bytes = kPageBytes, .rows = 1}, &error);
   assert(region && region->Ensure(1, &error) && region->SettleRemaps(&error));

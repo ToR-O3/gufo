@@ -295,7 +295,7 @@ std::shared_ptr<LendableRange> CreateVmmLendableRange(std::size_t bytes) {
     return nullptr;
   }
   auto pool = PagePool::ForDevice(device);
-  if (!pool || !pool->exportable())
+  if (!pool || !pool->cpu_mappable())
     return nullptr;
   const std::size_t reserved = RoundUpToPage(bytes);
   std::uint64_t freed_at = 0;
