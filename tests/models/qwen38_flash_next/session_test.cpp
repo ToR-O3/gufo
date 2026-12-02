@@ -2119,6 +2119,16 @@ int CheckDFlashPair(unsigned target_width) {
       const auto ids = model->Tokenize(prompts[i]);
       live[i] = open(ids);
       reference[i] = open(ids);
+      // Restore a used slot from frozen and serialized DFlash frontiers;
+      // the unchanged peer below remains an independent fresh-run control.
+      auto checkpoint = live[i]->SaveSnapshot(&error);
+      Require(checkpoint != nullptr, error);
+      std::vector<std::uint8_t> payload(checkpoint->SizeBytes());
+      Require(checkpoint->CopyTo(payload), "serialize DFlash frontier");
+      Require(live[i]->Sync(model->Tokenize(prompts[1 - i]), &error), error);
+      Require(mode == "greedy" ? live[i]->RestoreSnapshot(*checkpoint, &error)
+                               : live[i]->RestoreSnapshot(payload, &error),
+              error);
       sampling::SamplingConfig config;
       config.temperature = mode == "greedy" ? 0.0F : 0.65F;
       config.top_k = 8;
