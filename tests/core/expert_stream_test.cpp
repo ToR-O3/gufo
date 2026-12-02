@@ -14,7 +14,9 @@
 #include <thread>
 #include <vector>
 
+#include "src/core/hip/address_space.hpp"
 #include "src/core/hip/expert_stream/store.hpp"
+#include "src/core/hip/remap_barrier_device.hpp"
 #include "src/core/platform/mapped_file.hpp"
 #include "src/core/platform/os_info.hpp"
 #include "src/mem/ledger.hpp"
@@ -582,6 +584,124 @@ void TeardownSettlesReleasedRanges() {
         "teardown settles the released ranges");
 }
 
+// A class range reserved where another range gave back pages the device may
+// still reach (a region that ended) runs the remap barrier before its
+// first pages, as a state region does.
+void NewRangeSettlesFirst() {
+  if (!DevicePages())
+    return;
+  Model m(16, 2, {{3000}, {3000}});
+  Check(m.ok, "new range fixture");
+  if (!m.ok)
+    return;
+  uint64_t freed_at = 0;
+  void* const range =
+      gufo::mem::ReserveAddresses(gufo::mem::kPageBytes, &freed_at);
+  Check(range != nullptr, "new range reservation");
+  if (!range)
+    return;
+  gufo::mem::FreeAddresses(range, gufo::mem::kPageBytes,
+                           gufo::mem::RemapBarrier::Stamp());
+  Policy policy;
+  policy.cache_limit_bytes = 64 * m.Slot(0);
+  policy.log_tag = "expert_stream_test";
+  policy.ranking_source = "test ranking";
+  policy.ranking = {{0, 0, 2}, {0, 1, 1}};
+  const auto settles = gufo::mem::RemapBarrier::Stats().settles;
+  auto store = Store::Create(m.layout, policy);
+  Check(store != nullptr, "new range create");
+  if (!store)
+    return;
+  const uint64_t stage = uint64_t{3000} * policy.prefetch_stage_rows;
+  Check(store->Fit(stage + 2 * m.Slot(0)) && store->GetStats().cache_bytes > 0,
+        "new range fit");
+  Check(gufo::mem::RemapBarrier::Stats().settles > settles,
+        "a range reserved after pages were given back settles first");
+}
+
+// Regrowth whose remap barrier fails tries the barrier again only after a
+// back-off, not on every miss, and misses read correctly meanwhile.
+void FailedRegrowthBacksOff(int32_t* routes) {
+  if (!DevicePages())
+    return;
+  Model m(16, 2, {{3000}, {3000}});
+  Check(m.ok, "back-off fixture");
+  if (!m.ok)
+    return;
+  Policy policy;
+  policy.cache_limit_bytes = 64 * m.Slot(0);
+  policy.log_tag = "expert_stream_test";
+  policy.ranking_source = "test ranking";
+  policy.ranking = {{0, 0, 2}, {0, 1, 1}};
+  auto store = Store::Create(m.layout, policy);
+  Check(store != nullptr, "back-off create");
+  if (!store)
+    return;
+  Runner run{m, *store, routes};
+  const uint64_t stage = uint64_t{3000} * policy.prefetch_stage_rows;
+  Check(store->Fit(stage + 4 * m.Slot(0)) && store->Release(1) > 0 &&
+            store->Restore() > 0,
+        "back-off release and restore");
+  using gufo::mem::RemapBarrier;
+  RemapBarrier::SetTranslationFlush(+[]() noexcept { return false; });
+  const auto before = RemapBarrier::Stats();
+  bool read = true;
+  for (int pass = 0; pass < 4; ++pass)
+    read = read && run.Run(0, {4, 6}) && run.Run(1, {5, 7});
+  Check(read && store->GetStats().cache_bytes == 0,
+        "back-off misses read without growth");
+  // Each of the 8 calls tries to grow; the barrier runs on the first and
+  // then only once a back-off ended (100 ms, twice as long after each).
+  const uint64_t tries = RemapBarrier::Stats().unflushed - before.unflushed;
+  Check(tries >= 1 && tries < 8, "back-off skips the barrier on most misses");
+  gufo::mem::InstallRemapBarrierDevice();
+  // Past the last back-off.
+  std::this_thread::sleep_for(std::chrono::milliseconds(
+      50 + (100 << std::min<uint64_t>(tries > 0 ? tries - 1 : 0, 7))));
+  const auto hits = store->GetStats().hits;
+  Check(
+      run.Run(0, {4, 6}) && run.Run(0, {4, 6}) && store->GetStats().hits > hits,
+      "back-off regrows once it ends");
+}
+
+// While a back-off runs, a size class whose range is not reserved yet waits
+// as well: its range may need the barrier too.
+void NewClassWaitsForBackOff() {
+  if (!DevicePages())
+    return;
+  Model m(16, 2, {{3000}, {5000}});
+  Check(m.ok, "new class fixture");
+  if (!m.ok)
+    return;
+  Policy policy;
+  policy.cache_limit_bytes = 64 * m.Slot(1);
+  policy.log_tag = "expert_stream_test";
+  policy.ranking_source = "test ranking";
+  // One expert of each layer, and so of each size class.
+  policy.ranking = {{0, 0, 2}, {1, 0, 1}};
+  auto store = Store::Create(m.layout, policy);
+  Check(store != nullptr, "new class create");
+  if (!store)
+    return;
+  using gufo::mem::RemapBarrier;
+  RemapBarrier::SetTranslationFlush(+[]() noexcept { return false; });
+  // Pages given back before either class has its range.
+  uint64_t freed_at = 0;
+  void* const range =
+      gufo::mem::ReserveAddresses(gufo::mem::kPageBytes, &freed_at);
+  Check(range != nullptr, "new class reservation");
+  if (range)
+    gufo::mem::FreeAddresses(range, gufo::mem::kPageBytes,
+                             RemapBarrier::Stamp());
+  const auto before = RemapBarrier::Stats().unflushed;
+  const uint64_t stage = uint64_t{5000} * policy.prefetch_stage_rows;
+  (void)store->Fit(stage + 4 * m.Slot(1));
+  Check(store->GetStats().cache_bytes == 0, "new class fit maps nothing");
+  Check(RemapBarrier::Stats().unflushed - before == 1,
+        "a class without its range waits for the back-off");
+  gufo::mem::InstallRemapBarrierDevice();
+}
+
 int main() {
   int devices = 0;
   if (hipGetDeviceCount(&devices) != hipSuccess || devices == 0)
@@ -596,6 +716,9 @@ int main() {
   FailedPrepareCachesNothing(routes);
   PrefetchWindowWraps(routes);
   TeardownSettlesReleasedRanges();
+  NewRangeSettlesFirst();
+  FailedRegrowthBacksOff(routes);
+  NewClassWaitsForBackOff();
   InvalidLayouts();
   (void)hipFree(routes);
   return ok ? 0 : 1;

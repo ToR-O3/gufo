@@ -1,0 +1,20 @@
+{
+  "status": "rejected",
+  "reason": "No repeatable end-to-end improvement: combined allocation slower than original in two of three long-snapshot comparisons. No outputs or work counts diverged. All measurements retained.",
+  "revert_revision": "1601d03a0477c0a6458abbb705610edb06cb291b",
+  "original_snapshot_ms": [
+    392.433403,
+    382.30205,
+    353.428689
+  ],
+  "trial_snapshot_ms": [
+    453.901972,
+    354.306503,
+    397.97604900000005
+  ],
+  "v036_snapshot_ms": [
+    471.129546,
+    390.37417600000003,
+    368.763048
+  ]
+}

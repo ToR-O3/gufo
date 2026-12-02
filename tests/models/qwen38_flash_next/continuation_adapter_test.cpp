@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -239,6 +241,82 @@ void SameLogits(const qfn::Session& a, const qfn::Session& b) {
               std::memcmp(a.Logits().data(), b.Logits().data(),
                           a.Logits().size_bytes()) == 0,
           "restored next-step logits differ");
+}
+// Replay the measured prepared-cache boundary with the original chat input.
+// This isolates native prefill/restore/batching from HTTP cache scheduling.
+void CheckPreparedProse(const std::shared_ptr<qfn::Model>& model,
+                        const char* path) {
+  std::ifstream input(path);
+  Require(input.good(), "cannot read prepared prose input");
+  const std::string text{std::istreambuf_iterator<char>(input), {}};
+  namespace qt = gufo::tokenization;
+  const std::array messages{qt::ChatMessage{qt::ChatRole::kUser, text}};
+  std::string error;
+  const auto encoded = qt::QwenChatTemplate::RenderAndTokenize(
+      model->tokenizer(), messages, {.enable_thinking = false}, &error);
+  Require(encoded && encoded->size() == 2040, "expected 2040-token chat input");
+  const std::vector<std::int32_t> prompt(encoded->begin(), encoded->end());
+  auto baseline = model->CreateSession(gufo::core::SessionMode::kAutoregressive,
+                                       4096, &error);
+  Require(baseline && baseline->Sync(prompt, &error), error);
+  const auto expected = Decode(*baseline, 128);
+  qfn::ContinuationAdapter adapter(model, gufo::core::SessionMode::kSpeculative,
+                                   4096, {'p', 'r', 'o', 's', 'e'});
+  gufo::hip::TransferPool streams(2);
+  Guard first_guard, second_guard;
+  auto first = adapter.CreateSlot(first_guard);
+  auto second = adapter.CreateSlot(second_guard);
+  auto& a = adapter.GetSession(*first);
+  auto& b = adapter.GetSession(*second);
+  Checkpoint boundary;
+  const std::uint32_t points[] = {2032};
+  adapter.PrefillThrough(*first, prompt, points, [&](std::size_t) {
+    boundary = Capture(adapter, *first, streams);
+  });
+  Require(!boundary.positions.empty(), "boundary capture did not run");
+  Load(adapter, *second, boundary, streams);
+  Require(adapter.Validate(*second, boundary.positions), "boundary restore");
+  Require(b.Sync(prompt, &error), error);
+  SameLogits(a, b);
+  std::cout << "prepared prose: full and 2032+8 logits exact" << std::endl;
+  const auto ready = Capture(adapter, *second, streams);
+  for (unsigned stagger = 0; stagger < 3; ++stagger) {
+    (void)Decode(a, 1);
+    (void)Decode(b, 1);
+    Load(adapter, *first, ready, streams);
+    Require(adapter.Validate(*first, ready.positions), "first ready restore");
+    Load(adapter, *second, ready, streams);
+    Require(adapter.Validate(*second, ready.positions), "second ready restore");
+    SameLogits(a, b);
+    std::vector<sampling::TokenId> history(prompt.begin(), prompt.end());
+    sampling::SamplingConfig config{
+        .temperature = 0.0F, .top_k = 0, .top_p = 1.0F};
+    std::array samplers{sampling::SamplerState(config, history),
+                        sampling::SamplerState(config, history)};
+    std::array<qfn::Session*, 2> sessions{&a, &b};
+    std::array<std::vector<std::int32_t>, 2> outputs;
+    for (unsigned step = 0; outputs[0].size() < 128 || outputs[1].size() < 128;
+         ++step) {
+      std::array<qfn::Session::DecodeResult, 2> results;
+      std::vector<qfn::Session::DecodeRequest> requests;
+      for (std::size_t i = 0; i < 2; ++i) {
+        if (outputs[i].size() == 128 || (i == 1 && step < stagger))
+          continue;
+        requests.push_back({sessions[i], 128 - outputs[i].size(), &samplers[i],
+                            &results[i], false});
+      }
+      Require(qfn::Session::DecodeBatch(requests, &error), error);
+      for (std::size_t i = 0; i < 2; ++i)
+        outputs[i].insert(outputs[i].end(), results[i].tokens.begin(),
+                          results[i].tokens.end());
+    }
+    for (std::size_t i = 0; i < 2; ++i)
+      Require(outputs[i] == expected,
+              "prepared prose differs from fresh AR: stagger " +
+                  std::to_string(stagger) + " row " + std::to_string(i));
+    std::cout << "prepared prose: stagger=" << stagger
+              << " two restored MTP outputs exact=128" << std::endl;
+  }
 }
 // Cached keys keep the native rotation at every session factor. Rows captured
 // before and after the session moves past the native length must agree, and a
@@ -1101,6 +1179,8 @@ int main(int argc, char** argv) {
     argc = 6;
     argv = from_env.data();
   }
+  const bool prepared_prose =
+      argc == 7 && std::string_view(argv[5]) == "--prepared-prose";
   const bool guard_only =
       argc == 6 && std::string_view(argv[5]) == "--guard-only";
   const bool image_only =
@@ -1114,7 +1194,7 @@ int main(int argc, char** argv) {
   const bool yarn_only =
       argc == 6 && std::string_view(argv[5]) == "--yarn-only";
   if ((argc != 5 && !guard_only && !image_only && !in_pass_only &&
-       !policy_only && !reuse_only && !yarn_only) ||
+       !policy_only && !reuse_only && !yarn_only && !prepared_prose) ||
       std::string_view(argv[1]) != "--model" ||
       std::string_view(argv[3]) != "--mtp-model") {
     std::cerr << "Usage: continuation_adapter_test --model FIRST.gguf "
@@ -1139,9 +1219,17 @@ int main(int argc, char** argv) {
       CheckDynamicYarn(model, true);
       return 0;
     }
-    auto model = qfn::Model::Load(
-        argv[2], {.max_context = 16384, .mtp_model_path = argv[4]}, &error);
+    auto model =
+        qfn::Model::Load(argv[2],
+                         {.max_context = prepared_prose ? 4096U : 16384U,
+                          .mtp_model_path = argv[4],
+                          .decode_concurrency = prepared_prose ? 2U : 1U},
+                         &error);
     Require(bool(model), error);
+    if (prepared_prose) {
+      CheckPreparedProse(model, argv[6]);
+      return 0;
+    }
     if (policy_only) {
       CheckLearnedDraftPolicy(model);
       return 0;

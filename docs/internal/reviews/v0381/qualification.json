@@ -1,0 +1,291 @@
+{
+  "upstream_release": "v0.38.1",
+  "upstream_revision": "512920a9d4ea7146b1ef498c976cca7a38a57836",
+  "baseline_runtime": "53a217cb",
+  "production_revision": "d5bf8eb2cbfffc47bf06e2f452ea0785484c33e8",
+  "binary_sha256": "9964c3f8e0bf941b1a75678e7d4fb8987da2a49bfcc75efadaa7ee03d7e3f963",
+  "cpu": [
+    {
+      "test": "component_text_cache_test",
+      "exit_code": 0,
+      "seconds": 19.70714868500363
+    },
+    {
+      "test": "cache_retention_test",
+      "exit_code": 0,
+      "seconds": 0.13596437300293474
+    },
+    {
+      "test": "gguf_reader_test",
+      "exit_code": 0,
+      "seconds": 0.1866234689950943
+    },
+    {
+      "test": "ggml_dequant_test",
+      "exit_code": 0,
+      "seconds": 0.17563245800556615
+    },
+    {
+      "test": "qwen3_asr_checkpoint_test",
+      "exit_code": 0,
+      "seconds": 0.17290081399551127
+    },
+    {
+      "test": "qwen3_asr_config_test",
+      "exit_code": 0,
+      "seconds": 0.17707851299928734
+    },
+    {
+      "test": "qwen3_asr_loader_test",
+      "exit_code": 0,
+      "seconds": 0.17807288900075946
+    },
+    {
+      "test": "qwen38_flash_next_float_weights_test",
+      "exit_code": 0,
+      "seconds": 0.16896054900280433
+    },
+    {
+      "test": "qwen38_flash_next_native_quant_test",
+      "exit_code": 0,
+      "seconds": 0.17628668900579214
+    },
+    {
+      "test": "qwen38_flash_next_continuation_layout_test",
+      "exit_code": 0,
+      "seconds": 0.16765786999894772
+    },
+    {
+      "test": "qwen38_flash_next_continuation_identity_test",
+      "exit_code": 0,
+      "seconds": 0.09139631099969847
+    },
+    {
+      "test": "qwen38_flash_next_ngram_test",
+      "exit_code": 0,
+      "seconds": 1.5368724900035886
+    },
+    {
+      "test": "qwen38_flash_next_mtp_sampling_test",
+      "exit_code": 0,
+      "seconds": 0.26792426500469446
+    },
+    {
+      "test": "qwen38_flash_next_runner_options_test",
+      "exit_code": 0,
+      "seconds": 0.1859121360030258
+    },
+    {
+      "test": "qwen38_flash_next_config_test",
+      "exit_code": 0,
+      "seconds": 0.17350543700013077
+    }
+  ],
+  "gpu": [
+    {
+      "test": "cache-lending-pressure",
+      "exit_code": 0,
+      "seconds": 0.26541411799553316
+    },
+    {
+      "test": "float-upload",
+      "exit_code": 0,
+      "seconds": 1.1679042690011556
+    },
+    {
+      "test": "stage-seam",
+      "exit_code": 0,
+      "seconds": 215.9958488869961
+    },
+    {
+      "test": "dflash-scratch",
+      "exit_code": 0,
+      "seconds": 2.4227224470014335
+    },
+    {
+      "test": "mixed-hc",
+      "exit_code": 0,
+      "seconds": 2.2720263290029834
+    },
+    {
+      "test": "dense-dispatch",
+      "exit_code": 0,
+      "seconds": 2.32194431899552
+    },
+    {
+      "test": "hc-gdn-f16",
+      "exit_code": 0,
+      "seconds": 10.549254782999924
+    },
+    {
+      "test": "gdn",
+      "exit_code": 0,
+      "seconds": 8.041639611001301
+    },
+    {
+      "test": "mtp",
+      "exit_code": 0,
+      "seconds": 1.4695056679993286
+    },
+    {
+      "test": "native-quant",
+      "exit_code": 0,
+      "seconds": 10.149213641001552
+    },
+    {
+      "test": "native-expert",
+      "exit_code": 0,
+      "seconds": 1.3689974170047208
+    },
+    {
+      "test": "iq-expert",
+      "exit_code": 0,
+      "seconds": 0.716527471995505
+    },
+    {
+      "test": "routed-wmma",
+      "exit_code": 0,
+      "seconds": 203.01985773300112
+    },
+    {
+      "test": "swiglu-half",
+      "exit_code": 0,
+      "seconds": 0.7165150899963919
+    },
+    {
+      "test": "session-batch",
+      "exit_code": 0,
+      "seconds": 213.73667931400269
+    },
+    {
+      "test": "dflash-pair",
+      "exit_code": 0,
+      "seconds": 62.58816105599544
+    },
+    {
+      "test": "continuation-in-pass",
+      "exit_code": 0,
+      "seconds": 430.60033005900186
+    },
+    {
+      "test": "continuation-reuse",
+      "exit_code": 0,
+      "seconds": 55.77345207300095
+    }
+  ],
+  "additional_gpu": [
+    {
+      "test": "dflash-pair",
+      "exit_code": 0,
+      "seconds": 57.11891155100602
+    }
+  ],
+  "http": [
+    {
+      "profile": "ar",
+      "exit_code": 0,
+      "seconds": 438.7363713179948
+    },
+    {
+      "profile": "builtin",
+      "exit_code": 0,
+      "seconds": 379.4023977809993
+    },
+    {
+      "profile": "external-q8",
+      "exit_code": 0,
+      "seconds": 525.071746559006
+    },
+    {
+      "profile": "dflash2",
+      "exit_code": 0,
+      "seconds": 440.97989304600196
+    }
+  ],
+  "http_suites": {
+    "ar": {
+      "discovery": "passed",
+      "responses": "passed",
+      "conversation": "passed",
+      "structured": "passed",
+      "tool-streaming": "passed",
+      "sampling-ranges": "passed",
+      "long-context": "passed",
+      "text-cancel": "passed",
+      "thinking-tool-cancel": "passed",
+      "legacy-tool-cancel": "passed",
+      "cache-persist": "passed",
+      "disk-spacing": "passed",
+      "text-cancel-disk": "passed",
+      "thinking-tool-cancel-disk": "passed",
+      "legacy-tool-cancel-disk": "passed",
+      "cache-persist-disk": "passed",
+      "disk-spacing-disk": "passed"
+    },
+    "builtin": {
+      "discovery": "passed",
+      "responses": "passed",
+      "conversation": "passed",
+      "structured": "passed",
+      "tool-streaming": "passed",
+      "sampling-ranges": "passed",
+      "long-context": "passed",
+      "text-cancel": "passed",
+      "thinking-tool-cancel": "passed",
+      "legacy-tool-cancel": "passed",
+      "cache-persist": "passed",
+      "disk-spacing": "passed",
+      "text-cancel-disk": "passed",
+      "thinking-tool-cancel-disk": "passed",
+      "legacy-tool-cancel-disk": "passed",
+      "cache-persist-disk": "passed",
+      "disk-spacing-disk": "passed"
+    },
+    "external-q8": {
+      "discovery": "passed",
+      "responses": "passed",
+      "conversation": "passed",
+      "structured": "passed",
+      "tool-streaming": "passed",
+      "sampling-ranges": "passed",
+      "long-context": "passed",
+      "text-cancel": "passed",
+      "thinking-tool-cancel": "passed",
+      "legacy-tool-cancel": "passed",
+      "cache-persist": "passed",
+      "disk-spacing": "passed",
+      "text-cancel-disk": "passed",
+      "thinking-tool-cancel-disk": "passed",
+      "legacy-tool-cancel-disk": "passed",
+      "cache-persist-disk": "passed",
+      "disk-spacing-disk": "passed"
+    },
+    "dflash2": {
+      "discovery": "passed",
+      "responses": "passed",
+      "conversation": "passed",
+      "structured": "passed",
+      "tool-streaming": "passed",
+      "sampling-ranges": "passed",
+      "long-context": "passed",
+      "text-cancel": "passed",
+      "thinking-tool-cancel": "passed",
+      "legacy-tool-cancel": "passed",
+      "cache-persist": "passed",
+      "disk-spacing": "passed",
+      "text-cancel-disk": "passed",
+      "thinking-tool-cancel-disk": "passed",
+      "legacy-tool-cancel-disk": "passed",
+      "cache-persist-disk": "passed",
+      "disk-spacing-disk": "passed"
+    }
+  },
+  "formal_benchmark": "in progress",
+  "normal_adoption": "pending",
+  "unexecuted": [
+    "Windows native",
+    "NPU",
+    "image-input snapshot attachment",
+    "other real-model weight sets"
+  ]
+}

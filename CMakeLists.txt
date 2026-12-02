@@ -276,7 +276,8 @@ add_subdirectory(src/sched)
 add_subdirectory(src/mem)
 
 if (ENGINE_ENABLE_HIP)
-  add_library(gufo_mem_hip STATIC src/core/hip/state_page_pool.cpp
+  add_library(gufo_mem_hip STATIC src/core/hip/address_space.cpp
+    src/core/hip/state_page_pool.cpp
     src/core/hip/state_lendable_range.cpp src/core/hip/state_region.cpp
     src/core/hip/state_shared_page.cpp src/core/hip/scratch_arena.cpp
     src/core/hip/session_state.cpp src/core/hip/remap_barrier_device.cpp)

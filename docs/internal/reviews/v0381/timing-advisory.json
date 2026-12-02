@@ -1,0 +1,393 @@
+{
+  "scope": "DFlash2 original d5bf8eb2 vs v0.36 53a217cb. Three initial pairs plus three follow-up same-version controls, all retained. Failed allocation trial excluded from selected runtime comparison. No threshold changes.",
+  "margin_percent": 5,
+  "margin_ms": 10,
+  "diverged": [],
+  "phases": [
+    {
+      "group": "startup",
+      "key": "startup.init",
+      "label": "Process init",
+      "base": [
+        84.67939500405919,
+        71.1030460006441,
+        76.17710100021213,
+        95.73456900398014,
+        85.30104799865512,
+        75.38252900121734
+      ],
+      "head": [
+        76.64642600138905,
+        96.43885799596319,
+        76.58209199871635,
+        94.09048200177494,
+        95.94052399916109,
+        87.14935800526291
+      ],
+      "verdict": "noisy"
+    },
+    {
+      "group": "startup",
+      "key": "startup.weights",
+      "label": "Weights and model",
+      "base": [
+        38416.7,
+        37051.7,
+        37469.8,
+        40524.0,
+        34566.7,
+        42657.2
+      ],
+      "head": [
+        37087.9,
+        50567.9,
+        35698.4,
+        62858.4,
+        35395.4,
+        36738.3
+      ],
+      "verdict": "noisy"
+    },
+    {
+      "group": "startup",
+      "key": "startup.vision",
+      "label": "Vision sidecar",
+      "base": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "head": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "verdict": "missing"
+    },
+    {
+      "group": "startup",
+      "key": "startup.structured",
+      "label": "Structured output",
+      "base": [
+        70.3,
+        65.3,
+        57.2,
+        61.0,
+        58.3,
+        46.8
+      ],
+      "head": [
+        69.1,
+        61.1,
+        57.6,
+        53.6,
+        51.6,
+        54.7
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "startup",
+      "key": "startup.listen",
+      "label": "HTTP ready",
+      "base": [
+        3.03,
+        3.337,
+        2.556,
+        3.475,
+        2.927,
+        3.35
+      ],
+      "head": [
+        3.172,
+        3.767,
+        3.013,
+        3.665,
+        3.457,
+        3.005
+      ],
+      "verdict": "same",
+      "checked": true
+    },
+    {
+      "group": "short",
+      "key": "short.cache_restore_ms",
+      "label": "Cache restore",
+      "base": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "head": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "short",
+      "key": "short.prompt_ms",
+      "label": "Prefill",
+      "base": [
+        1529.690181,
+        1523.712035,
+        1560.944146,
+        1589.538636,
+        1577.541797,
+        1527.751067
+      ],
+      "head": [
+        1517.818975,
+        1529.905058,
+        1482.025794,
+        1520.277772,
+        1520.901168,
+        1570.388121
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "short",
+      "key": "short.predicted_ms",
+      "label": "Decode",
+      "base": [
+        2676.2815260000007,
+        2699.740533,
+        2733.218924,
+        2614.5505340000004,
+        2716.2671360000004,
+        2717.7326009999992
+      ],
+      "head": [
+        2516.1653850000002,
+        2519.9601339999995,
+        2564.785445,
+        2609.863398000001,
+        2599.4413200000004,
+        2555.5508370000002
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "short",
+      "key": "short.cache_snapshot_ms",
+      "label": "Cache snapshot",
+      "base": [
+        143.112269,
+        115.341367,
+        128.389722,
+        146.319137,
+        135.071122,
+        127.831754
+      ],
+      "head": [
+        132.969529,
+        125.841767,
+        134.28753,
+        165.006982,
+        118.543524,
+        134.164751
+      ],
+      "verdict": "noisy"
+    },
+    {
+      "group": "long",
+      "key": "long.cache_restore_ms",
+      "label": "Cache restore",
+      "base": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "head": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "long",
+      "key": "long.prompt_ms",
+      "label": "Prefill",
+      "base": [
+        10144.783566999999,
+        10088.65354,
+        10016.220545999999,
+        10002.334480000001,
+        10023.318287999999,
+        9973.832901
+      ],
+      "head": [
+        10058.712726,
+        9868.818822000001,
+        9755.320915,
+        9846.356187,
+        9898.34174,
+        9826.106734
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "long",
+      "key": "long.predicted_ms",
+      "label": "Decode",
+      "base": [
+        2314.447481,
+        2313.307522,
+        2371.842521,
+        2325.986983,
+        2407.2027359999997,
+        2342.0430359999996
+      ],
+      "head": [
+        2267.5382910000003,
+        2291.1917810000004,
+        2212.762278,
+        2269.1439180000007,
+        2245.7917030000003,
+        2213.9416119999996
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "long",
+      "key": "long.cache_snapshot_ms",
+      "label": "Cache snapshot",
+      "base": [
+        357.53417199999996,
+        390.40617900000007,
+        367.878291,
+        471.129546,
+        390.37417600000003,
+        368.763048
+      ],
+      "head": [
+        406.893795,
+        412.206349,
+        413.427545,
+        392.433403,
+        382.30205,
+        353.428689
+      ],
+      "verdict": "noisy"
+    },
+    {
+      "group": "resume",
+      "key": "resume.cache_restore_ms",
+      "label": "Cache restore",
+      "base": [
+        93.934293,
+        84.230931,
+        100.038621,
+        93.956902,
+        85.298236,
+        82.581649
+      ],
+      "head": [
+        95.010613,
+        98.262019,
+        72.848229,
+        101.007452,
+        89.530721,
+        92.882226
+      ],
+      "verdict": "noisy"
+    },
+    {
+      "group": "resume",
+      "key": "resume.prompt_ms",
+      "label": "Prefill",
+      "base": [
+        609.443029,
+        608.918922,
+        588.716313,
+        590.8082380000001,
+        730.558065,
+        592.473233
+      ],
+      "head": [
+        609.8140430000001,
+        600.001374,
+        580.593205,
+        581.467513,
+        579.240404,
+        604.0959789999999
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "resume",
+      "key": "resume.predicted_ms",
+      "label": "Decode",
+      "base": [
+        2123.554048,
+        2145.569809,
+        2105.8924729999994,
+        2109.1435899999997,
+        2197.0966149999995,
+        2129.9443439999995
+      ],
+      "head": [
+        2029.5355249999998,
+        2141.8360279999997,
+        2032.3952129999996,
+        2035.0084350000002,
+        2009.586084,
+        2064.4815599999997
+      ],
+      "verdict": "same"
+    },
+    {
+      "group": "resume",
+      "key": "resume.cache_snapshot_ms",
+      "label": "Cache snapshot",
+      "base": [
+        156.702805,
+        165.880009,
+        177.755851,
+        177.43177400000002,
+        179.019856,
+        172.590986
+      ],
+      "head": [
+        183.548839,
+        166.370517,
+        150.945643,
+        172.168894,
+        179.419215,
+        165.64106700000002
+      ],
+      "verdict": "noisy"
+    }
+  ],
+  "confirmed_slower": [],
+  "inconclusive": [
+    "startup.init",
+    "startup.weights",
+    "short.cache_snapshot_ms",
+    "long.cache_snapshot_ms",
+    "resume.cache_restore_ms",
+    "resume.cache_snapshot_ms"
+  ],
+  "interpretation": "A noisy phase is advisory and remains unqualified; this is not a global timing pass."
+}
