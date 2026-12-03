@@ -1,0 +1,40 @@
+{
+  "base_revision": "471425cc2bfae40fdb435c10f8e57d3d889400b8",
+  "observed_failure": "Fresh AR warmup, context 4096, returns state page access failed. HIP returns invalid argument before calling HSA.",
+  "root_cause": "ROCm 10.1 ValidateSubBufferCoverage continues after the requested range is covered. An adjacent GPU alias of registered host pages has a null SVM base and is incorrectly counted inside the range.",
+  "runtime_source": {
+    "sha": "2c66f9fc17b4c9e9bc62a46e04c00370731294f9",
+    "html_url": "https://github.com/ROCm/rocm-systems/blob/therock-10.1/projects/clr/hipamd/src/hip_vm.cpp",
+    "path": "projects/clr/hipamd/src/hip_vm.cpp"
+  },
+  "minimal_reproduction": {
+    "vmm_bytes": 4194304,
+    "registered_host_bytes": 4096,
+    "without_guard_access_rc": 1,
+    "with_guard_access_rc": 0
+  },
+  "product_change": "Reserve one additional unmapped 2 MiB guard page in each shared address-space reservation; release it with the reservation. No extra device pages or configuration switches.",
+  "regression_before": {
+    "exit_code": 1,
+    "seconds": 0.4747438670019619,
+    "expected_red": true,
+    "normal_container_unchanged": true,
+    "scope": "Small correctness test only; no performance measurement"
+  },
+  "regression_after": {
+    "exit_code": 0,
+    "seconds": 0.8018375849933363,
+    "passed": true,
+    "scope": "New host-alias boundary case and existing device-address cases; CPU lending unavailable is explicitly skipped. Built before formatting/comment-only edits and the added unsupported-device query."
+  },
+  "actual_failed_request": {
+    "max_tokens": 16,
+    "initial_success": true,
+    "corrected_failure": true,
+    "guard_interposition_success": true,
+    "guard_output_equals_initial": true,
+    "scope": "Diagnostic interposition only. New production binary validation is pending."
+  },
+  "formal_run": "v0381-remap-review-20261203 intentionally stopped after three access failures; all original logs retained",
+  "original_mtp_c2_mismatch_causality": "Unconfirmed; this newly reproduced access error is a separate failure."
+}

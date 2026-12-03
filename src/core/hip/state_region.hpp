@@ -82,7 +82,7 @@ public:
   // for a checkpoint, and regions that restore the checkpoint by mapping the
   // page instead of copying it. A user that must write shared rows calls
   // PrepareWrite() first. Only single-segment regions share pages, and only
-  // where the cache may hold device pages (StateLedger::LendingEnabled()).
+  // where the cache may hold device pages (PagePool::exportable()).
 
   /// The demand-mapped region whose range holds `address`, or null.
   [[nodiscard]] static std::shared_ptr<Region> Find(const void* address);

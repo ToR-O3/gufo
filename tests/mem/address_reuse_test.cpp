@@ -23,6 +23,7 @@
 #include "src/core/hip/state_page_pool.hpp"
 #include "src/core/hip/state_region.hpp"
 #include "src/core/hip/state_shared_page.hpp"
+#include "src/core/platform/pages.hpp"
 #include "src/mem/ledger.hpp"
 #include "src/mem/remap_barrier.hpp"
 
@@ -40,6 +41,54 @@ void Check(hipError_t status, const char* what) {
     std::fprintf(stderr, "%s: %s\n", what, hipGetErrorString(status));
     std::exit(1);
   }
+}
+
+// ROCm 10.1 can walk past a mapped range into the GPU alias of registered
+// host pages. That object has no SVM base, so it is counted inside the range
+// and access/unmap is rejected. Keep the host alias live through both calls.
+__global__ void WritePageStarts(std::uint32_t* data) {
+  data[blockIdx.x * (kPageBytes / sizeof(*data))] = 17 + blockIdx.x;
+}
+
+void RegisteredHostAliasAfterRange() {
+  constexpr std::size_t bytes = 2 * kPageBytes;
+  std::uint64_t freed_at = 0;
+  void* const base = ReserveAddresses(bytes, &freed_at);
+  assert(base != nullptr);
+  void* const host = gufo::platform::CommitZeroedPages(4096);
+  assert(host != nullptr);
+  Check(hipHostRegister(host, 4096, hipHostRegisterDefault), "host register");
+  hipMemAllocationProp prop{};
+  prop.type = hipMemAllocationTypePinned;
+  prop.location = {hipMemLocationTypeDevice, 0};
+  hipMemGenericAllocationHandle_t handles[2]{};
+  for (std::size_t i = 0; i < 2; ++i) {
+    Check(hipMemCreate(&handles[i], kPageBytes, &prop, 0), "create page");
+    Check(hipMemMap(static_cast<std::byte*>(base) + i * kPageBytes, kPageBytes,
+                    0, handles[i], 0),
+          "map page");
+  }
+  hipMemAccessDesc access{};
+  access.location = prop.location;
+  access.flags = hipMemAccessFlagsProtReadWrite;
+  Check(hipMemSetAccess(base, bytes, &access, 1), "access before host alias");
+  WritePageStarts<<<2, 1>>>(static_cast<std::uint32_t*>(base));
+  Check(hipDeviceSynchronize(), "write pages");
+  for (std::size_t i = 0; i < 2; ++i) {
+    std::uint32_t value = 0;
+    Check(hipMemcpy(&value, static_cast<std::byte*>(base) + i * kPageBytes,
+                    sizeof(value), hipMemcpyDeviceToHost),
+          "read page");
+    assert(value == 17 + i);
+  }
+  Check(hipMemUnmap(base, bytes), "unmap before host alias");
+  Check(hipHostUnregister(host), "host unregister");
+  gufo::platform::ReleaseCommittedPages(host, 4096);
+  for (const auto handle : handles)
+    Check(hipMemRelease(handle), "release page");
+  RemapBarrier::NoteRemap();
+  assert(RemapBarrier::Settle());
+  FreeAddresses(base, bytes, 0);
 }
 
 // Whether the ranges given back so far leave a new reservation clean.
@@ -190,6 +239,16 @@ void LendableRangeNotesRemap() {
 
 int main() {
   Check(hipSetDevice(0), "device");
+  int supported = 0;
+  Check(hipDeviceGetAttribute(
+            &supported, hipDeviceAttributeVirtualMemoryManagementSupported, 0),
+        "VMM support");
+  if (!supported) {
+    std::puts("mem_address_reuse_test: no VMM support; skipped");
+    return 0;
+  }
+  gufo::mem::InstallRemapBarrierDevice();
+  RegisteredHostAliasAfterRange();
   if (!gufo::mem::DemandMapped()) {
     std::puts("mem_address_reuse_test: no demand mapping; skipped");
     return 0;

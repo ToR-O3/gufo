@@ -113,7 +113,7 @@ class PagePark : public std::enable_shared_from_this<PagePark> {
 public:
   /// The process's park for `device`; null where regions are not
   /// demand-mapped or the cache may not hold device pages
-  /// (StateLedger::LendingEnabled()).
+  /// (PagePool::exportable()).
   [[nodiscard]] static std::shared_ptr<PagePark> ForDevice(int device);
 
   explicit PagePark(std::shared_ptr<PagePool> pool);
