@@ -1,40 +1,35 @@
 # カスタム台帳
 
-このforkのv0.38.1、製品コードd5bf8eb2に実装したカスタムをまとめています。モデル名ではなく重み形式と処理の役割を基準にしています。
+このforkのv0.39.0候補で使うカスタムと、各項目を残した形を示します。今回の実測範囲は[版別の検証記録](internal/reviews/v0390/README.ja.md)にまとめています。
 
-## 実装内容
+## v0.39.0で使うカスタム
 
-|対象|方針|実装と検証|
+方針は直前のv0.38.1候補を基準にしています。
+
+|対象|方針|実装|
 |---|---|---|
-|Q/IQ/Q2_0、Q5_0 expert|継続|追加形式を共通演算へ接続。独立量子化fixture、routed/paired演算を確認|
-|HCの層別形式判定|継続|実際の消費先ごとに判定。混在HCの数値検査|
-|HC/GDN F16入力再利用|調整|公式mix_next融合と共存。外部StagesへFP32入力を具体化し、alias guardとstage-seamを確認|
-|BF16 HC/PLE固定順序|継続|公式BF16処理をHC/PLEへ適用。幅・境界で丸めを保持|
-|浮動小数点重み|継続|形式・構造でアップロード。GGUFとhost shardを確認|
-|外部PLE|調整|公式WeightSourceの所有権へ接続。metadata、寿命、cache identity、外部Q8実入力を確認|
-|外部拡張API|調整|公式SURFACEへ追従し、追加形式・PLEの変更記録を保持。0.3.59、212パスを確認|
-|Q6_K出力MTP軽量化|調整|Q6_K→Q4_Kの厳密検査を保持。公式sketch選別へ接続し、独立丸めとbatch幅の一致を確認|
-|DFlash2共通backend・同時生成|継続|公式未対応のFlash-Next接続を保持。実提案・採用、2セッションとAR対照を確認|
-|DFlash2継続状態|調整|遅延GDN状態を保存・複製前に具体化。使用済みslotへ復元し新規実行とlogits・出力・RNGを比較|
-|WSL eager|継続|既採用のWSL条件とAMD_SERIALIZE_COPY=2を保持|
-|共有expert並行化・校正|調整|公式prefetch・MoE epilogue融合へ混在形式の経路を接続|
-|raw prompt整列checkpoint|継続|split-only adapterの現在状態に対するCaptureBytesを保持|
-|実メモリ圧力と断片化の区別|継続|host floor条件を保持。貸し出し回帰と実モデルで再利用を確認|
-|日本語ASR|継続|単一safetensorsとtied出力のロード。対象CPU fixtureを確認|
-|Windows CI取得補修|継続|ccache/vcpkg取得補修を保持。Windows実行は未検証|
+|Q/IQ/Q2_0、Q5_0 expert|調整|追加形式の演算を維持。Q2_0の64要素・18バイトを公式GGUFのブロック表に追加し、利用側も公式の行サイズ計算を使う。|
+|HCの層別形式判定|継続|HCの重み形式を実際に使う層ごとに判定する。|
+|HC/GDNのF16入力再利用|継続|共有できるF16入力を再利用し、外部Stagesへ渡すFP32入力とalias guardを保持する。|
+|BF16 HC/PLE|継続|HCとPLEの丸め順序を固定し、公式のBF16演算につなぐ。|
+|浮動小数点重み|継続|重み形式と構造に応じてGPUへアップロードする。|
+|外部PLE|継続|WeightSourceによる所有権、外部重みの寿命とキャッシュ識別を保持する。|
+|拡張API|調整|追加形式・外部PLEの契約記録を保持し、公開ヘッダーの依存一覧を現行配置に合わせる。|
+|Q6_K出力のMTP|継続|Q6_K→Q4_K変換の適用条件を保持し、公式のsketchで候補を選ぶ。|
+|Flash-Nextと27BのDFlash2|調整|Qwen共通のモデル読み込み・検証処理を保持。現行の型定義、ソース名、27Bのテスト用runnerとリンク先に合わせる。|
+|DFlash2の継続状態|継続|遅延GDN状態を保存・複製の前に具体化する。|
+|WSL eager|継続|WSLで採用している転送条件と AMD_SERIALIZE_COPY=2 を保持する。|
+|共有expert並行化・校正|継続|公式のprefetch・MoE epilogue融合に混在形式の演算を接続する。|
+|raw prompt整列checkpoint|継続|split-only adapterの現在状態から整列位置を保存する。|
+|メモリ圧力と断片化|調整|host floorを保持。公式の状態ページ修正と、WSL用のCPUマッピング判定・VMM末尾ガードを現行のHIP層にまとめる。|
+|日本語ASR|継続|単一safetensorsと、入力埋め込みを出力にも使う日本語モデルの読み込みを保持する。|
+|Windows CIの依存取得|調整|Windows製品ビルドのccache・vcpkg取得補修を維持。単体拡張の検査から、上流が使用をやめたvcpkgの取得補修を外す。|
 
-## 検証範囲
+gfx1151向けのHIPビルドは、固定したROCm 10.1コンパイラのVOPD命令生成を抑止します。対象は共有ライブラリと拡張を含むHIP翻訳単位です。
 
-主な実モデル検証はFlash-NextのUnsloth v3.1 IQ4_XS系です。対応コードがあることと、他の配布モデル・構造で実機検証したことは区別してください。Windows native、NPU、画像の実機合格をこの台帳から推定しないでください。
+## 関連資料
 
-CPU契約、対象GPU演算、実モデルの同時生成と継続、AR・内蔵PLE MTP・外部Q8 PLE MTP・DFlash2のHTTPを検証しています。検査数、測定結果、未確認範囲は[採否と検証記録](internal/reviews/v0381/README.ja.md)を参照してください。
-
-起動時だけの短縮より、通常の推論速度を優先します。公式で満たせる処理は公式へ寄せ、独自の再実装や不要なコピー・変換を増やしません。形式・処理に即した命名と既存コードの再利用を基本にします。
-
-## 詳細と履歴
-
-- [今回の採否・公式への統合・不採用試作・検証記録](internal/reviews/v0381/README.ja.md)
+- [v0.39.0の採否・実機検証](internal/reviews/v0390/README.ja.md)
+- [v0.38.1の採否・実機検証](internal/reviews/v0381/README.ja.md)
 - [バージョン別レポート](reports/README.md)
 - [共通ベンチ方針](benchmark-policy.md)
-
-過去の棚卸しは各版の記録を参照してください。この台帳へ過去の未採用案や当時の起動設定を混在させないようにします。
