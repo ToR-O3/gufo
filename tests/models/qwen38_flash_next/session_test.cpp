@@ -13,12 +13,12 @@
 #include <utility>
 #include <vector>
 
-#include "src/cli/serve/inference_backend.hpp"
-#include "src/cli/serve/text_model_runner.hpp"
 #include "src/families/qwen/draft_vocab/draft_vocab.hpp"
 #include "src/families/qwen/text/chat_template.hpp"
 #include "src/models/qwen38_flash_next/engine.hpp"
 #include "src/models/qwen38_flash_next/runner.hpp"
+#include "src/serving/text/inference_backend.hpp"
+#include "src/serving/text/text_model_runner.hpp"
 #include "tests/models/qwen27b/sampling_cases.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 
@@ -310,7 +310,8 @@ void CheckPrefillChunks(const std::shared_ptr<qfn::Model>& model) {
   for (const auto [length, boundary] :
        {std::pair{136U, 94U}, std::pair{136U, 103U}, std::pair{136U, 104U},
         std::pair{136U, 127U}, std::pair{136U, 128U}, std::pair{136U, 135U},
-        std::pair{2048U, 1025U}, std::pair{4096U, 2048U}}) {
+        std::pair{2040U, 2032U}, std::pair{2048U, 1025U},
+        std::pair{4096U, 2048U}}) {
     std::vector<std::int32_t> tokens(length);
     for (std::size_t i = 0; i < tokens.size(); ++i)
       tokens[i] = pattern[i % pattern.size()];
@@ -2119,6 +2120,16 @@ int CheckDFlashPair(unsigned target_width) {
       const auto ids = model->Tokenize(prompts[i]);
       live[i] = open(ids);
       reference[i] = open(ids);
+      // Restore a used slot from frozen and serialized DFlash frontiers;
+      // the unchanged peer below remains an independent fresh-run control.
+      auto checkpoint = live[i]->SaveSnapshot(&error);
+      Require(checkpoint != nullptr, error);
+      std::vector<std::uint8_t> payload(checkpoint->SizeBytes());
+      Require(checkpoint->CopyTo(payload), "serialize DFlash frontier");
+      Require(live[i]->Sync(model->Tokenize(prompts[1 - i]), &error), error);
+      Require(mode == "greedy" ? live[i]->RestoreSnapshot(*checkpoint, &error)
+                               : live[i]->RestoreSnapshot(payload, &error),
+              error);
       sampling::SamplingConfig config;
       config.temperature = mode == "greedy" ? 0.0F : 0.65F;
       config.top_k = 8;
@@ -2247,6 +2258,8 @@ int main(int argc, char** argv) {
       argc == 6 && std::string_view(argv[5]) == "--batch-only";
   const bool prefill_only =
       argc == 6 && std::string_view(argv[5]) == "--prefill-only";
+  const bool prefill_chunks_only =
+      argc == 6 && std::string_view(argv[5]) == "--prefill-chunks-only";
   const bool sampling_only =
       argc == 6 && std::string_view(argv[5]) == "--sampling-only";
   const bool cache_only =
@@ -2254,12 +2267,13 @@ int main(int argc, char** argv) {
   const bool eos_only = argc == 6 && std::string_view(argv[5]) == "--eos-only";
   if ((argc != 5 && !batch_only && !prefill_only && !sampling_only &&
        !cache_only && !eos_only && !execution_only && !lookup_only &&
-       !logprobs_only) ||
+       !logprobs_only && !prefill_chunks_only) ||
       std::string_view(argv[1]) != "--model" ||
       std::string_view(argv[3]) != "--mtp-model") {
     std::cerr
         << "Usage: session_test --model FIRST.gguf --mtp-model MTP.gguf "
-           "[--batch-only | --prefill-only | --sampling-only | "
+           "[--batch-only | --prefill-only | --prefill-chunks-only | "
+           "--sampling-only | "
            "--cache-only | --eos-only | --lookup-only | --logprobs-only | "
            "--execution-only TOKENS]\n";
     return 77;
@@ -2285,6 +2299,10 @@ int main(int argc, char** argv) {
         &error);
     Require(model != nullptr, error);
     CheckPreallocatedStateClaim(model);
+    if (prefill_chunks_only) {
+      CheckPrefillChunks(model);
+      return 0;
+    }
     if (logprobs_only) {
       CheckLogprobs(model);
       CheckServingEos(model);

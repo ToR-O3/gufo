@@ -31,6 +31,9 @@ def validate(manifest, names):
                          str(sorted(set(names) ^ set(manifest["suites"]))))
     tags = set(manifest["behaviors"])
     profiles = set(manifest["profiles"])
+    for name, profile in manifest["profiles"].items():
+        if not set(profile.get("suites", [])) <= set(names):
+            raise ValueError("Unknown suite for " + name)
     ids = set()
     for rule in [*manifest["rules"], {"id": "fallback", **manifest["fallback"]}]:
         if rule["id"] in ids:
@@ -96,6 +99,8 @@ def plan(manifest, paths, models=None, tier="full"):
                 in_scope = (model_filter is None or info["model"] in model_filter
                             or profile in model_filter)
                 for name, suite in manifest["suites"].items():
+                    if "suites" in info and name not in info["suites"]:
+                        continue
                     if profile not in suite.get("profiles", manifest["profiles"]):
                         continue
                     tags = set(suite["covers"] + suite["uses"])

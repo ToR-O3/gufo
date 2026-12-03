@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "src/core/quant/ggml_dequant.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
+#include "src/runtime/quant/ggml_dequant.hpp"
 #include "tests/models/qwen38_flash_next/iq_expert_test.hpp"
 
 namespace q = gufo::models::qwen38_flash_next::rocm;

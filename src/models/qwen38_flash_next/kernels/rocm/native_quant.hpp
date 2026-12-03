@@ -42,7 +42,7 @@ constexpr bool IsNativeQuantDense(core::GgmlType type) noexcept {
 constexpr bool NativeQuantDenseF16Route(core::GgmlType type,
                                         std::size_t outputs,
                                         std::size_t cols) noexcept {
-  const auto block = quant::QuantizedBlockElements(type);
+  const auto block = core::QuantizedBlockElements(type);
   return IsNativeQuantDense(type) && outputs > 512 && cols != 0 && block != 0 &&
          cols % block == 0;
 }

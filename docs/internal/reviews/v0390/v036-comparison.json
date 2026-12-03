@@ -1,0 +1,1108 @@
+{
+  "environment": "AlmaLinux-10 WSL / gfx1151 / ROCm 10.1",
+  "source_hashes": {
+    "v0.36.0": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    },
+    "53a217cb": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    },
+    "v0.37.0": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    },
+    "v0.38.1": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    },
+    "v0.39.0": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    },
+    "1c84f7da": {
+      "gdn": "bffcee7891859f07a66fd63b777b766dec3bb40892a04ccdf666d9412244369b",
+      "wrapper": "c633851b1166a331025a766686278287943b083d9e31f8f65d63fe63f93f3523",
+      "prep": "af32a86d70a5abfc6a1d2e4faa0a5fe8ae555e3bef67af95554e5ffd9837b0d2",
+      "epilogue": "f978e7f14fbe9550262b891e2ecc5adc6f603f7d226936e0f5f5073b1bc09205",
+      "last": "905147b9e76dec4aebaf727c70fb56189f3b53d9a080edb2cf53138f43f9a6ce",
+      "xor": "ea72d2d3474fc77c78ca617ca738ccb2d6c62c5e562138c149fb38a441f372ff"
+    }
+  },
+  "http": {
+    "v0.36.0": {
+      "revision": "53a217cbd8fc9a1a01d5081e91942fd6ecd764bc",
+      "engine_sha256": "914cbf23fc10ec49e545350c43319e210bb1d596d6e8f787b4a15ab7992ba09a",
+      "reference_sha256": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "C1": [
+        3,
+        3
+      ],
+      "C8": [
+        24,
+        24
+      ],
+      "observed_work": [
+        [
+          2040,
+          2040,
+          0,
+          128,
+          0
+        ]
+      ],
+      "physical_widths": [
+        8
+      ],
+      "matching_rounds": 3,
+      "matched_round_output_tokens_per_second": 97.28903270798253
+    },
+    "v0.39.0": {
+      "revision": "1c84f7dac0ae039e839d73e2115cd35ef94a87e4",
+      "engine_sha256": "589ec66c957a7f7015d4eb9c21d8126baf8fbff855b2fa12e2af043002b5dc27",
+      "reference_sha256": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "C1": [
+        3,
+        3
+      ],
+      "C8": [
+        23,
+        24
+      ],
+      "observed_work": [
+        [
+          2040,
+          2040,
+          0,
+          128,
+          0
+        ]
+      ],
+      "physical_widths": [
+        8
+      ],
+      "matching_rounds": 2,
+      "matched_round_output_tokens_per_second": 97.55482191367625
+    },
+    "v0.39.0-session-candidate": {
+      "revision": "81555e5ad3bce77817dac29df79e71004c468303",
+      "engine_sha256": "77613fe39ec1404923e298a030246b1ba9d1c1d40fbea4a2ad246f7005c8d0c9",
+      "reference_sha256": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "C1": [
+        3,
+        3
+      ],
+      "C8": [
+        24,
+        24
+      ],
+      "observed_work": [
+        [
+          2040,
+          2040,
+          0,
+          128,
+          0
+        ]
+      ],
+      "physical_widths": [
+        8
+      ],
+      "matching_rounds": 3,
+      "matched_round_output_tokens_per_second": 98.52642179555264
+    }
+  },
+  "isa": {
+    "product36 vs native36": {
+      "total_device_functions": 232,
+      "different_functions": 0,
+      "batched_gdn_bytes": [
+        3416,
+        3416
+      ],
+      "different_32bit_words_if_same_size": 0,
+      "batched_gdn_sha256": [
+        "abe2f1fcabcc18dab08cab72218aeda068ea467a04c4bf660dd2eb59946753e2",
+        "abe2f1fcabcc18dab08cab72218aeda068ea467a04c4bf660dd2eb59946753e2"
+      ]
+    },
+    "product39 vs native39": {
+      "total_device_functions": 332,
+      "different_functions": 0,
+      "batched_gdn_bytes": [
+        3408,
+        3408
+      ],
+      "different_32bit_words_if_same_size": 0,
+      "batched_gdn_sha256": [
+        "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e",
+        "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e"
+      ]
+    },
+    "product39 vs fence": {
+      "total_device_functions": 332,
+      "different_functions": 1,
+      "batched_gdn_bytes": [
+        3408,
+        3424
+      ],
+      "different_32bit_words_if_same_size": null,
+      "batched_gdn_sha256": [
+        "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e",
+        "56b570fb1567c213e45f93d87ce7ca1f6165ef7ff5bbd54e63e22ec0dd739d95"
+      ]
+    },
+    "product39 vs store-wait": {
+      "total_device_functions": 332,
+      "different_functions": 1,
+      "batched_gdn_bytes": [
+        3408,
+        3412
+      ],
+      "different_32bit_words_if_same_size": null,
+      "batched_gdn_sha256": [
+        "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e",
+        "a4db2c5fcd0313a94d9dabdd2837e403f6982fdcd52f91c078bd38dd03f8ae76"
+      ]
+    },
+    "store-wait vs same-size-control": {
+      "total_device_functions": 332,
+      "different_functions": 1,
+      "batched_gdn_bytes": [
+        3412,
+        3412
+      ],
+      "different_32bit_words_if_same_size": 1,
+      "batched_gdn_sha256": [
+        "a4db2c5fcd0313a94d9dabdd2837e403f6982fdcd52f91c078bd38dd03f8ae76",
+        "6fb3fe41034a2abd9f6abe94811a5da1eae5ed49531907b16d6f9726f922b97f"
+      ]
+    },
+    "store-wait vs release-product": {
+      "total_device_functions": 332,
+      "different_functions": 0,
+      "batched_gdn_bytes": [
+        3412,
+        3412
+      ],
+      "different_32bit_words_if_same_size": 0,
+      "batched_gdn_sha256": [
+        "a4db2c5fcd0313a94d9dabdd2837e403f6982fdcd52f91c078bd38dd03f8ae76",
+        "a4db2c5fcd0313a94d9dabdd2837e403f6982fdcd52f91c078bd38dd03f8ae76"
+      ]
+    },
+    "store-wait vs release": {
+      "total_device_functions": 332,
+      "different_functions": 1,
+      "batched_gdn_bytes": [
+        3412,
+        3408
+      ],
+      "different_32bit_words_if_same_size": null,
+      "batched_gdn_sha256": [
+        "a4db2c5fcd0313a94d9dabdd2837e403f6982fdcd52f91c078bd38dd03f8ae76",
+        "d60e0da4460d26bcb8c2cfb59f1f9025e93c5d23020df4c9e751342833be3987"
+      ]
+    }
+  },
+  "numerical": {
+    "compiler-23-oracle": {
+      "actual_test_sha256": "e39245201abc93436dec17bc31f48c49e3037ad6fb30761455352d47c057a270",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 164.3991357440009,
+        "loadavg": "2.87 7.24 9.14 6/1483 344439\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "compiler-23-stock": {
+      "actual_test_sha256": "d7d59c8a719c5e6d3c3654820537ee3d537ee4f018ec41ed6286bde99a4bd5b7",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 60.64278766799907,
+        "loadavg": "9.14 9.86 10.29 8/1608 337062\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 8,
+      "events": [
+        "prepared AR logits differ: row=7 step=70 width=4 max=0.267038"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "compiler-24-stock": {
+      "actual_test_sha256": "6ee048aacf982403c0f339355c32467ca5c178f6823a70d0c3dcd51e19ae2d0d",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 210.43963732799966,
+        "loadavg": "5.22 8.59 9.81 5/1504 339701\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "hip7-only": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/ivl6g6m6cas1027wynvzrkmm7hnrb8jg-rocm-comgr-24.0.0-rocm/lib/libamd_comgr.so.3.5.0": "b0a2c6f3812da33fe9f213e41511631bbe524ef5c230a9dff3a5909d9aa12798",
+          "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0": "87b54f2be14967dc443ce1b2b48a089b8221a5823d42b69ccf5dac83eed7cd7d",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.1.0": "c4e202bfda51e0f138d2d84ffc1b08c44a3573b3753602b276707a7cdb9ffb6a"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 1,
+        "seconds": 81.08347157800017,
+        "loadavg": "5.54 6.92 7.89 5/1463 352620\n"
+      },
+      "whole_replays_exact": 2,
+      "restored_rows_logged_exact": 24,
+      "events": [
+        "prepared AR logits differ: row=5 step=9 width=6 max=0.116834"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "rocr-base-oracle": {
+      "actual_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+      "runtime_evidence": {
+        "rocr_mapping": [
+          "/nix/store/ym4x29qyz0pr1r4qd82y2836bdycfl2f-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0"
+        ],
+        "rocr_sha256": "a2bf4f380a85db47d17517e879471428be5cf2158005319c32d12051c997fbd4",
+        "gufo_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+        "gufo_executable": "model-variants/baseline-checked",
+        "only_changed_environment_variable": "LD_PRELOAD"
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 87.99671987500005,
+        "loadavg": "7.07 7.70 8.23 16/1433 313115\n"
+      },
+      "whole_replays_exact": 1,
+      "restored_rows_logged_exact": 16,
+      "events": [
+        "GDN_MODEL_ORACLE field=4 corrected=4 replica_only=0 ambiguous=0",
+        "GDN_CAPTURE replay=1 tick=54 slot=5 step=14 gdn_layer_ordinal=8 field=4",
+        "REPAIR_VALIDATED tick=56 slot=5 repaired_step=14 exact_through_step=16"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "rocr-base-score": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "rocr_mapping": [
+          "/nix/store/ym4x29qyz0pr1r4qd82y2836bdycfl2f-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0"
+        ],
+        "rocr_sha256": "a2bf4f380a85db47d17517e879471428be5cf2158005319c32d12051c997fbd4",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "gufo_executable": "model-variants/baseline",
+        "only_changed_environment_variable": "LD_PRELOAD"
+      },
+      "result": {
+        "exit_code": 1,
+        "seconds": 170.1855014699995,
+        "loadavg": "3.61 7.45 8.45 6/1553 308509\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 40,
+      "events": [
+        "prepared AR logits differ: row=7 step=62 width=6 max=0.124749"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "rocr-patched-release-oracle": {
+      "actual_test_sha256": "1c5840249f32213ec1210af5be1b399f190cfae91398aa1ed97ba2eaaf23b80f",
+      "runtime_evidence": {
+        "rocr_mapping": [
+          "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0"
+        ],
+        "rocr_sha256": "87b54f2be14967dc443ce1b2b48a089b8221a5823d42b69ccf5dac83eed7cd7d",
+        "gufo_test_sha256": "1c5840249f32213ec1210af5be1b399f190cfae91398aa1ed97ba2eaaf23b80f",
+        "gufo_executable": "model-variants/release-order-checked",
+        "only_changed_environment_variable": "LD_PRELOAD"
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 163.76026606900086,
+        "loadavg": "3.21 6.36 7.68 6/1470 315123\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "rocr-patched-score": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "rocr_mapping": [
+          "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0"
+        ],
+        "rocr_sha256": "87b54f2be14967dc443ce1b2b48a089b8221a5823d42b69ccf5dac83eed7cd7d",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "gufo_executable": "model-variants/baseline",
+        "only_changed_environment_variable": "LD_PRELOAD"
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 201.53828940300082,
+        "loadavg": "2.64 5.95 7.76 5/1493 310582\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v036-gdn-oracle-repeat": {
+      "actual_test_sha256": "0e1787d9fda6c6d6fc2984c551bfa6941164ce436d230c764efd28cd4f3125c6",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 78.53000560500004,
+        "loadavg": "17.35 11.54 9.23 19/1601 320421\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 8,
+      "events": [
+        "GDN_MODEL_ORACLE field=4 corrected=4 replica_only=0 ambiguous=0",
+        "GDN_CAPTURE replay=0 tick=39 slot=4 step=20 gdn_layer_ordinal=8 field=4",
+        "REPAIR_VALIDATED tick=41 slot=4 repaired_step=20 exact_through_step=22"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v036-native-default": {
+      "actual_test_sha256": "24cdc016d92360a2f7e611284bf8236394ee6f4222f5dfcb3350331256adad39",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 139.01719682899966,
+        "loadavg": "3.02 4.38 4.28 5/1515 290844\n"
+      },
+      "whole_replays_exact": 3,
+      "restored_rows_logged_exact": 32,
+      "events": [
+        "prepared AR logits differ: row=5 step=9 width=6 max=0.120918"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v036-triple-complete": {
+      "actual_test_sha256": "97eafbcacd684c3b258c2ff3bae0feb5dc73f78c0462529b31fc4eca124b7d73",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 189.36097707200133,
+        "loadavg": "2.69 5.47 7.77 5/1476 349409\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [
+        "GDN_TRIPLE replay=0 tick=120 corrected=4 replica_only=0 ambiguous=0 other_fields=0",
+        "GDN_TRIPLE replay=2 tick=90 corrected=0 replica_only=4 ambiguous=0 other_fields=0"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v036-validated-complete": {
+      "actual_test_sha256": "b6c88c8f2b58a743be880dc9d2d874cb91b7a2fc0602f7e62c2c122666868234",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 178.20134250900082,
+        "loadavg": "5.23 10.78 10.77 7/1496 329450\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v036-validating-state": {
+      "actual_test_sha256": "0e1787d9fda6c6d6fc2984c551bfa6941164ce436d230c764efd28cd4f3125c6",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 177.4751582659992,
+        "loadavg": "6.79 7.99 6.96 9/1584 302472\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [
+        "GDN_MODEL_ORACLE field=4 corrected=0 replica_only=4 ambiguous=0"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-baseline-first": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 58.577151839999715,
+        "loadavg": "7.47 6.89 5.34 4/1570 291936\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 8,
+      "events": [
+        "prepared AR logits differ: row=7 step=39 width=8 max=0.119665"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-baseline-return": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 151.12911124099992,
+        "loadavg": "4.92 6.13 5.62 7/1528 296214\n"
+      },
+      "whole_replays_exact": 3,
+      "restored_rows_logged_exact": 32,
+      "events": [
+        "prepared AR logits differ: row=6 step=115 width=2 max=0.138663"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-control-same-size": {
+      "actual_test_sha256": "d2498f6aa4fc48b111689c582a4e46b8a5f7cca59a056d60b8eda2502faa477f",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 233.00640576800106,
+        "loadavg": "7.02 10.39 8.90 8/1610 305108\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-fence-first": {
+      "actual_test_sha256": "e2b9b307a29465f4671ca2b20b33bce816a9cc6c9a36cc44c90328a03b108d81",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 202.6261019880003,
+        "loadavg": "3.48 5.64 5.28 5/1528 294186\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-fence-return": {
+      "actual_test_sha256": "e2b9b307a29465f4671ca2b20b33bce816a9cc6c9a36cc44c90328a03b108d81",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 204.60648335800033,
+        "loadavg": "3.31 5.60 5.66 8/1526 299322\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-gdn-ops": {
+      "actual_test_sha256": "6df74bcffc067222790d99a7bd75ee00ab5034f2f0e5dee4c6fd14fa50e199e0",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 9.698199299999033,
+        "loadavg": "8.10 10.00 9.23 5/1520 306837\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 0,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-gdn-per-session": {
+      "actual_test_sha256": "9354b568ef927ec10e72d06e03ac56f4fd482d8944a6d715ef8acf5dde260689",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 199.4285731130003,
+        "loadavg": "2.21 5.15 7.02 9/1474 317701\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-gdn-read-copy": {
+      "actual_test_sha256": "98cf92a49e7a9ed1e066983f1ed67c83099770e8faafc6c8e6c80814d8e041fb",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 90.45720829099992,
+        "loadavg": "5.20 7.60 7.82 6/1539 319790\n"
+      },
+      "whole_replays_exact": 1,
+      "restored_rows_logged_exact": 16,
+      "events": [
+        "prepared AR logits differ: row=6 step=108 width=3 max=0.237021"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-gdn-read-inplace": {
+      "actual_test_sha256": "98cf92a49e7a9ed1e066983f1ed67c83099770e8faafc6c8e6c80814d8e041fb",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 110.00089985200066,
+        "loadavg": "7.96 7.91 7.88 4/1528 319072\n"
+      },
+      "whole_replays_exact": 2,
+      "restored_rows_logged_exact": 24,
+      "events": [
+        "prepared AR logits differ: row=4 step=6 width=5 max=0.135949"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-release-order": {
+      "actual_test_sha256": "fd3faa157a3531fa964769aa36e0f787ef87d8487a75a0a65f0fca8ed9895205",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 64.45052027999918,
+        "loadavg": "11.15 9.65 7.68 11/1571 302970\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 8,
+      "events": [
+        "prepared AR logits differ: row=6 step=10 width=7 max=0.236347"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-session-ar-first": {
+      "actual_test_sha256": "8b9a02fba59974afc471ee55d8c5f02bdbf0eda3f8b6c6ea34ab75a7b4dcc230",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 209.8248580540003,
+        "loadavg": "8.28 9.15 10.12 11/1618 332695\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-session-ar-return": {
+      "actual_test_sha256": "8b9a02fba59974afc471ee55d8c5f02bdbf0eda3f8b6c6ea34ab75a7b4dcc230",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 229.74239139400015,
+        "loadavg": "8.42 9.88 10.36 10/1595 334589\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-store-wait-first": {
+      "actual_test_sha256": "36c3a51f1955e30a01e84d86b441c6492dd282155685112bdcc72afc1d3183bd",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 214.72540297399973,
+        "loadavg": "8.45 7.12 6.31 8/1588 301293\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-store-wait-return": {
+      "actual_test_sha256": "36c3a51f1955e30a01e84d86b441c6492dd282155685112bdcc72afc1d3183bd",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 1,
+        "seconds": 174.2246616149987,
+        "loadavg": "6.74 9.90 9.15 6/1521 306440\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 40,
+      "events": [
+        "prepared AR logits differ: row=7 step=85 width=3 max=0.370167"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-triple-complete": {
+      "actual_test_sha256": "ea4d6df318b6a5a7fcd2a1423da1af1e02786dda0f295e907039bf45fb08568c",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 0,
+        "seconds": 180.3809912759989,
+        "loadavg": "2.76 6.13 8.39 7/1467 346135\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [
+        "GDN_TRIPLE replay=1 tick=138 corrected=0 replica_only=4 ambiguous=0 other_fields=0"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "v039-validated-complete": {
+      "actual_test_sha256": "8f35ab9f41e7e50448b2bcfafea0e5b23e12671b53dabcd3835767be4dceae00",
+      "runtime_evidence": {},
+      "result": {
+        "exit_code": 3,
+        "seconds": 106.19393182699969,
+        "loadavg": "8.90 11.96 10.77 9/1563 326298\n"
+      },
+      "whole_replays_exact": 1,
+      "restored_rows_logged_exact": 16,
+      "events": [
+        "GDN_CONTINUOUS replay=1 tick=47 corrected=4 replica_only=0 ambiguous=0 other_fields=0",
+        "GDN_CONTINUOUS replay=1 tick=129 corrected=3 replica_only=0 ambiguous=1 other_fields=0"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-dxg101": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libhsa-runtime64.so.1.18.70203": "7d2149819a73eee2b857068332e9fad8925924eeb8dc68ccefcb199ab1b2d1f7",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/opt/rocm/lib/librocdxg.so.1.1.0": "c4e202bfda51e0f138d2d84ffc1b08c44a3573b3753602b276707a7cdb9ffb6a"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 1,
+        "seconds": 1.8707923550009582,
+        "loadavg": "6.29 7.66 9.20 6/1486 344693\n"
+      },
+      "whole_replays_exact": 0,
+      "restored_rows_logged_exact": 0,
+      "events": [
+        "weight upload staging allocation failed"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-oracle": {
+      "actual_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline-checked",
+        "gufo_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libhsa-runtime64.so.1.18.70203": "7d2149819a73eee2b857068332e9fad8925924eeb8dc68ccefcb199ab1b2d1f7",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.2.0": "c6d89b654005d3b73f746ca6daf9aa8aec09eb4323460fadfbf9734a35ac216c"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 132.1470481489996,
+        "loadavg": "10.55 12.42 10.61 13/1546 324829\n"
+      },
+      "whole_replays_exact": 4,
+      "restored_rows_logged_exact": 32,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-return": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libhsa-runtime64.so.1.18.70203": "7d2149819a73eee2b857068332e9fad8925924eeb8dc68ccefcb199ab1b2d1f7",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.2.0": "c6d89b654005d3b73f746ca6daf9aa8aec09eb4323460fadfbf9734a35ac216c"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 143.78472907600008,
+        "loadavg": "5.38 6.45 7.83 3/1469 352125\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-rocr10-dxg10": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/librocprofiler-register.so.0.6.0": "1a23a2b5a62dc7feee9259b9a307bca94caef7cfbaebc7b1b20a0289ed7e69f0",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0": "87b54f2be14967dc443ce1b2b48a089b8221a5823d42b69ccf5dac83eed7cd7d",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.1.0": "c4e202bfda51e0f138d2d84ffc1b08c44a3573b3753602b276707a7cdb9ffb6a"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 148.04554096299944,
+        "loadavg": "2.47 5.08 6.96 7/1475 354536\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-rocr10-dxg10-oracle": {
+      "actual_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline-checked",
+        "gufo_test_sha256": "c3c591c48396bc126955c1e164aafc6124ea8d172b2f8e96ef20b7d5b3e64d1b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/librocprofiler-register.so.0.6.0": "1a23a2b5a62dc7feee9259b9a307bca94caef7cfbaebc7b1b20a0289ed7e69f0",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0": "87b54f2be14967dc443ce1b2b48a089b8221a5823d42b69ccf5dac83eed7cd7d",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.1.0": "c4e202bfda51e0f138d2d84ffc1b08c44a3573b3753602b276707a7cdb9ffb6a"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 80.7834688769999,
+        "loadavg": "6.08 6.39 7.27 4/1482 356813\n"
+      },
+      "whole_replays_exact": 1,
+      "restored_rows_logged_exact": 16,
+      "events": [
+        "GDN_MODEL_ORACLE field=4 corrected=4 replica_only=0 ambiguous=0",
+        "GDN_CAPTURE replay=1 tick=163 slot=7 step=95 gdn_layer_ordinal=1 field=4",
+        "REPAIR_VALIDATED tick=165 slot=7 repaired_step=95 exact_through_step=97"
+      ],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    },
+    "vendor723-stock": {
+      "actual_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+      "runtime_evidence": {
+        "gufo_executable": "model-variants/baseline",
+        "gufo_test_sha256": "25589e965234ff79b0cc69a6cfeb8002fc9b1eb172d2a23f7429e8fea0f3ad2b",
+        "mapped_sha256": {
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libhsa-runtime64.so.1.18.70203": "7d2149819a73eee2b857068332e9fad8925924eeb8dc68ccefcb199ab1b2d1f7",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7.2.70203": "770eb323b8e2c48514fde3e2b319985b37f8ebc8e6593f5c05487a8a7a7684ac",
+          "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100": "9311fe90b743e27b5c05605a3afe46bffcba857566679c2e1e4fb377dd0288f9",
+          "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100": "9f3721a7154ff26de83b292b9e083e7dda8e3821ece4324bf6961f271fd332df",
+          "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamd_comgr.so.3.0.0": "cbae40b0e4fdeb6c1dab7d2b187260bcc9f402e37de2f819044648c4bd459605",
+          "/usr/lib/libdxcore.so": "83d1671a839bcf71709349e77cd68341515df2e63080765618876996a0f4190c",
+          "/opt/rocm/lib/librocdxg.so.1.2.0": "c6d89b654005d3b73f746ca6daf9aa8aec09eb4323460fadfbf9734a35ac216c"
+        },
+        "verified_core_runtime": true,
+        "verified_dxg": true
+      },
+      "result": {
+        "exit_code": 0,
+        "seconds": 161.65229401800025,
+        "loadavg": "10.66 12.42 10.19 15/1587 322848\n"
+      },
+      "whole_replays_exact": 6,
+      "restored_rows_logged_exact": 48,
+      "events": [],
+      "ready_after": {
+        "status": "ready",
+        "model": "Qwen3.8-FN-UD-IQ4_XS"
+      }
+    }
+  },
+  "hardware_and_input": {
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "dxg_device": true,
+    "kfd_device": false,
+    "render_device": "/sys/devices/faux/vgem",
+    "model_config": {
+      "model": "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+      "mtp": "/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+      "mode": "mtp"
+    },
+    "input_file_sha256": "93945d40fdbc2aa69ecdcaf8c36552788c7f8e756a1b4c863d2aae43683f3383",
+    "docker_images": {
+      "tor-o3/gufo:v0.39.0-wsl-1c84f7da-rocm101": "sha256:617b954cafcda32a0396afa7c83252beea007a450a0556f25d7487599bd7a819",
+      "tor-o3/gufo:v0.36.0-wsl-53a217cb-rocm101": "sha256:0c64326448bbaa0c77698afa7d47c6de69852a5c3e7718cdcfa7ffffc8e8305b"
+    }
+  },
+  "finite_replay_limits": {
+    "stock": 6,
+    "old_native": 4,
+    "fp64_oracle": 4,
+    "restricted_session_candidate": 6
+  },
+  "mixed_library_abi_before_gpu": {
+    "hip7_on_rocr10": {
+      "preload": "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libamdhip64.so.7",
+      "loader": 0,
+      "bound_before_gpu": true,
+      "program_status": 77
+    },
+    "rocr7_on_hip10": {
+      "preload": "/diag/vendor-723/root/opt/rocm-7.2.3/lib/libhsa-runtime64.so.1",
+      "loader": 0,
+      "bound_before_gpu": false,
+      "program_status": 127
+    }
+  },
+  "compiler_recurrence_control": {
+    "clang23": {
+      "recurrence_sha256": "74faef0232b601847016435ad48d2e8db822109f12807a7fc8c1ab0ea67fcbf0",
+      "model_sha256": "d7d59c8a719c5e6d3c3654820537ee3d537ee4f018ec41ed6286bde99a4bd5b7"
+    },
+    "clang24": {
+      "recurrence_sha256": "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e",
+      "model_sha256": "6ee048aacf982403c0f339355c32467ca5c178f6823a70d0c3dcd51e19ae2d0d"
+    },
+    "product39": "41fab7e9e241bd6fabf38cb9a56ec7158cb3dbffcd5e989cd0f7a50b27f86f0e",
+    "control_bitwise_equal": true,
+    "different": true,
+    "dispatch_comparison": {
+      "shared": 331,
+      "shared_bit_identical": 319,
+      "removed": [
+        "_ZN4gufo6models17qwen38_flash_next4rocm12_GLOBAL__N_19GdnKernelILb1EEEvPKfS6_S6_S6_S6_S6_PfS7_NS2_12RollbackRowsEjjjPKNS2_12GdnBatchItemEjNS2_13GdnCheckpointE"
+      ],
+      "additional": [],
+      "pc_relative_address_instructions": 28,
+      "same_target_name_offset_size_and_data_sha256": 28,
+      "referenced_constants": [
+        "_ZN4gufo6models17qwen38_flash_next4rocm10iq_prefillL11iq3xxs_gridE",
+        "_ZN4gufo6models17qwen38_flash_next4rocm10iq_prefillL12ksigns_iq2xsE",
+        "_ZN4gufo6models17qwen38_flash_next4rocm10iq_prefillL9iq2s_gridE",
+        "_ZN4gufo6models17qwen38_flash_next4rocm10iq_prefillL9iq3s_gridE"
+      ]
+    }
+  },
+  "session_candidate_source": {
+    "base_revision": "81555e5ad3bce77817dac29df79e71004c468303",
+    "kind": "diagnostic single-token AR fallback",
+    "source": "src/models/qwen38_flash_next/kernels/rocm/batch.cpp",
+    "dirty": true,
+    "source_sha256": "b31a730654660ffcd3f21e66113788c66551bfee60d6505de520a88363d3ca2a",
+    "patch_sha256": "107c38de986b8118f90b58c2118940c19ab4d27f77c38a5d42469d179d38334a"
+  },
+  "session_candidate_qualification": {
+    "native_first": 0,
+    "native_repeat": 0,
+    "http": 0,
+    "http_verify": 0
+  },
+  "session_candidate_format": {
+    "exit_code": 0,
+    "same_source_tokens_as_native_test": true
+  },
+  "candidate_release": {
+    "exit_code": 0,
+    "seconds": 772.9551213219984
+  },
+  "diagnostic_sources_sha256": {
+    "model-variants/numeric-check.cpp": "d372e30ce6939685ad03a2c8bbae493f374c26d37b817105ee2a6332b7c0de74",
+    "model-variants/continuous-check.cpp": "48c53149bba724eedc5683f73c14cdc521af33a76151a639963a6731467ed288",
+    "model-variants/triple-check.cpp": "f759ee54481f1b40e53c56780fac32ed4a4882350065b5b169c2d74c663d807a",
+    "native36/numeric-main.cpp": "568f66a97667e92f8d77cff0c752c56460b3a9d3c1fce110525cfd7c742aeb1e",
+    "model-variants/read-source.cpp": "a396d62fe616ae63f199575f3629acbbe6a04f3603eaeecb53f472305dfbe489",
+    "model-variants/paired-recurrence.cpp": "ee45227ac1030eb13a8cf8330181c4bbd36a77cda0e0b069109fb9aeca765c45"
+  },
+  "signed_vendor_manifest": {
+    "comgr": {
+      "Version": "3.0.0.70203-90~24.04",
+      "Filename": "pool/main/c/comgr/comgr_3.0.0.70203-90~24.04_amd64.deb",
+      "SHA256": "8b06233cf94891404a1485f435045edafa842441e3d6358b1fa5f9783ea540c2",
+      "Size": "58023510"
+    },
+    "hip-runtime-amd": {
+      "Version": "7.2.53211.70203-90~24.04",
+      "Filename": "pool/main/h/hip-runtime-amd/hip-runtime-amd_7.2.53211.70203-90~24.04_amd64.deb",
+      "SHA256": "a23c99e2f0ebf7c1287417a6dca63643670d54fd94380122674fba80686edeea",
+      "Size": "13373510"
+    },
+    "hsa-rocr": {
+      "Version": "1.18.0.70203-90~24.04",
+      "Filename": "pool/main/h/hsa-rocr/hsa-rocr_1.18.0.70203-90~24.04_amd64.deb",
+      "SHA256": "6c8ac83309637e162ed26eb8c97fdf347e6fc6d9700914d75650e85397c1821e",
+      "Size": "1661214"
+    },
+    "rocm-core": {
+      "Version": "7.2.3.70203-90~24.04",
+      "Filename": "pool/main/r/rocm-core/rocm-core_7.2.3.70203-90~24.04_amd64.deb",
+      "SHA256": "372cce4b73ba244a1b93147f1e3fde111e41506e59ea0d04a23d284666f6d0e2",
+      "Size": "32688"
+    },
+    "rocprofiler-register": {
+      "Version": "0.6.0.70203-90~24.04",
+      "Filename": "pool/main/r/rocprofiler-register/rocprofiler-register_0.6.0.70203-90~24.04_amd64.deb",
+      "SHA256": "ebb06aec60237fd853ca42b2c2fceab2739db8f1ba9c08afc625dc9d1a4f91ef",
+      "Size": "242884"
+    }
+  },
+  "case_definitions": {
+    "exact_replay": "8 rows, 128 generated steps each, full vocabulary logits bitwise equal by memcmp to a single row; width varies 1 to 8",
+    "nonzero_numeric_exit": "inspect the retained event; an execution failure is not a logit mismatch",
+    "validation": "FP64 selects a correct FP32 value among disagreeing copies. The continuous checker rejects ambiguous state and other-field mismatches.",
+    "vendor": "7.2.3 HIP, ROCr and COMGR with alternate 1.2.0 DXG. ROCm 10.1 BLAS and original compiler/host driver retained."
+  },
+  "normal_service_final": {
+    "image": "tor-o3/gufo:v0.36.0-wsl-53a217cb-rocm101",
+    "image_id": "sha256:0c64326448bbaa0c77698afa7d47c6de69852a5c3e7718cdcfa7ffffc8e8305b",
+    "ready": {
+      "status": "ready",
+      "model": "Qwen3.8-FN-UD-IQ4_XS"
+    },
+    "diagnostic_gpu_containers": []
+  }
+}

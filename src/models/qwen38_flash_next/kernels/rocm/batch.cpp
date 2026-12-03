@@ -3,10 +3,10 @@
 #include <bit>
 #include <cstring>
 #include <gufo/ext/experimental/managed_alloc.hpp>
+#include <gufo/ext/families/qwen/draft_vocab/draft_vocab.hpp>
 #include <stdexcept>
 
 #include "qfn_mmq.h"
-#include "src/families/qwen/draft_vocab/draft_vocab.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/native_quant.hpp"
@@ -774,7 +774,7 @@ bool Executor::QuantizeBatch(const float* x, std::uint32_t rows,
 
 bool Executor::DenseBatch(const DeviceTensor& w, const float* x, float* out,
                           std::uint32_t rows, std::string* error) const {
-  if (rows <= kDecodeRows)
+  if (rows <= kDecodeRows || w.format_state != nullptr)
     return Dense(w, x, out, rows, error);
   if (IsNativeQuantDense(w.type)) {
     NativeQuantDense(w.data, w.type, x, nullptr, out, rows, w.rows, w.cols,
@@ -944,6 +944,10 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
       (wide && items.size() != 1)) {
     return Fail(error, "decode batch must contain 1..8 sessions");
   }
+  // These passes read the recurrent state as it is.
+  for (const auto& item : items)
+    if (item.session != nullptr && !MaterializeGdn(*item.session, error))
+      return false;
   std::array<std::uint32_t, kBatchSessions> offsets{};
   std::array<bool, kBatchSessions> sparse{};
   std::array<std::uint32_t, kBatchSessions> complete{};
@@ -1075,8 +1079,12 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
              error)) {
     return false;
   }
-  const bool batch_gdn =
-      items.size() > 1 && c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
+  const bool single_token_ar =
+      max_tokens == 1 &&
+      std::none_of(items.begin(), items.end(),
+                   [](const auto& item) { return item.speculative; });
+  const bool batch_gdn = items.size() > 1 && !single_token_ar &&
+                         c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
   if (batch_gdn) {
     const std::size_t bytes =
         std::size_t{c.num_layers} * kBatchSessions * sizeof(GdnBatchItem);

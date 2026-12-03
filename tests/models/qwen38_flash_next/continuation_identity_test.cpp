@@ -2,7 +2,7 @@
 
 #include <sstream>
 
-#include "src/core/speculative/speculative_verifier.hpp"
+#include "src/runtime/speculative/speculative_verifier.hpp"
 #include "tests/support/continuation_identity.hpp"
 
 namespace identity_test {
@@ -36,15 +36,18 @@ void Validation() {
   const auto embedded = QwenFlashNextCompatibilityIdentity(
       artifact, draft, true, 4096, 4, 1, "absolute-v1");
   const auto external = QwenFlashNextCompatibilityIdentity(
-      artifact, draft, true, 4096, 4, 1, "absolute-v1", artifact);
+      artifact, draft, true, 4096, 4, 1, "absolute-v1",
+      ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, artifact);
   const auto other_external = QwenFlashNextCompatibilityIdentity(
-      artifact, draft, true, 4096, 4, 1, "absolute-v1", draft);
+      artifact, draft, true, 4096, 4, 1, "absolute-v1",
+      ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, draft);
   Require(embedded != external, "embedded and external PLE caches alias");
   Require(external != other_external, "different PLE tables alias");
   Reject(
       [&] {
-        QwenFlashNextCompatibilityIdentity(artifact, draft, true, 4096, 4, 1,
-                                           "absolute-v1", "invalid");
+        QwenFlashNextCompatibilityIdentity(
+            artifact, draft, true, 4096, 4, 1, "absolute-v1",
+            ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, "invalid");
       },
       "Flash-Next PLE cache requires an artifact fingerprint");
 

@@ -1,0 +1,61 @@
+{
+  "scope": "Per-request/phase comparisons; noise remains advisory and unqualified. Formal benchmarks are recorded separately.",
+  "margin_percent": 5,
+  "margin_ms": 10,
+  "profiles": {
+    "ar": {
+      "source": "phases/ar/comparison.json",
+      "confirmed_slower": [],
+      "inconclusive": [],
+      "diverged": [],
+      "official_single_control": {
+        "source": "formal-followup/comparison.json",
+        "matched_process_pairs": 3,
+        "requests_per_revision": 9,
+        "confirmed_slower": [],
+        "qualification": "Historical formal run was 32-35% slower, but matched same-day controls did not reproduce that slowdown. Initial values retained; cause of the initial variation is unresolved."
+      }
+    },
+    "builtin": {
+      "source": "focused-controls/builtin/startup/comparison.json",
+      "confirmed_slower": [],
+      "inconclusive": [
+        "startup.weights",
+        "startup.structured"
+      ],
+      "diverged": [],
+      "request_source": "phases/builtin/comparison.json"
+    },
+    "external-q8": {
+      "source": "focused-controls/external-q8/history/comparison.json",
+      "confirmed_slower": [],
+      "inconclusive": [
+        "startup.weights",
+        "short.prompt_ms",
+        "long.prompt_ms",
+        "long.cache_snapshot_ms",
+        "resume.cache_restore_ms",
+        "resume.prompt_ms"
+      ],
+      "diverged": []
+    },
+    "dflash2": {
+      "source": "timing-advisory.json",
+      "confirmed_slower": [],
+      "inconclusive": [
+        "startup.init",
+        "startup.weights",
+        "short.cache_snapshot_ms",
+        "long.cache_snapshot_ms",
+        "resume.cache_restore_ms",
+        "resume.cache_snapshot_ms"
+      ],
+      "diverged": []
+    }
+  },
+  "confirmed_slower": [],
+  "pending_controls": [
+    "MTP C2 prepared-cache workflow: first round output mismatch in one of six measured responses"
+  ],
+  "adoption_ready": false
+}

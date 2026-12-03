@@ -14,15 +14,15 @@ prints the exact version.
 - A **revision** only adds things. An extension built for 0.3.10 builds against
   any later 0.3 revision.
 - A **minor** bump may break extensions. The minor in your `api_version` must
-  equal the host's, so `">= 0.2.12"` doesn't build against 0.3.
-- Headers under `include/gufo/ext/experimental/` carry no promise; check them
-  whenever you update.
+  equal the host's, so `">= 0.1.12"` doesn't build against 0.2.
+- Headers under `include/gufo/ext/experimental/` and `families/`, and what only
+  they include, carry no promise and change without a record; check them when
+  you update. Family headers reach no model and models no other model; a model
+  forwards only to its directory in `MODEL_SOURCES` (check-extension-api.py).
 
 The promise is source compatibility: rebuild against a new Gufo and your
 extension compiles. Binaries built for one Gufo don't load into another.
-
-Every change to the API adds a record under
-[`include/gufo/ext/changes/`](../include/gufo/ext/changes/README.md), and the
+Every change to the API adds a record under [`include/gufo/ext/changes/`](../include/gufo/ext/changes/README.md), and the
 revision is the number of records, so the records are the changelog.
 
 ## The boundary
@@ -40,6 +40,8 @@ uses:
 | `gufo_ext_core` | GGUF reading, sampling, JSON constraints, dequantization, SHA-256, image decoding, hipBLASLt plans and, with HIP, `WeightUpload` | all |
 | `gufo_ext_cache` | The component cache and, with HIP, its transfer and host-memory helpers | all |
 | `gufo_ext_hip` | The HIP compile definitions and include paths the public HIP headers need | HIP only |
+| `gufo::qwen_family` | Experimental: the Qwen tokenizer, chat template, control tokens, draft vocabulary, vision, the Qwen3 NPU decoder and prefill and, with HIP, kernels behind `<gufo/ext/families/qwen/...>`. Extensions and Linux loadable modules link it too | all |
+| `gufo::<name>` | Another extension's export, outside this boundary with no API promise ([depend on another extension](writing-extensions.md#depend-on-another-extension)) | per export |
 
 ## Model directories
 
@@ -177,24 +179,7 @@ if (const auto* value = ext::FindOption<std::int64_t>(
 ```
 
 An option that wasn't given is absent, so its default stays with you. Options
-Gufo parses itself, such as `--mtp-model`, never appear here.
-
-### Flash-Next external PLE in this fork
-
-When you construct `TextRunnerOptions` in C++, assign Flash-Next's external PLE
-path by name:
-
-```cpp
-gufo::ext::TextRunnerOptions options{};
-options.model_path = model_path;
-options.provider_options["--ple-model"] = ple_path;  // std::string
-```
-
-In API series 0.3, this fork retains the legacy `ple_model_path` field before
-`provider_options`. The upstream ten-argument positional initializer therefore
-needs the named assignment above. Existing fork callers can keep using the
-legacy field. If you set both, the provider option takes precedence. Migrate
-to the named option before the next upstream compatibility series.
+Gufo parses itself, such as `--mtp-model`, never appear here. See also [fork-specific PLE options](internal/models/qwen3.8-flash-next/external-ple.md).
 
 ## Speculative defaults
 
@@ -248,7 +233,7 @@ change, `DiffInstructions` turns two generated streams into patches for
 
 `npu::Q8Gemm` runs Q8_0 matrix products on the NPU for any row count, with
 the weights resident in one arena. It loads the IRON design in
-`src/core/npu/kernels/q8gemm`, which `q8gemm.py <dir>` compiles:
+`src/platform/npu/kernels/q8gemm`, which `q8gemm.py <dir>` compiles:
 
 ```cpp
 npu::Q8Gemm gemm = npu::Q8Gemm::Open(device, dir);

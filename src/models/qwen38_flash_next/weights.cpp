@@ -23,10 +23,10 @@ struct Format {
     return {1, 4};
   if (type == GgmlType::kF16 || type == GgmlType::kBF16)
     return {1, 2};
-  const auto block = gufo::quant::QuantizedBlockElements(type);
+  const auto block = gufo::core::QuantizedBlockElements(type);
   return {
       static_cast<std::uint32_t>(block),
-      static_cast<std::uint32_t>(gufo::quant::QuantizedRowBytes(type, block))};
+      static_cast<std::uint32_t>(gufo::core::QuantizedRowBytes(type, block))};
 }
 
 struct Binder {

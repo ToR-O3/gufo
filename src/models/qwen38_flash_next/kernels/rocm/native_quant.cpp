@@ -10,7 +10,7 @@ void NativeQuantDense(const void* weights, core::GgmlType type,
                       const float* input, void* half_scratch, float* output,
                       std::size_t rows, std::size_t outputs, std::size_t cols,
                       bool matrix_rows, hipStream_t stream) {
-  const auto block = quant::QuantizedBlockElements(type);
+  const auto block = core::QuantizedBlockElements(type);
   if (!IsNativeQuantDense(type) || !rows || !outputs || !cols || cols % block ||
       (matrix_rows && half_scratch == nullptr))
     throw std::invalid_argument("invalid native quantized dense projection");

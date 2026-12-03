@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -17,10 +19,11 @@
 #include <string_view>
 #include <vector>
 
-#include "src/cache/slot.hpp"
 #include "src/families/qwen/text/chat_template.hpp"
+#include "src/runtime/cache/slot.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 #include "tests/models/qwen38_flash_next/split_plan.hpp"
+#include "tests/support/source_path.hpp"
 
 namespace qfn = gufo::models::qwen38_flash_next;
 namespace cache = gufo::cache;
@@ -239,6 +242,175 @@ void SameLogits(const qfn::Session& a, const qfn::Session& b) {
               std::memcmp(a.Logits().data(), b.Logits().data(),
                           a.Logits().size_bytes()) == 0,
           "restored next-step logits differ");
+}
+// Replay the measured prepared-cache boundary with the original chat input.
+// This isolates native prefill/restore/batching from HTTP cache scheduling.
+void CheckPreparedProse(const std::shared_ptr<qfn::Model>& model,
+                        const char* path) {
+  std::ifstream input(path);
+  Require(input.good(), "cannot read prepared prose input");
+  const std::string text{std::istreambuf_iterator<char>(input), {}};
+  namespace qt = gufo::tokenization;
+  const std::array messages{qt::ChatMessage{qt::ChatRole::kUser, text}};
+  std::string error;
+  const auto encoded = qt::QwenChatTemplate::RenderAndTokenize(
+      model->tokenizer(), messages, {.enable_thinking = false}, &error);
+  Require(encoded && encoded->size() == 2040, "expected 2040-token chat input");
+  const std::vector<std::int32_t> prompt(encoded->begin(), encoded->end());
+  auto baseline = model->CreateSession(gufo::core::SessionMode::kAutoregressive,
+                                       4096, &error);
+  Require(baseline && baseline->Sync(prompt, &error), error);
+  const auto expected = Decode(*baseline, 128);
+  qfn::ContinuationAdapter adapter(model, gufo::core::SessionMode::kSpeculative,
+                                   4096, {'p', 'r', 'o', 's', 'e'});
+  gufo::hip::TransferPool streams(2);
+  Guard first_guard, second_guard;
+  auto first = adapter.CreateSlot(first_guard);
+  auto second = adapter.CreateSlot(second_guard);
+  auto& a = adapter.GetSession(*first);
+  auto& b = adapter.GetSession(*second);
+  Checkpoint boundary;
+  const std::uint32_t points[] = {2032};
+  adapter.PrefillThrough(*first, prompt, points, [&](std::size_t) {
+    boundary = Capture(adapter, *first, streams);
+  });
+  Require(!boundary.positions.empty(), "boundary capture did not run");
+  Load(adapter, *second, boundary, streams);
+  Require(adapter.Validate(*second, boundary.positions), "boundary restore");
+  Require(b.Sync(prompt, &error), error);
+  SameLogits(a, b);
+  std::cout << "prepared prose: full and 2032+8 logits exact" << std::endl;
+  const auto ready = Capture(adapter, *second, streams);
+  for (unsigned stagger = 0; stagger < 3; ++stagger) {
+    (void)Decode(a, 1);
+    (void)Decode(b, 1);
+    Load(adapter, *first, ready, streams);
+    Require(adapter.Validate(*first, ready.positions), "first ready restore");
+    Load(adapter, *second, ready, streams);
+    Require(adapter.Validate(*second, ready.positions), "second ready restore");
+    SameLogits(a, b);
+    std::vector<sampling::TokenId> history(prompt.begin(), prompt.end());
+    sampling::SamplingConfig config{
+        .temperature = 0.0F, .top_k = 0, .top_p = 1.0F};
+    std::array samplers{sampling::SamplerState(config, history),
+                        sampling::SamplerState(config, history)};
+    std::array<qfn::Session*, 2> sessions{&a, &b};
+    std::array<std::vector<std::int32_t>, 2> outputs;
+    for (unsigned step = 0; outputs[0].size() < 128 || outputs[1].size() < 128;
+         ++step) {
+      std::array<qfn::Session::DecodeResult, 2> results;
+      std::vector<qfn::Session::DecodeRequest> requests;
+      for (std::size_t i = 0; i < 2; ++i) {
+        if (outputs[i].size() == 128 || (i == 1 && step < stagger))
+          continue;
+        requests.push_back({sessions[i], 128 - outputs[i].size(), &samplers[i],
+                            &results[i], false});
+      }
+      Require(qfn::Session::DecodeBatch(requests, &error), error);
+      for (std::size_t i = 0; i < 2; ++i)
+        outputs[i].insert(outputs[i].end(), results[i].tokens.begin(),
+                          results[i].tokens.end());
+    }
+    for (std::size_t i = 0; i < 2; ++i)
+      Require(outputs[i] == expected,
+              "prepared prose differs from fresh AR: stagger " +
+                  std::to_string(stagger) + " row " + std::to_string(i));
+    std::cout << "prepared prose: stagger=" << stagger
+              << " two restored MTP outputs exact=128" << std::endl;
+  }
+}
+// Same measured input, with peers joining and leaving throughout AR decode.
+void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model, const char* path,
+                     unsigned width) {
+  std::ifstream input(path);
+  Require(input.good(), "cannot read prepared AR input");
+  const std::string text{std::istreambuf_iterator<char>(input), {}};
+  namespace qt = gufo::tokenization;
+  const std::array messages{qt::ChatMessage{qt::ChatRole::kUser, text}};
+  std::string error;
+  const auto encoded = qt::QwenChatTemplate::RenderAndTokenize(
+      model->tokenizer(), messages, {.enable_thinking = false}, &error);
+  Require(encoded && encoded->size() == 2040, "expected 2040-token chat input");
+  const std::vector<std::int32_t> prompt(encoded->begin(), encoded->end());
+  auto baseline = model->CreateSession(gufo::core::SessionMode::kAutoregressive,
+                                       4096, &error);
+  Require(baseline && baseline->Sync(prompt, &error), error);
+  auto saved = baseline->SaveSnapshot(&error);
+  Require(saved != nullptr, error);
+  std::vector<std::vector<float>> reference;
+  std::vector<std::int32_t> tokens;
+  for (unsigned step = 0; step <= 128; ++step) {
+    reference.emplace_back(baseline->Logits().begin(),
+                           baseline->Logits().end());
+    if (step == 128)
+      break;
+    const auto& logits = reference.back();
+    const auto token = static_cast<std::int32_t>(
+        std::max_element(logits.begin(), logits.end()) - logits.begin());
+    tokens.push_back(token);
+    Require(baseline->Evaluate(token, &error), error);
+  }
+  const std::array<unsigned, 8> offsets{0, 1, 4, 9, 20, 41, 57, 69};
+  const auto starts = std::span(offsets).first(width);
+  qfn::ContinuationAdapter adapter(
+      model, gufo::core::SessionMode::kAutoregressive, 4096, {'a', 'r'});
+  gufo::hip::TransferPool streams(2);
+  std::array<Guard, 8> guards;
+  std::array<std::unique_ptr<cache::Slot>, 8> slots;
+  std::vector<qfn::Session*> sessions;
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    slots[i] = adapter.CreateSlot(guards[i]);
+    sessions.push_back(&adapter.GetSession(*slots[i]));
+  }
+  Require(sessions[0]->RestoreSnapshot(*saved, &error), error);
+  const auto checkpoint = Capture(adapter, *slots[0], streams);
+  for (unsigned replay = 0; replay < 2; ++replay) {
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+      Load(adapter, *slots[i], checkpoint, streams);
+      Require(adapter.Validate(*slots[i], checkpoint.positions), "AR restore");
+      if (width == 8) {
+        const auto restored = Capture(adapter, *slots[i], streams);
+        Require(restored.positions == checkpoint.positions &&
+                    restored.bytes == checkpoint.bytes,
+                "restored AR state differs at row " + std::to_string(i));
+      }
+    }
+    std::array<unsigned, 8> positions{};
+    std::array<unsigned, 9> widths{};
+    for (unsigned tick = 0; tick < 128 + starts.back(); ++tick) {
+      std::vector<qfn::Session::AdvanceRequest> batch;
+      for (std::size_t i = 0; i < sessions.size(); ++i)
+        if (tick >= starts[i] && positions[i] < 128) {
+          batch.push_back({sessions[i], tokens[positions[i]]});
+          ++positions[i];
+        }
+      ++widths[batch.size()];
+      Require(qfn::Session::EvaluateBatch(batch, &error), error);
+      for (std::size_t i = 0; i < sessions.size(); ++i) {
+        const auto actual = sessions[i]->Logits();
+        const auto& expected = reference[positions[i]];
+        if (actual.size() != expected.size() ||
+            std::memcmp(actual.data(), expected.data(), actual.size_bytes()) !=
+                0) {
+          double maximum = 0;
+          for (std::size_t v = 0; v < std::min(actual.size(), expected.size());
+               ++v)
+            maximum =
+                std::max(maximum, std::abs(double(actual[v]) - expected[v]));
+          throw std::runtime_error(
+              "prepared AR logits differ: row=" + std::to_string(i) +
+              " step=" + std::to_string(positions[i]) + " width=" +
+              std::to_string(batch.size()) + " max=" + std::to_string(maximum));
+        }
+      }
+    }
+    Require(widths[width] != 0, "full AR batch width was never reached");
+    std::cout << "prepared AR adapter replay=" << replay << " all " << width
+              << " x 128 logits exact; widths=";
+    for (std::size_t i = 1; i <= width; ++i)
+      std::cout << i << ':' << widths[i] << ' ';
+    std::cout << std::endl;
+  }
 }
 // Cached keys keep the native rotation at every session factor. Rows captured
 // before and after the session moves past the native length must agree, and a
@@ -1085,6 +1257,25 @@ void CheckLearnedDraftPolicy(const std::shared_ptr<qfn::Model>& model) {
 }
 }  // namespace
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--gdn-ar-c8") {
+    const char* path = std::getenv("QWEN38_FLASH_NEXT_MODEL");
+    if (!path || !*path) {
+      std::cerr << "Set QWEN38_FLASH_NEXT_MODEL for the GDN regression\n";
+      return 77;
+    }
+    try {
+      std::string error;
+      auto model = qfn::Model::Load(
+          path, {.max_context = 4096, .decode_concurrency = 8}, &error);
+      Require(bool(model), error);
+      CheckPreparedAr(model,
+                      gufo::testing::SourcePath(GUFO_GDN_AR_PROMPT).c_str(), 8);
+      return 0;
+    } catch (const std::exception& e) {
+      std::cerr << e.what() << '\n';
+      return 1;
+    }
+  }
   // ctest runs the in-pass checks with the model named by the environment and
   // skips them without it.
   std::array<char*, 6> from_env{};
@@ -1101,6 +1292,10 @@ int main(int argc, char** argv) {
     argc = 6;
     argv = from_env.data();
   }
+  const bool prepared_ar =
+      argc == 7 && std::string_view(argv[5]) == "--prepared-ar";
+  const bool prepared_prose =
+      argc == 7 && std::string_view(argv[5]) == "--prepared-prose";
   const bool guard_only =
       argc == 6 && std::string_view(argv[5]) == "--guard-only";
   const bool image_only =
@@ -1114,13 +1309,15 @@ int main(int argc, char** argv) {
   const bool yarn_only =
       argc == 6 && std::string_view(argv[5]) == "--yarn-only";
   if ((argc != 5 && !guard_only && !image_only && !in_pass_only &&
-       !policy_only && !reuse_only && !yarn_only) ||
+       !policy_only && !reuse_only && !yarn_only && !prepared_prose &&
+       !prepared_ar) ||
       std::string_view(argv[1]) != "--model" ||
       std::string_view(argv[3]) != "--mtp-model") {
     std::cerr << "Usage: continuation_adapter_test --model FIRST.gguf "
                  "--mtp-model MTP.gguf "
                  "[--guard-only|--image-only|--in-pass-only|--policy-only|"
-                 "--reuse-only|--yarn-only]\n";
+                 "--reuse-only|--yarn-only|--prepared-prose INPUT.txt|"
+                 "--prepared-ar INPUT.txt]\n";
     return 77;
   }
   try {
@@ -1140,8 +1337,25 @@ int main(int argc, char** argv) {
       return 0;
     }
     auto model = qfn::Model::Load(
-        argv[2], {.max_context = 16384, .mtp_model_path = argv[4]}, &error);
+        argv[2],
+        {.max_context = prepared_prose || prepared_ar ? 4096U : 16384U,
+         .mtp_model_path = prepared_ar ? "" : argv[4],
+         .ple_model_path = prepared_ar && std::getenv("GUFO_TEST_PLE_MODEL")
+                               ? std::getenv("GUFO_TEST_PLE_MODEL")
+                               : "",
+         .decode_concurrency = prepared_ar      ? 6U
+                               : prepared_prose ? 2U
+                                                : 1U},
+        &error);
     Require(bool(model), error);
+    if (prepared_ar) {
+      CheckPreparedAr(model, argv[6], 6);
+      return 0;
+    }
+    if (prepared_prose) {
+      CheckPreparedProse(model, argv[6]);
+      return 0;
+    }
     if (policy_only) {
       CheckLearnedDraftPolicy(model);
       return 0;

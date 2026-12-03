@@ -1,7 +1,7 @@
 #ifndef GUFO_TESTS_QWEN38_FLASH_NEXT_IQ_EXPERT_TEST_HPP_
 #define GUFO_TESTS_QWEN38_FLASH_NEXT_IQ_EXPERT_TEST_HPP_
 
-#include "src/core/gguf_reader.hpp"
+#include "src/formats/gguf/cpp/gguf_reader.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
 
 namespace gufo::test {
