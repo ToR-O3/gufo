@@ -1079,8 +1079,12 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
              error)) {
     return false;
   }
-  const bool batch_gdn =
-      items.size() > 1 && c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
+  const bool single_token_ar =
+      max_tokens == 1 &&
+      std::none_of(items.begin(), items.end(),
+                   [](const auto& item) { return item.speculative; });
+  const bool batch_gdn = items.size() > 1 && !single_token_ar &&
+                         c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
   if (batch_gdn) {
     const std::size_t bytes =
         std::size_t{c.num_layers} * kBatchSessions * sizeof(GdnBatchItem);
