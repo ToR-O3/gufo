@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "qfn_mmq.h"
-#include "src/core/quant/ggml_dequant.hpp"
-#include "src/core/sampling.hpp"
 #include "src/families/qwen/kernels/ops/token.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
 #include "src/models/qwen38_flash_next/mtp_sampling.hpp"
+#include "src/runtime/quant/ggml_dequant.hpp"
+#include "src/runtime/sampling/sampling.hpp"
 
 namespace q = gufo::models::qwen38_flash_next::rocm;
 namespace {

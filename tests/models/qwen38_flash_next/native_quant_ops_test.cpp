@@ -8,10 +8,10 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/core/quant/ggml_dequant.hpp"
 #include "src/models/qwen38_flash_next/cpu_ops.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/native_quant.hpp"
+#include "src/runtime/quant/ggml_dequant.hpp"
 
 namespace q = gufo::models::qwen38_flash_next;
 namespace r = q::rocm;
@@ -46,9 +46,9 @@ float Half(float x) {
 void Case(GgmlType type, std::size_t k, std::size_t m) {
   const bool grouped_q6 = type == GgmlType::kQ6_K && k == 2560 && m == 512;
   const std::size_t rows = grouped_q6 ? 2057 : 257;
-  const auto block = gufo::quant::QuantizedBlockElements(type);
-  const auto block_bytes = gufo::quant::QuantizedRowBytes(type, block);
-  const auto stride = gufo::quant::QuantizedRowBytes(type, k);
+  const auto block = gufo::core::QuantizedBlockElements(type);
+  const auto block_bytes = gufo::core::QuantizedRowBytes(type, block);
+  const auto stride = gufo::core::QuantizedRowBytes(type, k);
   std::uint32_t rng = 0x59323U;
   std::vector<std::uint8_t> packed(m * stride);
   for (auto& b : packed)
@@ -176,8 +176,8 @@ void Case(GgmlType type, std::size_t k, std::size_t m) {
 void SharedExpertHalfCase(std::size_t rows) {
   constexpr std::size_t k = 640, m = 2560;
   constexpr auto type = GgmlType::kIQ4_NL;
-  const auto stride = gufo::quant::QuantizedRowBytes(type, k);
-  const auto block_bytes = gufo::quant::QuantizedRowBytes(type, 32);
+  const auto stride = gufo::core::QuantizedRowBytes(type, k);
+  const auto block_bytes = gufo::core::QuantizedRowBytes(type, 32);
   std::uint32_t rng = 0xC47139U;
   std::vector<std::uint8_t> packed(m * stride);
   for (auto& v : packed)

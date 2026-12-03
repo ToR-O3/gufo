@@ -7,8 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/core/quant/ggml_dequant.hpp"
 #include "src/models/qwen38_flash_next/cpu_ops.hpp"
+#include "src/runtime/quant/ggml_dequant.hpp"
 
 using gufo::core::GgmlType;
 namespace {

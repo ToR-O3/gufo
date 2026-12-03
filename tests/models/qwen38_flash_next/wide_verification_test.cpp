@@ -23,12 +23,12 @@
 #include <utility>
 #include <vector>
 
-#include "src/core/platform/fs.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/device_model.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
 #include "src/models/qwen38_flash_next/ngram.hpp"
+#include "src/platform/os/fs.hpp"
 #include "tests/support/temporary_directory.hpp"
 
 namespace gufo::models::qwen38_flash_next::rocm {

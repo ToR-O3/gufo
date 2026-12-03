@@ -5552,7 +5552,7 @@ constexpr std::size_t kQ5KBlockBytes = sizeof(quant::block_q5_K);
 template<WeightType kType>
 __device__ __forceinline__ std::size_t RoutedF16RowBytes(std::size_t k) {
   constexpr auto elements =
-      quant::QuantizedBlockElements(static_cast<core::GgmlType>(kType));
+      core::QuantizedBlockElements(static_cast<core::GgmlType>(kType));
   static_assert(elements != 0);
   constexpr auto bytes =
       kType == WeightType::kQ4_K      ? sizeof(quant::block_q4_K)
