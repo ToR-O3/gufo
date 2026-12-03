@@ -148,6 +148,12 @@ endif()
 
 if (ENGINE_ENABLE_HIP)
   enable_language(HIP)
+  # The pinned ROCm 10.1 compiler lacks LLVM's GFX11 VOPD interlock fix
+  # (llvm/llvm-project#220348). Same-parity source pairs can silently read
+  # stale values. Apply the workaround to every HIP unit, including shared
+  # kernels and extension builds, until the pinned compiler includes the fix.
+  string(APPEND CMAKE_HIP_FLAGS
+    " ${GUFO_CLANG_OPTION}-Xarch_device ${GUFO_CLANG_OPTION}-mllvm=-amdgpu-enable-vopd=false")
   # clang-cl compiles HIP like C++ on Windows, so ccache covers it there.
   if (GUFO_CCACHE_CLANG_CL)
     set(CMAKE_HIP_COMPILER_LAUNCHER "${GUFO_CCACHE_PROGRAM}")
