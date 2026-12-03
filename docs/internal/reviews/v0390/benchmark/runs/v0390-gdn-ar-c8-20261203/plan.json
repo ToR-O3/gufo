@@ -1,0 +1,32 @@
+{
+  "order": [
+    [
+      "v036",
+      "v039-before",
+      "v039-after"
+    ],
+    [
+      "v039-before",
+      "v039-after",
+      "v036"
+    ],
+    [
+      "v039-after",
+      "v036",
+      "v039-before"
+    ]
+  ],
+  "model": {
+    "builtin": {
+      "model": "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+      "mtp": "/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+      "mode": "mtp"
+    }
+  },
+  "repetitions_per_server": 1,
+  "warmup_rounds_per_server": 1,
+  "driver_source_commit": "c322dc7a30698b15bf57e93f59c6f74de365c3f4",
+  "driver_sha256": "c52593d8922ea555c21883a8602f21fc2c2ca96dd8cfac9648961fe85999bfa4",
+  "image": "tor-o3/gufo:v0.39.0-wsl-1c84f7da-rocm101",
+  "image_id": "sha256:617b954cafcda32a0396afa7c83252beea007a450a0556f25d7487599bd7a819"
+}

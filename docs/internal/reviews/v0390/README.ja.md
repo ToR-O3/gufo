@@ -4,6 +4,25 @@
 
 統合後に単一トークンARのGDNをセッション別にする回避パッチを採用した（`c322dc7a`）。[8並列での速度と回答一致率](gdn-ar-c8-speed.ja.md)をv0.36・適用前のv0.39と同じ条件で測定した。
 
+## レポート
+
+- [定例ベンチ比較表（HTML）](benchmark/reports/v0390-gdn-review-20261204/report.ja.html)
+- [v0.36からの変化（HTML）](benchmark/reports/v0390-gdn-review-20261204/previous-v0360.ja.html)
+- [GDN回避パッチ適用前後の8並列AR比較（HTML）](benchmark/reports/v0390-gdn-ar-c8-20261203/report.ja.html)
+
+12月4日の定例ベンチは3構成・各条件3回で、69項目を完走した。表に掲載した条件では、v0.36とv0.39の同一入力・同一モードの回答は単独192/192件、同時利用504/504件で一致した。単独のDFlash2とARの間では32K・128K履歴の各2回目に差が出た。v0.36でも同じ2条件で差が出ている。[定例ベンチの集計と測定条件](benchmark/runs/v0390-gdn-review-20261204/README.ja.md)
+
+GitHubからHTMLをダウンロードしてブラウザーで開くと表として読める。関連資料への相対リンクを使う場合はリポジトリ内のフォルダ構成を保つ。
+
+## 調査と作業記録
+
+- [構築・Rust移行とカスタム台帳](build-rust-audit.ja.md)
+- [GPU上の再帰状態の破損と再現試験](parallel-ar-cause.ja.md)
+- [v0.36との原因比較と回避パッチの検証](v036-comparison.ja.md)
+- [取り込み時の作業記録](local/updates/v0390-20261203/README.ja.md)、[原因調査の証跡一覧](local/updates/v0390-20261203/cause-study/README.ja.md)、[v0.36との比較の証跡一覧](local/updates/v0390-20261203/v036-comparison/README.ja.md)
+
+HTMLのリンクと一部の識別情報を公開用に整え、HTMLの表と集計の数値を保持した。作業記録中の「ローカル記録」は同梱していない原本への参照。元ファイルと収録ファイルの対応、各SHA-256は[manifest.json](manifest.json)に記録した。
+
 ## カスタムの採否
 
 v0.38.1から引き継いだ[台帳の16項目](../../../customizations.md)のうち11項目は方式を維持し、5項目を新しい構成に合わせた。前版で廃止した独自のGDN履歴コピーとretentionのTryTouchは再導入せず、公式の復元処理とTouchを使う。Q2_0は公式のGGUF行サイズ計算へ接続した。テンソルを持たない先頭shardの読み込みと回帰試験は公式タグと同じ内容である。
@@ -32,6 +51,6 @@ Windows上のAlmaLinux-10 WSL、gfx1151、ROCm 10.1、Ban32260のIQ4_XSモデル
 
 同じ2040トークンの入力で、ネイティブ診断の開始位置を0・1・4・9・20・41・57・69ステップずらした。8スロットの復元を2回実行し、16回とも位置と全コンポーネントが保存時とバイト一致した。1巡目は各行128ステップとも単独のlogitsと一致した。2巡目は行6（0始まり）、ステップ10、実行幅7で最大絶対差0.248008を検出した。
 
-追加の実機診断で、Gated DeltaNetが次のトークンに渡すGPU上の状態が破損することを確認した。[原因調査と独自カスタムを外した対照試験](parallel-ar-cause.ja.md)に記録した。実機の通常環境へ戻し、ready応答を確認した。Windows native、NPU、画像、正式な性能比較はこの候補の実測範囲外である。
+追加の実機診断で、Gated DeltaNetが次のトークンに渡すGPU上の状態が破損することを確認した。[原因調査と独自カスタムを外した対照試験](parallel-ar-cause.ja.md)に記録した。実機の通常環境へ戻し、ready応答を確認した。Windows native、NPU、画像は実測範囲外。正式な性能比較は回避パッチ適用後に実施し、上のレポートに収録した。
 
 [v0.36との比較、再発した候補、修正箇所の検証](v036-comparison.ja.md)

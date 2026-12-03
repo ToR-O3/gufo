@@ -1,0 +1,1351 @@
+{
+  "plan": {
+    "order": [
+      [
+        "v036",
+        "v039-before",
+        "v039-after"
+      ],
+      [
+        "v039-before",
+        "v039-after",
+        "v036"
+      ],
+      [
+        "v039-after",
+        "v036",
+        "v039-before"
+      ]
+    ],
+    "model": {
+      "builtin": {
+        "model": "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+        "mtp": "/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+        "mode": "mtp"
+      }
+    },
+    "repetitions_per_server": 1,
+    "warmup_rounds_per_server": 1,
+    "driver_source_commit": "c322dc7a30698b15bf57e93f59c6f74de365c3f4",
+    "driver_sha256": "c52593d8922ea555c21883a8602f21fc2c2ca96dd8cfac9648961fe85999bfa4",
+    "image": "tor-o3/gufo:v0.39.0-wsl-1c84f7da-rocm101",
+    "image_id": "sha256:617b954cafcda32a0396afa7c83252beea007a450a0556f25d7487599bd7a819"
+  },
+  "targets": {
+    "v036": {
+      "revision": "53a217cbd8fc9a1a01d5081e91942fd6ecd764bc",
+      "sha256": "914cbf23fc10ec49e545350c43319e210bb1d596d6e8f787b4a15ab7992ba09a"
+    },
+    "v039-before": {
+      "revision": "1c84f7dac0ae039e839d73e2115cd35ef94a87e4",
+      "sha256": "589ec66c957a7f7015d4eb9c21d8126baf8fbff855b2fa12e2af043002b5dc27"
+    },
+    "v039-after": {
+      "revision": "c322dc7a30698b15bf57e93f59c6f74de365c3f4",
+      "sha256": "ac8d5cb719a2c86d1465c8b581cf02c2ca473ead36bcffef82f1afaef5799ff7"
+    }
+  },
+  "rows": {
+    "v036": {
+      "rate": {
+        "value": 97.96797033510896,
+        "raw": [
+          97.6399874020157,
+          97.96797033510896,
+          97.97482411386008
+        ],
+        "excluded_blocks": [],
+        "median_all": 97.96797033510896,
+        "mean": 97.86092728366158,
+        "sample_sd": 0.19137023553066593,
+        "minimum": 97.6399874020157,
+        "maximum": 97.97482411386008
+      },
+      "ttft_s": {
+        "value": 0.42886987699966994,
+        "raw": [
+          0.4051996335001604,
+          0.42886987699966994,
+          0.43387342799906037
+        ],
+        "excluded_blocks": [],
+        "median_all": 0.42886987699966994,
+        "mean": 0.4226476461662969,
+        "sample_sd": 0.01531612679985119,
+        "minimum": 0.4051996335001604,
+        "maximum": 0.43387342799906037
+      },
+      "decode_sum": {
+        "value": 103.8310929122203,
+        "raw": [
+          103.22914624825223,
+          103.86157939312642,
+          103.8310929122203
+        ],
+        "excluded_blocks": [],
+        "median_all": 103.8310929122203,
+        "mean": 103.64060618453298,
+        "sample_sd": 0.35666064508525286,
+        "minimum": 103.22914624825223,
+        "maximum": 103.86157939312642
+      },
+      "exact": 24,
+      "requests": 24,
+      "exact_by_block": [
+        8,
+        8,
+        8
+      ],
+      "all_correct_block_rates": [
+        97.6399874020157,
+        97.96797033510896,
+        97.97482411386008
+      ]
+    },
+    "v039-before": {
+      "rate": {
+        "value": 98.47644041833064,
+        "raw": [
+          97.92093073072459,
+          98.69818619151282,
+          98.47644041833064
+        ],
+        "excluded_blocks": [],
+        "median_all": 98.47644041833064,
+        "mean": 98.36518578018935,
+        "sample_sd": 0.4003931926397366,
+        "minimum": 97.92093073072459,
+        "maximum": 98.69818619151282
+      },
+      "ttft_s": {
+        "value": 0.38848470425091364,
+        "raw": [
+          0.38999205750042165,
+          0.3869773510014056,
+          0.4374385800001619
+        ],
+        "excluded_blocks": [
+          3
+        ],
+        "median_all": 0.38999205750042165,
+        "mean": 0.4048026628339964,
+        "sample_sd": 0.028303699948529954,
+        "minimum": 0.3869773510014056,
+        "maximum": 0.4374385800001619
+      },
+      "decode_sum": {
+        "value": 104.09605437239662,
+        "raw": [
+          103.33563634170937,
+          104.09605437239662,
+          104.50272190552145
+        ],
+        "excluded_blocks": [],
+        "median_all": 104.09605437239662,
+        "mean": 103.97813753987582,
+        "sample_sd": 0.5924107214242875,
+        "minimum": 103.33563634170937,
+        "maximum": 104.50272190552145
+      },
+      "exact": 24,
+      "requests": 24,
+      "exact_by_block": [
+        8,
+        8,
+        8
+      ],
+      "all_correct_block_rates": [
+        97.92093073072459,
+        98.69818619151282,
+        98.47644041833064
+      ]
+    },
+    "v039-after": {
+      "rate": {
+        "value": 98.5365668564497,
+        "raw": [
+          97.97134299182788,
+          98.5365668564497,
+          98.8130340103537
+        ],
+        "excluded_blocks": [],
+        "median_all": 98.5365668564497,
+        "mean": 98.44031461954376,
+        "sample_sd": 0.42902134270780284,
+        "minimum": 97.97134299182788,
+        "maximum": 98.8130340103537
+      },
+      "ttft_s": {
+        "value": 0.41563251849947846,
+        "raw": [
+          0.39893585500067275,
+          0.41563251849947846,
+          0.42815139850063133
+        ],
+        "excluded_blocks": [],
+        "median_all": 0.41563251849947846,
+        "mean": 0.41423992400026083,
+        "sample_sd": 0.014657471987997503,
+        "minimum": 0.39893585500067275,
+        "maximum": 0.42815139850063133
+      },
+      "decode_sum": {
+        "value": 104.29443829379329,
+        "raw": [
+          103.41775684467135,
+          104.29443829379329,
+          104.68670265113148
+        ],
+        "excluded_blocks": [],
+        "median_all": 104.29443829379329,
+        "mean": 104.13296592986538,
+        "sample_sd": 0.6497005911706909,
+        "minimum": 103.41775684467135,
+        "maximum": 104.68670265113148
+      },
+      "exact": 24,
+      "requests": 24,
+      "exact_by_block": [
+        8,
+        8,
+        8
+      ],
+      "all_correct_block_rates": [
+        97.97134299182788,
+        98.5365668564497,
+        98.8130340103537
+      ]
+    }
+  },
+  "change_after_vs": {
+    "v039-before": {
+      "tok_s": 0.06012643811905605,
+      "percent": 0.06105667290940975,
+      "paired_block_percent": [
+        0.051482620443965565,
+        -0.16375106909211068,
+        0.3418011359805462
+      ]
+    },
+    "v036": {
+      "tok_s": 0.5685965213407371,
+      "percent": 0.5803902228409985,
+      "paired_block_percent": [
+        0.3393646380226212,
+        0.5803902228409985,
+        0.8555360053716488
+      ]
+    }
+  },
+  "runs": {
+    "b1-1-v036": {
+      "block": 1,
+      "position": 1,
+      "version": "v036",
+      "C1": {
+        "rate": 28.379236268733763,
+        "span_ms": 4510.339840999222,
+        "ttft_s": 0.08599056499951985,
+        "decode_sum": 28.95022408865543,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 97.6399874020157,
+        "span_ms": 10487.506474000838,
+        "ttft_s": 0.4051996335001604,
+        "decode_sum": 103.22914624825223,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "52195",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "52195",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "58979",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "58979",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b1-2-v039-before": {
+      "block": 1,
+      "position": 2,
+      "version": "v039-before",
+      "C1": {
+        "rate": 29.72610298573897,
+        "span_ms": 4305.979834000027,
+        "ttft_s": 0.07570567999937339,
+        "decode_sum": 30.290428846408577,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 97.92093073072459,
+        "span_ms": 10457.416942001146,
+        "ttft_s": 0.38999205750042165,
+        "decode_sum": 103.33563634170937,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "48037",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "48037",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "55579",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "55579",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b1-3-v039-after": {
+      "block": 1,
+      "position": 3,
+      "version": "v039-after",
+      "C1": {
+        "rate": 29.751146355028983,
+        "span_ms": 4302.355225998326,
+        "ttft_s": 0.08329770099953748,
+        "decode_sum": 30.369670289363565,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 97.97134299182788,
+        "span_ms": 10452.035959999193,
+        "ttft_s": 0.39893585500067275,
+        "decode_sum": 103.41775684467135,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "56767",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "56767",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "39917",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "39917",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b2-1-v039-before": {
+      "block": 2,
+      "position": 1,
+      "version": "v039-before",
+      "C1": {
+        "rate": 29.756389486242064,
+        "span_ms": 4301.597142999526,
+        "ttft_s": 0.07646725399899879,
+        "decode_sum": 30.324071691076718,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 98.69818619151282,
+        "span_ms": 10375.06401599967,
+        "ttft_s": 0.3869773510014056,
+        "decode_sum": 104.09605437239662,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36997",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36997",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36179",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36179",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b2-2-v039-after": {
+      "block": 2,
+      "position": 2,
+      "version": "v039-after",
+      "C1": {
+        "rate": 29.72961514265306,
+        "span_ms": 4305.471140000009,
+        "ttft_s": 0.0830897300002107,
+        "decode_sum": 30.34757052128252,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 98.5365668564497,
+        "span_ms": 10392.081160000089,
+        "ttft_s": 0.41563251849947846,
+        "decode_sum": 104.29443829379329,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "56273",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "56273",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "35269",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "35269",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b2-3-v036": {
+      "block": 2,
+      "position": 3,
+      "version": "v036",
+      "C1": {
+        "rate": 28.342116166182404,
+        "span_ms": 4516.247101997578,
+        "ttft_s": 0.08984083299947088,
+        "decode_sum": 28.936449879321337,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 97.96797033510896,
+        "span_ms": 10452.39578300243,
+        "ttft_s": 0.42886987699966994,
+        "decode_sum": 103.86157939312642,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "35863",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "35863",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "43605",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "43605",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b3-1-v039-after": {
+      "block": 3,
+      "position": 1,
+      "version": "v039-after",
+      "C1": {
+        "rate": 29.559696697042984,
+        "span_ms": 4330.220343999827,
+        "ttft_s": 0.08551740099937888,
+        "decode_sum": 30.185301908673242,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 98.8130340103537,
+        "span_ms": 10363.00534899783,
+        "ttft_s": 0.42815139850063133,
+        "decode_sum": 104.68670265113148,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "46141",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "46141",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "50569",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "50569",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b3-2-v036": {
+      "block": 3,
+      "position": 2,
+      "version": "v036",
+      "C1": {
+        "rate": 27.635920612145288,
+        "span_ms": 4631.6531949996715,
+        "ttft_s": 0.10028793099991162,
+        "decode_sum": 28.265801994230987,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 97.97482411386008,
+        "span_ms": 10451.664590997098,
+        "ttft_s": 0.43387342799906037,
+        "decode_sum": 103.8310929122203,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36077",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "36077",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "53099",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "53099",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    },
+    "b3-3-v039-before": {
+      "block": 3,
+      "position": 3,
+      "version": "v039-before",
+      "C1": {
+        "rate": 29.104530633026307,
+        "span_ms": 4397.940705999645,
+        "ttft_s": 0.0862261939983,
+        "decode_sum": 29.717674493410346,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 1
+      },
+      "C8": {
+        "rate": 98.47644041833064,
+        "span_ms": 10398.426219002431,
+        "ttft_s": 0.4374385800001619,
+        "decode_sum": 104.50272190552145,
+        "suite_sha256": "22bff8dede12378649a976ff1c28a1dd66f94d41ae301af44d48336ea62dfea3",
+        "replies": [
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+          "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd"
+        ],
+        "exact_report": 8
+      },
+      "wire_sha256": "e1b6923e5dacec9b1503f8105386ea77d0ec9595da75f64236c0c8419dd559f3",
+      "reference": "dd328490187a67a80604e439c0b13a4e58a3a65dfe1c7ed4815abec1bb2843cd",
+      "runtime": [
+        "/nix/store/7ip5lk8jivjig339mcc8b981fa736n5m-rocblas-gfx1151-10.1/lib/librocblas.so.5.7.100100",
+        "/nix/store/88jjsz00km321bcl9851aiwwdig79b4l-rocm-runtime-10.1/lib/libhsa-runtime64.so.1.21.0",
+        "/nix/store/8n05wfii2rjin9nfkamv589sa15bgkiy-hipblaslt-gfx1151-10.1/lib/libhipblaslt.so.1.4.100100",
+        "/nix/store/al4qwi7jfyrdkyb25xsri8b00b1agj1r-clr-10.1/lib/libamdhip64.so.7.16.0-0000000",
+        "/nix/store/cwa50bpg7sgalmipfv4y2zk8ywq7fcgz-hipblas-10.1/lib/libhipblas.so.3.7.100100",
+        "/opt/rocm/lib/librocdxg.so.1.1.0"
+      ],
+      "argv": [
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "46341",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "46341",
+          "--sessions",
+          "1",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "47023",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ],
+        [
+          "/opt/gufo/bin/gufo",
+          "serve",
+          "--port",
+          "47023",
+          "--sessions",
+          "8",
+          "llm",
+          "--model",
+          "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+          "--context",
+          "4096",
+          "--served-model-name",
+          "bench",
+          "--think",
+          "off",
+          "--max-pending-per-client",
+          "8"
+        ]
+      ]
+    }
+  },
+  "restored": {
+    "image": "sha256:0c64326448bbaa0c77698afa7d47c6de69852a5c3e7718cdcfa7ffffc8e8305b",
+    "tag": "tor-o3/gufo:v0.36.0-wsl-53a217cb-rocm101",
+    "running": true,
+    "ready": {
+      "status": "ready",
+      "model": "Qwen3.8-FN-UD-IQ4_XS"
+    },
+    "smoke_tokens": 1,
+    "at": "2026-12-03T14:30:37.881280+00:00"
+  }
+}
