@@ -39,6 +39,9 @@ def asset_keys(plan, data):
         keys.add(model['asset'])
         if 'draft_asset' in model:
             keys.add(model['draft_asset'])
+        for mode, draft in model.get('additional_drafts', {}).items():
+            if any(g['profile'] == f"{selection['id']}/{mode}" for g in plan.get('groups', [])):
+                keys.add(draft['draft_asset'])
         if 'checkpoint_asset' in model:
             keys.add(model['checkpoint_asset'])
         if model['category'] == 'tts':
@@ -90,11 +93,15 @@ def llm_command(model_id, binary, assets, *, mode=None, context=32768, sessions=
     model = registry()['models'][model_id]
     if model['category'] != 'llm':
         raise ValueError('Not an LLM: ' + model_id)
+    mode = mode or model['mode']
+    draft = model if mode in (model['mode'], 'off') else model.get('additional_drafts', {}).get(mode)
+    if draft is None:
+        raise ValueError(f"Unsupported speculative mode {mode} for {model_id}")
     root = Path(assets[model['asset']])
     command = [str(binary), 'serve', 'llm', '--model', str(root / model['target']),
-               '--speculative', mode or model['mode'], '--context', str(context),
-               '--sessions', str(sessions), model['draft_option'],
-               str(Path(assets[model['draft_asset']]) / model['draft'])]
+               '--speculative', mode, '--context', str(context),
+               '--sessions', str(sessions), draft['draft_option'],
+               str(Path(assets[draft['draft_asset']]) / draft['draft'])]
     if model.get('projector'):
         command += ['--mmproj', str(root / model['projector'])]
     return command
@@ -123,7 +130,8 @@ def main():
     if args.shard:
         shard = next(row for row in plan['shards'] if row['id'] == args.shard)
         models = {part['model'] for part in shard['parts']}
-        plan = {**plan, 'models': [row for row in plan['models'] if row['id'] in models]}
+        plan = {**plan, 'models': [row for row in plan['models'] if row['id'] in models],
+                'groups': [g for part in shard['parts'] for g in part['groups']]}
     route = allow_large_http_downloads()
     try:
         paths = download(plan, args.cache.resolve(), registry())

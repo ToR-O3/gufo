@@ -28,8 +28,9 @@ add_qwen38_flash_next_test(probe gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(config gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(float_weights gufo_qwen38_flash_next "cpu;quant")
 add_qwen38_flash_next_test(native_quant gufo_qwen38_flash_next_reference "cpu;quant")
+target_link_libraries(qwen38_flash_next_native_quant_test PRIVATE gufo_test_source_path)
 target_compile_definitions(qwen38_flash_next_native_quant_test PRIVATE
-  GUFO_QUANT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+  GUFO_NATIVE_QUANT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/native_quant.bin")
 add_qwen38_flash_next_test(continuation_layout gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(ngram gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(mtp_sampling gufo_core "cpu")
@@ -68,6 +69,8 @@ if (ENGINE_ENABLE_HIP)
   add_qwen38_flash_next_test(native_quant_ops gufo_qwen38_flash_next_reference "hip;gpu;gfx1151;quant")
   add_dependencies(qwen38_flash_next_native_quant_ops_test gufo_qwen38_flash_next_hip)
   target_link_libraries(qwen38_flash_next_native_quant_ops_test PRIVATE qwen38_flash_next_test_hip)
+  set_property(TEST qwen38_flash_next.native_quant qwen38_flash_next.native_quant_ops
+    APPEND PROPERTY LABELS flash-next-shared-quant)
   # Reuse the synthetic model to distinguish dense and draft-head dispatch.
   add_test(NAME qwen38_flash_next.dense_dispatch
     COMMAND qwen38_flash_next_wide_verification_test --dense-dispatch-only)
@@ -109,7 +112,14 @@ if (ENGINE_ENABLE_HIP)
     continuation_adapter_test.cpp reset_submission_fault.cpp
     device_headroom_fault.cpp)
   target_link_libraries(qwen38_flash_next_continuation_adapter_test PRIVATE
-    qwen38_flash_next_test_hip ${CMAKE_DL_LIBS})
+    qwen38_flash_next_test_hip gufo_test_source_path ${CMAKE_DL_LIBS})
+  target_compile_definitions(qwen38_flash_next_continuation_adapter_test PRIVATE
+    GUFO_GDN_AR_PROMPT="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gdn-ar-c8.txt")
+  add_test(NAME qwen38_flash_next.gdn_ar_c8
+    COMMAND qwen38_flash_next_continuation_adapter_test --gdn-ar-c8)
+  set_tests_properties(qwen38_flash_next.gdn_ar_c8 PROPERTIES
+    LABELS "qwen38_flash_next;flash-next-gdn-ar;hip;gpu;gfx1151;external-model"
+    SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 1800)
   # In-pass checkpoints through the component path against split passes, in
   # AR and MTP modes. Build it with qwen38_flash_next_model_tests. It needs
   # the model: QWEN38_FLASH_NEXT_MODEL names the first GGUF shard and

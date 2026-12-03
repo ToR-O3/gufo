@@ -42,6 +42,37 @@ class PlanTest(unittest.TestCase):
     def plan(self, *paths, **kwargs):
         return devlab_plan.select(paths, self.data, **kwargs)
 
+    def test_flash_shared_quant_dflash_and_gdn_routes(self):
+        def plan(path):
+            return devlab_plan.select([path], self.registry, ar=True)
+
+        for leaf in ('prefill_fp16.hip', 'prefill_quant_gemm.hip', 'prefill_quant_gemm.hpp',
+                     'prefill_quant_wave64.hip', 'iq4_half.hpp', 'small_batch_gemm.hpp',
+                     'small_batch_wave64.hip', 'small_batch_quant16_wave64.hip', 'ops/gemm.hpp'):
+            quant = plan('src/families/qwen/kernels/' + leaf)
+            self.assertEqual(set(quant['scope']), {'flash-next-q4', 'qwen27-q4'})
+            self.assertEqual(next(m['ctest']['labels'] for m in quant['models'] if m.get('ctest')),
+                             ['flash-next-shared-quant'])
+        gdn = plan('src/models/qwen38_flash_next/kernels/rocm/batch.cpp')
+        check = next(m['ctest'] for m in gdn['models'])
+        self.assertEqual(check, {'labels': ['flash-next-gdn-ar'],
+                                 'environment': {'QWEN38_FLASH_NEXT_MODEL': 'target'}})
+        shared = plan('src/families/qwen/dflash/executor.cpp')
+        groups = [g for g in shared['groups'] if g['profile'] == 'flash-next-q4/dflash2']
+        suites = {s for g in groups for s in g['suites']}
+        self.assertTrue({'state-edges', 'cache'} <= suites, suites)
+        self.assertIn('qwen27-q4/dflash2', {g['profile'] for g in shared['groups']})
+        assets = {key: '/' + key for key in devlab_models.asset_keys(shared, self.registry)}
+        command = cluster.command(groups[0], Path('/gufo'), None, Path('/out'), assets)
+        self.assertEqual(command[command.index('--speculative') + 1], 'dflash2')
+        self.assertEqual(command[command.index('--dflash-model') + 1],
+                         '/flash-next-dflash2/Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf')
+        self.assertNotIn('--mtp-model', command)
+        local = cluster.command(groups[0], Path('/gufo'), Path('/weights'), Path('/out'))
+        self.assertEqual(local[local.index('--dflash-model') + 1],
+                         '/weights/Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf')
+        self.assertNotIn('--mtp-model', local)
+
     def test_disabled_models_are_named_and_not_planned(self):
         data = {**self.registry, 'disabled': {'deepseek4': 'reason'}}
         plan = devlab_plan.select(['src/models/deepseek_v4_flash/model.cpp', 'src/runtime/sampling/sampling.cpp'], data)
@@ -456,7 +487,7 @@ class ShardTest(unittest.TestCase):
         servers = [server for part in self.parts(shards, 'flash-next-q4') for server in part['groups']]
         for suite in ('cache', 'batch', 'tool-images'):
             self.assertIn([suite], [server['suites'] for server in servers])
-        names = [(server['configuration'], server.get('server')) for server in servers]
+        names = [(server['profile'], server['configuration'], server.get('server')) for server in servers]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(len({row['id'] for row in shards}), len(shards))
 
@@ -524,7 +555,7 @@ class ShardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             devlab_run.jobs(plan, 'no-such-shard')
 
-    def write_shard(self, root, row, status='passed', phases=True):
+    def write_shard(self, root, row, status='passed', phases=True, ctest=True):
         directory = root / 'shards' / row['id']
         directory.mkdir(parents=True)
         groups, items = [], []
@@ -533,7 +564,8 @@ class ShardTest(unittest.TestCase):
                         **({'failures': {group['suites'][0]: 'broken'}, 'log_tail': 'tail'}
                            if status != 'passed' else {})} for group in part['groups']]
             items.append({'id': part['model'], 'reasons': [],
-                          'correctness': status if part['groups'] else 'skipped',
+                          'correctness': status if part['groups'] or part.get('ctest') else 'skipped',
+                          **({'ctest': {'status': status}} if ctest and part.get('ctest') else {}),
                           'timing': 'passed' if part['timing'] else 'skipped'})
             if part['timing'] and phases:
                 (directory / (part['model'] + '.phases.json')).write_text('{"phases": []}')
@@ -557,6 +589,7 @@ class ShardTest(unittest.TestCase):
                              [('passed', 'passed')] * 2)
             # One failed and one missing correctness shard; the ASR shard (with its timing) missing.
             llm = [row for row in plan['shards'] if row['parts'][0]['model'] == 'flash-next-q4'
+                   and any(part['groups'] for part in row['parts'])
                    and not any(part['timing'] for part in row['parts'])]
             asr = next(row for row in plan['shards'] if row['parts'][0]['model'] == 'qwen3-asr')
             for row in (llm[0], llm[1], asr):
@@ -707,7 +740,7 @@ class GpuTestsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for row in plan['shards']:
-                ShardTest().write_shard(root / 'in', row)
+                ShardTest().write_shard(root / 'in', row, ctest=False)
             merged = devlab_merge.merge(plan, root / 'in', root / 'out')
         item = merged['models'][0]
         self.assertEqual((item['correctness'], item['ctest']['status']), ('error', 'error'))

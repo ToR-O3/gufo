@@ -59,11 +59,11 @@ def remove_disk_caches(group_output):
 
 
 def command(group, binary, weights, output, assets=None, order_seed=None):
+    from devlab_models import llm_command, registry
     profile = group["profile"]
-    if assets is None and profile not in ("flash-next-q4/off", "flash-next-q4/mtp"):
+    if assets is None and profile not in ("flash-next-q4/off", "flash-next-q4/mtp", "flash-next-q4/dflash2"):
         raise ValueError("Cluster executor only supports Flash-Next: " + profile)
     if assets is not None:
-        from devlab_models import llm_command, registry
         key, mode = profile.split('/')
         model = registry()['models'][key]
         settings = group['settings']
@@ -90,12 +90,9 @@ def command(group, binary, weights, output, assets=None, order_seed=None):
             "--startup-timeout", "600", "--record-baseline"]
     for suite in group["suites"]:
         args += ["--suite", suite]
-    args += ["--", str(binary), "serve", "llm", "--model",
-             str(weights / "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf"),
-             "--mmproj", str(weights / "mmproj-BF16.gguf"),
-             "--mtp-model", str(weights / "MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf"),
-             "--speculative", profile.split("/")[1],
-             "--context", str(settings["context"]), "--sessions", str(settings["sessions"])]
+    assets = {'flash-next': weights, 'flash-next-dflash2': weights}
+    args += ['--'] + llm_command('flash-next-q4', binary, assets, mode=profile.split('/')[1],
+                                context=settings['context'], sessions=settings['sessions'])
     if "cache_ram_bytes" in settings:
         args += ["--cache-ram-bytes", str(settings["cache_ram_bytes"])]
     return args

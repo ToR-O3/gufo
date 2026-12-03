@@ -111,11 +111,17 @@ def select(paths, data, tier='pr', ar=False, benchmark=False, base_models=None):
             result['models'][-1]['new'] = new
         # The model's CTest labels (GPU tests from the checked package) run when
         # its private paths change, and on release runs.
-        config = model.get('ctest')
-        if config and (tier == 'full' or any(reason['rule'] in config['rules'] for reason in reasons)):
-            result['models'][-1]['ctest'] = {'labels': config['labels'], 'environment': config['environment']}
+        configs = model.get('ctest', [])
+        if isinstance(configs, dict):
+            configs = [configs]
+        selected_checks = [c for c in configs if tier == 'full' or
+                           any(reason['rule'] in c['rules'] for reason in reasons)]
+        if selected_checks:
+            result['models'][-1]['ctest'] = {
+                'labels': [label for c in selected_checks for label in c['labels']],
+                'environment': {k: v for c in selected_checks for k, v in c['environment'].items()}}
         if model['category'] == 'llm':
-            modes = [model['mode']] + (['off'] if ar else [])
+            modes = [model['mode'], *model.get('additional_drafts', {})] + (['off'] if ar else [])
             profiles = [key + '/' + mode for mode in modes]
             affected = [reason['path'] for reason in reasons if reason['path']]
             # Benchmark-only dispatches still receive a bounded correctness plan.

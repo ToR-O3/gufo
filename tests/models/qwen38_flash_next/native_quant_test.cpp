@@ -1,7 +1,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -9,6 +8,7 @@
 
 #include "src/models/qwen38_flash_next/cpu_ops.hpp"
 #include "src/runtime/quant/ggml_dequant.hpp"
+#include "tests/support/source_path.hpp"
 
 using gufo::core::GgmlType;
 namespace {
@@ -63,8 +63,7 @@ int main() {
   using namespace gufo::quant;
   try {
     Q5_0Rows();
-    const auto path =
-        std::filesystem::path(GUFO_QUANT_FIXTURES) / "native_quant.bin";
+    const auto path = gufo::testing::SourcePath(GUFO_NATIVE_QUANT_FIXTURE);
     std::ifstream input(path, std::ios::binary);
     Require(bool(input), "missing independent quantization fixture");
     std::array<char, 8> magic{};

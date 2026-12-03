@@ -23,6 +23,7 @@
 #include "src/runtime/cache/slot.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 #include "tests/models/qwen38_flash_next/split_plan.hpp"
+#include "tests/support/source_path.hpp"
 
 namespace qfn = gufo::models::qwen38_flash_next;
 namespace cache = gufo::cache;
@@ -319,8 +320,8 @@ void CheckPreparedProse(const std::shared_ptr<qfn::Model>& model,
   }
 }
 // Same measured input, with peers joining and leaving throughout AR decode.
-void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model,
-                     const char* path) {
+void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model, const char* path,
+                     unsigned width) {
   std::ifstream input(path);
   Require(input.good(), "cannot read prepared AR input");
   const std::string text{std::istreambuf_iterator<char>(input), {}};
@@ -349,12 +350,13 @@ void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model,
     tokens.push_back(token);
     Require(baseline->Evaluate(token, &error), error);
   }
-  const std::array<unsigned, 6> starts{0, 1, 4, 9, 20, 41};
+  const std::array<unsigned, 8> offsets{0, 1, 4, 9, 20, 41, 57, 69};
+  const auto starts = std::span(offsets).first(width);
   qfn::ContinuationAdapter adapter(
       model, gufo::core::SessionMode::kAutoregressive, 4096, {'a', 'r'});
   gufo::hip::TransferPool streams(2);
-  std::array<Guard, 6> guards;
-  std::array<std::unique_ptr<cache::Slot>, 6> slots;
+  std::array<Guard, 8> guards;
+  std::array<std::unique_ptr<cache::Slot>, 8> slots;
   std::vector<qfn::Session*> sessions;
   for (std::size_t i = 0; i < starts.size(); ++i) {
     slots[i] = adapter.CreateSlot(guards[i]);
@@ -366,9 +368,15 @@ void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model,
     for (std::size_t i = 0; i < starts.size(); ++i) {
       Load(adapter, *slots[i], checkpoint, streams);
       Require(adapter.Validate(*slots[i], checkpoint.positions), "AR restore");
+      if (width == 8) {
+        const auto restored = Capture(adapter, *slots[i], streams);
+        Require(restored.positions == checkpoint.positions &&
+                    restored.bytes == checkpoint.bytes,
+                "restored AR state differs at row " + std::to_string(i));
+      }
     }
-    std::array<unsigned, 6> positions{};
-    std::array<unsigned, 7> widths{};
+    std::array<unsigned, 8> positions{};
+    std::array<unsigned, 9> widths{};
     for (unsigned tick = 0; tick < 128 + starts.back(); ++tick) {
       std::vector<qfn::Session::AdvanceRequest> batch;
       for (std::size_t i = 0; i < sessions.size(); ++i)
@@ -396,9 +404,10 @@ void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model,
         }
       }
     }
-    std::cout << "prepared AR adapter replay=" << replay
-              << " all 6 x 128 logits exact; widths=";
-    for (std::size_t i = 1; i < widths.size(); ++i)
+    Require(widths[width] != 0, "full AR batch width was never reached");
+    std::cout << "prepared AR adapter replay=" << replay << " all " << width
+              << " x 128 logits exact; widths=";
+    for (std::size_t i = 1; i <= width; ++i)
       std::cout << i << ':' << widths[i] << ' ';
     std::cout << std::endl;
   }
@@ -1248,6 +1257,25 @@ void CheckLearnedDraftPolicy(const std::shared_ptr<qfn::Model>& model) {
 }
 }  // namespace
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--gdn-ar-c8") {
+    const char* path = std::getenv("QWEN38_FLASH_NEXT_MODEL");
+    if (!path || !*path) {
+      std::cerr << "Set QWEN38_FLASH_NEXT_MODEL for the GDN regression\n";
+      return 77;
+    }
+    try {
+      std::string error;
+      auto model = qfn::Model::Load(
+          path, {.max_context = 4096, .decode_concurrency = 8}, &error);
+      Require(bool(model), error);
+      CheckPreparedAr(model,
+                      gufo::testing::SourcePath(GUFO_GDN_AR_PROMPT).c_str(), 8);
+      return 0;
+    } catch (const std::exception& e) {
+      std::cerr << e.what() << '\n';
+      return 1;
+    }
+  }
   // ctest runs the in-pass checks with the model named by the environment and
   // skips them without it.
   std::array<char*, 6> from_env{};
@@ -1321,7 +1349,7 @@ int main(int argc, char** argv) {
         &error);
     Require(bool(model), error);
     if (prepared_ar) {
-      CheckPreparedAr(model, argv[6]);
+      CheckPreparedAr(model, argv[6], 6);
       return 0;
     }
     if (prepared_prose) {

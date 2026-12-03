@@ -30,6 +30,7 @@ gfx1151向けのHIPビルドは、固定したROCm 10.1コンパイラのVOPD命
 
 ## 関連資料
 
+- [v0.39の構築・Rust移行とカスタムの棚卸し、3件の回帰検査の結果](internal/reviews/v0390/build-rust-audit.ja.md)
 - [v0.39.0の採否・実機検証](internal/reviews/v0390/README.ja.md)
 - [v0.38.1の採否・実機検証](internal/reviews/v0381/README.ja.md)
 - [バージョン別レポート](reports/README.md)

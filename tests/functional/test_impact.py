@@ -45,7 +45,7 @@ class ImpactTest(unittest.TestCase):
         result = impact.plan(self.manifest, ["src/models/qwen38_flash_next/continuation_adapter.cpp"])
         self.assertEqual(result["paths"][0]["rules"], ["flash-next-continuation"])
         self.assertEqual({row["profile"] for row in result["selected"]},
-                         {"flash-next-q4/off", "flash-next-q4/mtp"})
+                         {"flash-next-q4/off", "flash-next-q4/mtp", "flash-next-q4/dflash2"})
         names = {row["suite"] for row in result["selected"]}
         self.assertLessEqual({"cache", "long-context", "cache-edits", "discovery", "state-edges"}, names)
 
@@ -158,7 +158,7 @@ class ImpactTest(unittest.TestCase):
         # Every tier runs the same transport rotation; the runner takes no tier.
         self.assertNotIn("--tier", report["groups"][0]["command"])
 
-    def test_executor_retains_failed_groups_and_runs_both_modes(self):
+    def test_executor_retains_failed_groups_and_runs_all_flash_modes(self):
         plan = impact.plan(self.manifest, ["src/models/qwen38_flash_next/engine.cpp"], ["flash-next-q4"])
         with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", {}, clear=True):
             output = Path(directory) / "results"
@@ -170,10 +170,10 @@ class ImpactTest(unittest.TestCase):
             report = json.loads((output / "summary.json").read_text())
             self.assertEqual(report["status"], "failed")
             self.assertEqual({row["profile"] for row in report["groups"]},
-                             {"flash-next-q4/off", "flash-next-q4/mtp"})
+                             {"flash-next-q4/off", "flash-next-q4/mtp", "flash-next-q4/dflash2"})
             for row in report["groups"]:
                 args = row["command"]
-                self.assertIn("--mtp-model", args)
+                self.assertIn("--dflash-model" if row["profile"].endswith("/dflash2") else "--mtp-model", args)
                 self.assertIn("--mmproj", args)
                 self.assertIn("--record-baseline", args)
 

@@ -16,6 +16,16 @@
         "MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
         "mmproj-BF16.gguf"
       ]
+    },
+    "flash-next-dflash2": {
+      "repo": "nazeshinjite/Qwen3.8-Flash-Next-DFlash2-GGUF",
+      "revision": "cbe1b23f1466458b9d839f6cbaef7d3b52d8cc9b",
+      "patterns": [
+        "Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf"
+      ],
+      "required": [
+        "Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf"
+      ]
     }
   },
   "models": {
@@ -29,7 +39,37 @@
       "draft": "MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
       "draft_option": "--mtp-model",
       "mode": "mtp",
-      "sampling": "qwen38"
+      "sampling": "qwen38",
+      "additional_drafts": {
+        "dflash2": {
+          "draft_asset": "flash-next-dflash2",
+          "draft": "Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf",
+          "draft_option": "--dflash-model"
+        }
+      },
+      "ctest": [
+        {
+          "rules": [
+            "shared-flash-quant",
+            "private-flash-quant"
+          ],
+          "labels": [
+            "flash-next-shared-quant"
+          ],
+          "environment": {}
+        },
+        {
+          "rules": [
+            "flash-next-gdn-ar"
+          ],
+          "labels": [
+            "flash-next-gdn-ar"
+          ],
+          "environment": {
+            "QWEN38_FLASH_NEXT_MODEL": "target"
+          }
+        }
+      ]
     }
   },
   "rules": [
@@ -39,6 +79,66 @@
       "paths": [
         "src/models/qwen38_flash_next/**",
         "tests/models/qwen38_flash_next/**"
+      ],
+      "owners": [
+        "flash-next-q4"
+      ]
+    },
+    {
+      "id": "shared-flash-quant",
+      "priority": 35,
+      "paths": [
+        "src/families/qwen/kernels/prefill_quant_gemm.*",
+        "src/families/qwen/kernels/prefill_quant_wave64.hip",
+        "src/families/qwen/kernels/prefill_fp16.hip",
+        "src/families/qwen/kernels/iq4_half.hpp",
+        "src/families/qwen/kernels/small_batch_gemm.hpp",
+        "src/families/qwen/kernels/small_batch_wave64.hip",
+        "src/families/qwen/kernels/small_batch_quant16_wave64.*",
+        "src/families/qwen/kernels/ops/gemm.hpp",
+        "src/families/qwen/kernels/ops/prefill_fp16.hpp"
+      ],
+      "owners": [
+        "flash-next-q4",
+        "qwen27-q4"
+      ]
+    },
+    {
+      "id": "private-flash-quant",
+      "priority": 35,
+      "paths": [
+        "src/models/qwen38_flash_next/kernels/rocm/native_quant.*",
+        "tests/models/qwen38_flash_next/native_quant*_test.cpp",
+        "tests/models/qwen38_flash_next/fixtures/native_quant.*"
+      ],
+      "owners": [
+        "flash-next-q4"
+      ]
+    },
+    {
+      "id": "shared-flash-dflash2",
+      "priority": 35,
+      "paths": [
+        "src/families/qwen/dflash/**",
+        "src/families/qwen/kernels/dflash_kernels.*"
+      ],
+      "owners": [
+        "flash-next-q4",
+        "qwen27-q4"
+      ]
+    },
+    {
+      "id": "flash-next-gdn-ar",
+      "priority": 35,
+      "paths": [
+        "src/models/qwen38_flash_next/kernels/rocm/batch.cpp",
+        "src/models/qwen38_flash_next/kernels/rocm/executor.*",
+        "src/models/qwen38_flash_next/kernels/rocm/kernels.hip.cpp",
+        "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp",
+        "src/models/qwen38_flash_next/continuation_adapter.*",
+        "src/models/qwen38_flash_next/continuation_layout.*",
+        "tests/models/qwen38_flash_next/continuation_adapter_test.cpp",
+        "tests/models/qwen38_flash_next/fixtures/gdn-ar-c8.txt"
       ],
       "owners": [
         "flash-next-q4"
