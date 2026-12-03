@@ -1325,10 +1325,105 @@ void CheckChainedPasses() {
     throw std::runtime_error("chained GDN sequence did not flush");
 }
 
+// Compare six active decode histories to independent single-request launches.
+// Every output/raw row and both final states must match bit for bit.
+void CheckConcurrentRecurrence(bool identical) {
+  constexpr unsigned count = 6, steps = 128;
+  constexpr std::size_t state_count = std::size_t{kVHeads} * kDim * kDim;
+  constexpr std::size_t conv_count = (kKernel - 1) * kChannels;
+  struct Request {
+    HipBuffer<float> qkv{steps * kChannels}, z{steps * kZ};
+    HipBuffer<float> gates{steps * 2 * kVHeads};
+    HipBuffer<float> conv{conv_count}, state{state_count};
+    HipBuffer<float> scratch{(kKernel + 1) * kChannels};
+    HipBuffer<float> qn{kKHeads * kDim}, kn{kKHeads * kDim};
+    HipBuffer<float> raw{steps * kZ}, out{steps * kZ};
+    void Reset(unsigned seed) {
+      Upload(&qkv, MakeValues(steps * kChannels, seed, 1.0F));
+      Upload(&z, MakeValues(steps * kZ, seed + 1, 2.0F));
+      Upload(&gates, MakeValues(steps * 2 * kVHeads, seed + 2, 2.0F));
+      Upload(&conv, MakeValues(conv_count, seed + 3, 1.0F));
+      Upload(&state, MakeValues(state_count, seed + 4, 0.1F));
+    }
+    q::GdnBatchItem Item(unsigned step) {
+      return {qkv.get() + step * kChannels,
+              z.get() + step * kZ,
+              gates.get() + step * 2 * kVHeads,
+              conv.get(),
+              scratch.get(),
+              qn.get(),
+              kn.get(),
+              raw.get() + step * kZ,
+              state.get(),
+              out.get() + step * kZ,
+              {},
+              {},
+              1};
+    }
+  };
+  HipBuffer<float> weights{kChannels * kKernel}, a{kVHeads}, dt{kVHeads};
+  HipBuffer<float> norm{kDim};
+  Upload(&weights, MakeValues(kChannels * kKernel, 0xDEADBEEFU, 0.5F));
+  Upload(&a, MakeValues(kVHeads, 0xC0FFEE11U, 1.0F, -1.5F));
+  Upload(&dt, MakeValues(kVHeads, 0xFEEDFACEU, 1.0F));
+  Upload(&norm, MakeValues(kDim, 0x600DCAFEU, 0.5F, 1.0F));
+  std::array<std::unique_ptr<Request>, count> requests;
+  const auto seed = [identical](unsigned i) {
+    return 0x13579BDFU + (identical ? 0 : 17 * i);
+  };
+  for (unsigned i = 0; i < count; ++i) {
+    requests[i] = std::make_unique<Request>();
+    requests[i]->Reset(seed(i));
+  }
+  HipBuffer<q::GdnBatchItem> device_items{count};
+  for (unsigned step = 0; step < steps; ++step) {
+    std::array<q::GdnBatchItem, count> items;
+    for (unsigned i = 0; i < count; ++i)
+      items[i] = requests[i]->Item(step);
+    CheckHip(hipMemcpy(device_items.get(), items.data(), device_items.bytes(),
+                       hipMemcpyHostToDevice),
+             "concurrent GDN descriptors");
+    if (!q::GatedDeltaNetBatch(device_items.get(), count, 1, (1U << count) - 1,
+                               kChannels, kZ, weights.get(), a.get(), dt.get(),
+                               norm.get(), kKHeads, kVHeads, kEps, nullptr))
+      throw std::runtime_error("concurrent GDN launch failed");
+  }
+  CheckHip(hipDeviceSynchronize(), "concurrent GDN completion");
+  Request reference;
+  for (unsigned i = 0; i < count; ++i) {
+    reference.Reset(seed(i));
+    for (unsigned step = 0; step < steps; ++step) {
+      const auto r = reference.Item(step);
+      q::GatedDeltaNet(r.qkv, kChannels, r.z, kZ, r.alpha_beta, weights.get(),
+                       a.get(), dt.get(), norm.get(), r.conv_state,
+                       r.conv_scratch, r.qn, r.kn, r.raw, r.state, r.out,
+                       nullptr, {}, {}, 1, kKHeads, kVHeads, kDim, kKernel,
+                       false, false, kEps, nullptr);
+    }
+    CheckHip(hipDeviceSynchronize(), "single GDN completion");
+    auto& actual = *requests[i];
+    const auto exact = [](HipBuffer<float>* x, HipBuffer<float>* y) {
+      const auto a = Download(x, x->bytes() / sizeof(float));
+      const auto b = Download(y, y->bytes() / sizeof(float));
+      return std::memcmp(a.data(), b.data(), x->bytes()) == 0;
+    };
+    if (!exact(&actual.out, &reference.out) ||
+        !exact(&actual.raw, &reference.raw) ||
+        !exact(&actual.state, &reference.state) ||
+        !exact(&actual.conv, &reference.conv))
+      throw std::runtime_error("concurrent GDN differs from single request " +
+                               std::to_string(i));
+  }
+  std::cout << "GDN concurrent recurrence: " << count << " requests x " << steps
+            << " steps, identical=" << identical << std::endl;
+}
+
 }  // namespace
 
 int main() {
   try {
+    CheckConcurrentRecurrence(true);
+    CheckConcurrentRecurrence(false);
     // Short batches cover every rollback prefix and the no-snapshot case.
     // Longer batches exercise full and ragged recurrence windows.
     for (std::uint32_t n : {1u, 8u, 37u, 99u}) {

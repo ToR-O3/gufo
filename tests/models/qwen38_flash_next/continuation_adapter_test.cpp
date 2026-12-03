@@ -318,6 +318,91 @@ void CheckPreparedProse(const std::shared_ptr<qfn::Model>& model,
               << " two restored MTP outputs exact=128" << std::endl;
   }
 }
+// Same measured input, with peers joining and leaving throughout AR decode.
+void CheckPreparedAr(const std::shared_ptr<qfn::Model>& model,
+                     const char* path) {
+  std::ifstream input(path);
+  Require(input.good(), "cannot read prepared AR input");
+  const std::string text{std::istreambuf_iterator<char>(input), {}};
+  namespace qt = gufo::tokenization;
+  const std::array messages{qt::ChatMessage{qt::ChatRole::kUser, text}};
+  std::string error;
+  const auto encoded = qt::QwenChatTemplate::RenderAndTokenize(
+      model->tokenizer(), messages, {.enable_thinking = false}, &error);
+  Require(encoded && encoded->size() == 2040, "expected 2040-token chat input");
+  const std::vector<std::int32_t> prompt(encoded->begin(), encoded->end());
+  auto baseline = model->CreateSession(gufo::core::SessionMode::kAutoregressive,
+                                       4096, &error);
+  Require(baseline && baseline->Sync(prompt, &error), error);
+  auto saved = baseline->SaveSnapshot(&error);
+  Require(saved != nullptr, error);
+  std::vector<std::vector<float>> reference;
+  std::vector<std::int32_t> tokens;
+  for (unsigned step = 0; step <= 128; ++step) {
+    reference.emplace_back(baseline->Logits().begin(),
+                           baseline->Logits().end());
+    if (step == 128)
+      break;
+    const auto& logits = reference.back();
+    const auto token = static_cast<std::int32_t>(
+        std::max_element(logits.begin(), logits.end()) - logits.begin());
+    tokens.push_back(token);
+    Require(baseline->Evaluate(token, &error), error);
+  }
+  const std::array<unsigned, 6> starts{0, 1, 4, 9, 20, 41};
+  qfn::ContinuationAdapter adapter(
+      model, gufo::core::SessionMode::kAutoregressive, 4096, {'a', 'r'});
+  gufo::hip::TransferPool streams(2);
+  std::array<Guard, 6> guards;
+  std::array<std::unique_ptr<cache::Slot>, 6> slots;
+  std::vector<qfn::Session*> sessions;
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    slots[i] = adapter.CreateSlot(guards[i]);
+    sessions.push_back(&adapter.GetSession(*slots[i]));
+  }
+  Require(sessions[0]->RestoreSnapshot(*saved, &error), error);
+  const auto checkpoint = Capture(adapter, *slots[0], streams);
+  for (unsigned replay = 0; replay < 2; ++replay) {
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+      Load(adapter, *slots[i], checkpoint, streams);
+      Require(adapter.Validate(*slots[i], checkpoint.positions), "AR restore");
+    }
+    std::array<unsigned, 6> positions{};
+    std::array<unsigned, 7> widths{};
+    for (unsigned tick = 0; tick < 128 + starts.back(); ++tick) {
+      std::vector<qfn::Session::AdvanceRequest> batch;
+      for (std::size_t i = 0; i < sessions.size(); ++i)
+        if (tick >= starts[i] && positions[i] < 128) {
+          batch.push_back({sessions[i], tokens[positions[i]]});
+          ++positions[i];
+        }
+      ++widths[batch.size()];
+      Require(qfn::Session::EvaluateBatch(batch, &error), error);
+      for (std::size_t i = 0; i < sessions.size(); ++i) {
+        const auto actual = sessions[i]->Logits();
+        const auto& expected = reference[positions[i]];
+        if (actual.size() != expected.size() ||
+            std::memcmp(actual.data(), expected.data(), actual.size_bytes()) !=
+                0) {
+          double maximum = 0;
+          for (std::size_t v = 0; v < std::min(actual.size(), expected.size());
+               ++v)
+            maximum =
+                std::max(maximum, std::abs(double(actual[v]) - expected[v]));
+          throw std::runtime_error(
+              "prepared AR logits differ: row=" + std::to_string(i) +
+              " step=" + std::to_string(positions[i]) + " width=" +
+              std::to_string(batch.size()) + " max=" + std::to_string(maximum));
+        }
+      }
+    }
+    std::cout << "prepared AR adapter replay=" << replay
+              << " all 6 x 128 logits exact; widths=";
+    for (std::size_t i = 1; i < widths.size(); ++i)
+      std::cout << i << ':' << widths[i] << ' ';
+    std::cout << std::endl;
+  }
+}
 // Cached keys keep the native rotation at every session factor. Rows captured
 // before and after the session moves past the native length must agree, and a
 // restore must resume at the session's factor.
@@ -1179,6 +1264,8 @@ int main(int argc, char** argv) {
     argc = 6;
     argv = from_env.data();
   }
+  const bool prepared_ar =
+      argc == 7 && std::string_view(argv[5]) == "--prepared-ar";
   const bool prepared_prose =
       argc == 7 && std::string_view(argv[5]) == "--prepared-prose";
   const bool guard_only =
@@ -1194,13 +1281,15 @@ int main(int argc, char** argv) {
   const bool yarn_only =
       argc == 6 && std::string_view(argv[5]) == "--yarn-only";
   if ((argc != 5 && !guard_only && !image_only && !in_pass_only &&
-       !policy_only && !reuse_only && !yarn_only && !prepared_prose) ||
+       !policy_only && !reuse_only && !yarn_only && !prepared_prose &&
+       !prepared_ar) ||
       std::string_view(argv[1]) != "--model" ||
       std::string_view(argv[3]) != "--mtp-model") {
     std::cerr << "Usage: continuation_adapter_test --model FIRST.gguf "
                  "--mtp-model MTP.gguf "
                  "[--guard-only|--image-only|--in-pass-only|--policy-only|"
-                 "--reuse-only|--yarn-only]\n";
+                 "--reuse-only|--yarn-only|--prepared-prose INPUT.txt|"
+                 "--prepared-ar INPUT.txt]\n";
     return 77;
   }
   try {
@@ -1219,13 +1308,22 @@ int main(int argc, char** argv) {
       CheckDynamicYarn(model, true);
       return 0;
     }
-    auto model =
-        qfn::Model::Load(argv[2],
-                         {.max_context = prepared_prose ? 4096U : 16384U,
-                          .mtp_model_path = argv[4],
-                          .decode_concurrency = prepared_prose ? 2U : 1U},
-                         &error);
+    auto model = qfn::Model::Load(
+        argv[2],
+        {.max_context = prepared_prose || prepared_ar ? 4096U : 16384U,
+         .mtp_model_path = prepared_ar ? "" : argv[4],
+         .ple_model_path = prepared_ar && std::getenv("GUFO_TEST_PLE_MODEL")
+                               ? std::getenv("GUFO_TEST_PLE_MODEL")
+                               : "",
+         .decode_concurrency = prepared_ar      ? 6U
+                               : prepared_prose ? 2U
+                                                : 1U},
+        &error);
     Require(bool(model), error);
+    if (prepared_ar) {
+      CheckPreparedAr(model, argv[6]);
+      return 0;
+    }
     if (prepared_prose) {
       CheckPreparedProse(model, argv[6]);
       return 0;

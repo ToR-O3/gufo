@@ -112,6 +112,14 @@ if(TARGET gufo_qwen38_flash_next_hip)
       kernels/rocm/draft_head.hip.cpp
       kernels/rocm/w8a8_wave64.hip
   )
+  # ROCm 10.1 lacks LLVM's GFX11 VOPD interlock fix (llvm/llvm-project#220348).
+  # Same-parity source pairs can silently corrupt recurrent state. Keep the
+  # arithmetic order but issue these operations separately on gfx1151 until
+  # the pinned compiler includes that fix.
+  if("gfx1151" IN_LIST CMAKE_HIP_ARCHITECTURES)
+    set_property(SOURCE ${QFN_ROCM_DIR}/kernels.hip.cpp APPEND PROPERTY
+      COMPILE_OPTIONS "${GUFO_CLANG_OPTION}-Xarch_device;${GUFO_CLANG_OPTION}-mllvm=-amdgpu-enable-vopd=false")
+  endif()
   set_source_files_properties(${QFN_ROCM_DIR}/w8a8_wave64.hip
     PROPERTIES COMPILE_OPTIONS "-mwavefrontsize64")
   # The draft head quantizer keeps ggml's IEEE single-precision rounding.
