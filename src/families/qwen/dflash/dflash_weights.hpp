@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <gufo/ext/families/qwen/text/tokenizer.hpp>
 #include <gufo/ext/gguf_reader.hpp>
+#include <gufo/ext/model_config.hpp>
 #include <optional>
 #include <string>
 #include <vector>
