@@ -39,6 +39,6 @@ Developer documentation, design records and per-model evidence live in
 
 ## Community fork records
 
-- [Release reports](reports/README.md): archived measurements and investigations through v0.36.
+- [Release reports](reports/README.md): this fork’s measurements and investigations by release.
 - [Customizations](customizations.md): retained changes and validation scope.
 - [Benchmark policy](benchmark-policy.md): repeat counts, comparison conditions and reporting rules.
