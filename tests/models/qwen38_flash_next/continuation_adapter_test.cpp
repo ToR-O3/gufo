@@ -23,6 +23,7 @@
 
 #include "src/families/qwen/text/chat_template.hpp"
 #include "src/models/qwen38_flash_next/dflash2.hpp"
+#include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
 #include "src/runtime/cache/slot.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 #include "tests/models/qwen38_flash_next/split_plan.hpp"
@@ -34,7 +35,13 @@ namespace sampling = gufo::sampling;
 void FailNextResetSubmission();
 void FailNextTransferWait();
 void LimitReportedDeviceFree(std::size_t bytes);
-hipStream_t LastCaptureStream();
+namespace gufo::models::qwen38_flash_next {
+struct PeerCaptureTestAccess {
+  static hipStream_t ExecutionStream(const Model& model) {
+    return model.executor_->stream();
+  }
+};
+}  // namespace gufo::models::qwen38_flash_next
 namespace {
 void Require(bool ok, const std::string& message) {
   if (!ok)
@@ -1280,8 +1287,11 @@ void CheckPeerGraphCapture(const std::shared_ptr<qfn::Model>& model) {
       "Continue the list with ten more entries: red, blue, red, blue,");
   Require(live.Sync(prompt, &error), error);
   (void)Decode(live, 48);
-  const hipStream_t execution = LastCaptureStream();
-  Require(execution != nullptr, "decode recorded no graph");
+  // WSL executes eagerly. Exercise the same peer-capture contract explicitly
+  // on the actual execution stream on both native Linux and WSL.
+  const hipStream_t execution =
+      qfn::PeerCaptureTestAccess::ExecutionStream(*model);
+  Require(execution != nullptr, "no model execution stream");
 
   std::atomic<int> phase{0};
   hipError_t begun = hipErrorUnknown, ended = hipErrorUnknown;

@@ -2204,10 +2204,12 @@ int CheckDFlashPair(unsigned target_width, bool snapshot_only = false) {
       for (unsigned i = first; i < 2; ++i) {
         const auto draw = samplers[i].SaveDrawState();
         if (mode == "cancel" && i == 0) {
-          Require(checks >= 6 && !outcomes[i].completed &&
-                      !live[i]->IsValid() && draw.rng == initial.rng &&
-                      draw.pending == initial.pending,
-                  "cancelled request published draws or state");
+          Require(checks >= 6 && !outcomes[i].completed,
+                  "cancelled request was marked complete");
+          Require(!live[i]->IsValid(),
+                  "cancelled draft frontier remained valid");
+          Require(draw.rng == initial.rng && draw.pending == initial.pending,
+                  "cancelled request advanced sampler draws");
           continue;
         }
         const auto stats = live[i]->Statistics();

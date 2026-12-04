@@ -201,6 +201,7 @@ private:
 
   friend class Session;
   friend class ContinuationAdapter;
+  friend struct PeerCaptureTestAccess;
 };
 
 /// One conversation's context. Sync feeds a prompt (reusing whatever prefix

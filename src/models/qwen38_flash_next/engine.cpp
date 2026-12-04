@@ -2200,6 +2200,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
   std::array<BatchOutcome, 8> outcomes{};
   std::array<std::uint64_t, 8> epochs{};
   std::array<sampling::SamplerState::DrawState, 8> draws{};
+  std::array<bool, 8> dflash_decode{};
   std::array<speculative::PromptLookup<>::State, 8> lookup_states{};
   std::vector<Request> active;
   active.reserve(requests.size());
@@ -2244,6 +2245,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       continue;
     model = r.session->model_.get();
     if constexpr (std::is_same_v<Request, DecodeRequest>) {
+      dflash_decode[i] = r.session->D2Enabled();
       draws[i] = r.sampler->SaveDrawState();
       lookup_states[i] = r.session->lookup_.Save();
     }
@@ -2270,7 +2272,8 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       auto& session = *r.session;
       if (session.session_->Cancelled()) {
         outcome.error = "generation cancelled";
-      } else if (session.session_->MutationEpoch() == epochs[i]) {
+      } else if (!dflash_decode[i] &&
+                 session.session_->MutationEpoch() == epochs[i]) {
         // A preparation/batch-allocation failure did not touch this peer.
         // Retry it independently, without changing its cached frontier.
         session.valid_ = true;
@@ -2294,6 +2297,15 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       }
     }
     if (!outcome.completed) {
+      if constexpr (std::is_same_v<Request, DecodeRequest>) {
+        // Proposal can consume draws and advance the drafter before the
+        // target epoch changes. An unfinished DFlash2 row must resync.
+        if (dflash_decode[i]) {
+          r.sampler->RestoreDrawState(draws[i]);
+          r.session->lookup_.Restore(lookup_states[i]);
+          r.session->valid_ = false;
+        }
+      }
       if (outcome.error.empty())
         outcome.error = "batch request failed";
       if (r.session && r.session->session_->MutationEpoch() != epochs[i])
