@@ -5,21 +5,15 @@
       "mode": "off",
       "vision": true
     },
+    "flash-next-q4/dflash2": {
+      "model": "flash-next-q4",
+      "mode": "dflash2",
+      "vision": true
+    },
     "flash-next-q4/mtp": {
       "model": "flash-next-q4",
       "mode": "mtp",
       "vision": true
-    },
-    "flash-next-q4/dflash2": {
-      "model": "flash-next-q4",
-      "mode": "dflash2",
-      "vision": true,
-      "suites": [
-        "discovery",
-        "state-edges",
-        "cache",
-        "cache-depth"
-      ]
     }
   },
   "rules": [

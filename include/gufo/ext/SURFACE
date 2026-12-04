@@ -104,7 +104,6 @@ src/ext/text_contracts.hpp
 src/ext/tts.hpp
 src/ext/video.hpp
 src/families/qwen/control_tokens/control_tokens.hpp
-src/families/qwen/dflash/dflash_policy.hpp
 src/families/qwen/draft_vocab/draft_vocab.hpp
 src/families/qwen/hip_common/attention_policy.hpp
 src/families/qwen/hip_common/continuation_hooks.hpp
@@ -132,6 +131,8 @@ src/formats/json/cpp/json.hpp
 src/formats/safetensors/cpp/safetensors.hpp
 src/formats/utf8/utf8.hpp
 src/models/qwen38_flash_next/config.hpp
+src/models/qwen38_flash_next/dflash2.hpp
+src/models/qwen38_flash_next/dflash2_policy.hpp
 src/models/qwen38_flash_next/engine.hpp
 src/models/qwen38_flash_next/mtp_costs.hpp
 src/models/qwen38_flash_next/mtp_policy.hpp

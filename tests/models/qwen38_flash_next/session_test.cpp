@@ -2102,9 +2102,8 @@ int CheckDFlashPair(unsigned target_width) {
   model_options.max_draft_tokens = 7;
   model_options.decode_concurrency = 2;
   model_options.dflash_model_path = draft;
-  model_options.dflash_policy = gufo::speculative::DFlashDraftPolicy::kFixed;
   auto model = qfn::Model::Load(target, model_options, &error);
-  Require(model && model->HasDFlash(), error);
+  Require(model && model->HasDflash2(), error);
   const std::array<std::string, 2> prompts{
       "The three main causes of inflation are", "With open(path, encoding="};
   const auto open = [&](const auto& ids) {
@@ -2204,7 +2203,7 @@ int CheckDFlashPair(unsigned target_width) {
   auto runner = qfn::CreateQwenFlashNextTextRunner(model, 256, options);
   const auto caps = runner->Descriptor().capabilities;
   Require(caps.multi_token_decode && caps.batched_multi_token_decode &&
-              caps.batched_multi_token_decode_max_width == 2,
+              caps.batched_multi_token_decode_max_width >= 2,
           "scheduler cannot reach DFlash2 multi-token decoding for a pair");
   server::InferenceBackend backend;
   Require(backend.load(runner, &error, 2), error);

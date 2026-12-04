@@ -586,6 +586,14 @@ struct GdnBatchItem {
   RollbackRows state_snapshots;
   RollbackRows conv_snapshots;
   std::uint32_t n_tokens;
+  /// With a ring, the request chains its recurrent state as the fused decode
+  /// route does (GdnChainWords): it replays `chain`'s update rows, writes
+  /// its own to the next ring slots and stores the state only on a flush;
+  /// `state_snapshots` are then unused. `conv_history`, when set, is the
+  /// kept history of a chained rollback (read before `conv_state`).
+  float* ring{nullptr};
+  const float* conv_history{nullptr};
+  GdnChainWords chain{};
 };
 
 /// Runs the decode arithmetic for 1–8 independent requests of 1–8 rows,
@@ -811,12 +819,6 @@ void MoeEpilogueVec4F16(const __half* expert_out, const float* weights,
                         std::uint32_t gate_stride, float* out,
                         std::uint32_t n_tokens, std::uint32_t k,
                         std::uint32_t dim, hipStream_t stream);
-
-/// dst[t] = *row < 0 ? alt[t] : base[*row + t] (rows of `width` floats).
-void DFlashMeanStreams(const float* source, float* destination,
-                       std::uint32_t rows, std::uint32_t hidden,
-                       std::uint32_t streams, std::size_t stride,
-                       hipStream_t stream);
 
 void MtpHidden(const float* base, const float* alt, const std::int32_t* row,
                float* dst, std::uint32_t n_tokens, std::uint32_t width,

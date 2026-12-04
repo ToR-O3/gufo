@@ -184,14 +184,10 @@ std::shared_ptr<models::qwen38_flash_next::Model> LoadFlashNextModel(
   std::string error;
   if (opt.force_cpu ||
       (!opt.speculative_backend.empty() && opt.speculative_backend != "mtp" &&
-       opt.speculative_backend != "dflash2")) {
-    std::cerr << "Error: Qwen3.8-Flash-Next requires ROCm and supports "
-                 "--speculative mtp, dflash2 or off\n";
-    return nullptr;
-  }
-  if (opt.speculative_backend == "mtp" && opt.min_draft_tokens != 1) {
-    std::cerr << "Error: Flash-Next MTP requires a minimum draft length of 1 "
-                 "token\n";
+       opt.speculative_backend != "dflash2") ||
+      (!opt.speculative_backend.empty() && opt.min_draft_tokens != 1)) {
+    std::cerr << "Flash-Next requires ROCm and supports MTP and DFlash2 with "
+                 "--min-draft-tokens 1\n";
     return nullptr;
   }
   if (opt.use_chat_template &&
@@ -204,11 +200,10 @@ std::shared_ptr<models::qwen38_flash_next::Model> LoadFlashNextModel(
       {.max_context = kDefaultContext,
        .mtp_model_path =
            opt.speculative_backend == "mtp" ? opt.mtp_model_path : "",
-       .max_draft_tokens = opt.draft_tokens,
-       .vision_model_path = opt.vision_model_path,
        .dflash_model_path =
            opt.speculative_backend == "dflash2" ? opt.dflash_model_path : "",
-       .dflash_policy = speculative::ParseDFlashDraftPolicy(opt.draft_policy)},
+       .max_draft_tokens = opt.draft_tokens,
+       .vision_model_path = opt.vision_model_path},
       &error);
   PrintModelLoadTime(load_start, model != nullptr);
   if (!model)
@@ -301,9 +296,12 @@ int RunQwen38FlashNextBenchmarkImpl(
   const bool mtp = options.speculative_backend == "mtp";
   const bool dflash = options.speculative_backend == "dflash2";
   if (!options.speculative_backend.empty() && !mtp && !dflash) {
-    std::cerr
-        << "Error: Qwen3.8-Flash-Next supports --speculative mtp, dflash2 "
-           "or off\n";
+    std::cerr << "Error: Qwen3.8-Flash-Next supports --speculative mtp, "
+                 "dflash2 or off\n";
+    return 1;
+  }
+  if (dflash && options.dflash_model_path.empty()) {
+    std::cerr << "Error: --speculative dflash2 requires --dflash-model\n";
     return 1;
   }
   if (mtp && options.mtp_model_path.empty()) {
@@ -316,8 +314,8 @@ int RunQwen38FlashNextBenchmarkImpl(
     return 1;
   }
   if ((mtp || dflash) && options.min_draft_tokens != 1) {
-    std::cerr << "Error: Flash-Next speculative decoding requires a minimum "
-                 "draft length of 1 token\n";
+    std::cerr << "Error: Flash-Next MTP and DFlash2 require "
+                 "--min-draft-tokens 1\n";
     return 1;
   }
   if (required_context > std::numeric_limits<std::uint32_t>::max()) {
@@ -343,11 +341,9 @@ int RunQwen38FlashNextBenchmarkImpl(
       qfn::ModelOptions{
           .max_context = static_cast<std::uint32_t>(required_context),
           .mtp_model_path = mtp ? options.mtp_model_path : "",
+          .dflash_model_path = dflash ? options.dflash_model_path : "",
           .max_draft_tokens = std::max<std::uint32_t>(1, options.draft_tokens),
           .rope_scaling = rope_scaling,
-          .dflash_model_path = dflash ? options.dflash_model_path : "",
-          .dflash_policy =
-              speculative::ParseDFlashDraftPolicy(options.draft_policy),
       },
       &error);
   if (model == nullptr) {
