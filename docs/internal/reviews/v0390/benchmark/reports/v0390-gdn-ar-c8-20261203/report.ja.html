@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GDN回避パッチの8並列AR速度比較</title>
+<style>
+:root{color-scheme:dark}
+body{background:#111923;color:#eaf0f7;font:15px/1.7 system-ui,"Yu Gothic",sans-serif;margin:auto;max-width:2200px;padding:24px}
+h1{font-size:28px}
+h2{color:#abd8ff;margin-top:38px}
+h3{margin-top:25px}
+.scroll{overflow:auto;border:1px solid #34465a;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid #34465a;text-align:right;white-space:nowrap}
+th{background:#213145;text-align:center}
+thead tr:first-child th:first-child,tbody th[scope="row"],.compact tbody td:first-child{text-align:left;position:sticky;left:0;background:#1a2838;z-index:1}
+th.current,td.current{background:#254839}
+.group-start{border-left:2px solid #5b718a}
+.perf,.compact{min-width:1100px}
+.good{color:#9cd8c0}
+.lower,.warning{color:#f1c88a}
+.muted,.note{color:#b9c7d8}
+small{display:block;font-size:12px}
+.callout{border-left:4px solid #7fb6d9;background:#1d2c3d;padding:12px 16px}
+a{color:#9dd9ff}
+p{max-width:1600px}
+details{margin:20px 0}
+summary{cursor:pointer;color:#b4d9ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:30px;color:#b9c7d8}
+.summary{max-width:1100px}
+details pre{max-height:32em;overflow:auto}
+</style>
+</head>
+<body><main>
+<h1>GDNをセッション別にしたときの8並列AR生成速度</h1>
+<p>2026年12月3日実測。Qwen3.8-Flash-Next（Ban32260、IQ4_XS、内蔵PLE）を同じgfx1151・ROCm 10.1環境で実行した。</p>
+<p>適用後は <strong>98.54 tok/s</strong>。適用前のv0.39比 +0.06 tok/s（+0.06%）、v0.36比 +0.57 tok/s（+0.58%）。</p>
+<h2>8要求同時の実測値</h2><p>各版3回の中央値。TTFTは送信から最初の出力トークンまでのクライアント側の時間。各回は8要求の中央値を使った。</p>
+<div class="scroll"><table class="perf" data-mode="AR"><thead><tr><th rowspan="2" scope="col">同時要求</th><th colspan="2" scope="colgroup" class="group-start current">v0.36.0（今回実測）</th><th colspan="2" scope="colgroup" class="group-start current">v0.39.0 適用前（今回実測）</th><th colspan="2" scope="colgroup" class="group-start current">v0.39.0 適用後（今回実測）</th></tr><tr><th scope="col" class="group-start current">TTFT<br>(秒)</th><th scope="col" class="current">全体スループット<br>(tok/s)</th><th scope="col" class="group-start current">TTFT<br>(秒)</th><th scope="col" class="current">全体スループット<br>(tok/s)</th><th scope="col" class="group-start current">TTFT<br>(秒)</th><th scope="col" class="current">全体スループット<br>(tok/s)</th></tr></thead><tbody><tr><th scope="row">8</th><td class="group-start current">0.429</td><td class="current">97.97</td><td class="group-start current">0.388</td><td class="current">98.48</td><td class="group-start current">0.416</td><td class="current">98.54</td></tr></tbody></table></div><details><summary>要求別Decode速度の合計（本家表との照合用）</summary><p>各要求が生成していた間の速度を合計した値。</p><div class="scroll"><table class="perf" data-mode="AR"><thead><tr><th rowspan="2" scope="col">同時要求</th><th colspan="1" scope="colgroup" class="group-start current">v0.36.0（今回実測）</th><th colspan="1" scope="colgroup" class="group-start current">v0.39.0 適用前（今回実測）</th><th colspan="1" scope="colgroup" class="group-start current">v0.39.0 適用後（今回実測）</th></tr><tr><th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th><th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th><th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th></tr></thead><tbody><tr><th scope="row">8</th><td class="group-start current">103.83</td><td class="group-start current">104.10</td><td class="group-start current">104.29</td></tr></tbody></table></div></details>
+<h2>各回の速度と回答一致数</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>版</th><th>1巡目（tok/s）</th><th>2巡目（tok/s）</th><th>3巡目（tok/s）</th><th>全3回の平均 ± 標本SD（tok/s）</th><th>単独対照と回答一致</th></tr></thead><tbody><tr><td>v0.36.0</td><td>97.64</td><td>97.97</td><td>97.97</td><td>97.86 ± 0.19</td><td>24/24</td></tr><tr><td>v0.39.0 適用前</td><td>97.92</td><td>98.70</td><td>98.48</td><td>98.37 ± 0.40</td><td>24/24</td></tr><tr><td>v0.39.0 適用後</td><td>97.97</td><td>98.54</td><td>98.81</td><td>98.44 ± 0.43</td><td>24/24</td></tr></tbody></table></div>
+<p>全体スループットは全3回を採用した。TTFTのみ、適用前v0.39の3巡目（0.437秒）を共通の外れ値規則で除外した。3回すべてのTTFT中央値は0.390秒。</p>
+<p>全体スループットは1,024出力トークンを、最初の送信から8件すべてが完了するまでの秒数で割った値。回答一致は同じ入力を単独実行した本文のSHA-256で判定し、速度集計には回答が異なった回も含めた。</p>
+<h2>測定条件と生ログ</h2><p>温度0、thinking off、ドラフト0、コンテキスト4,096。全要求で2,040入力トークンをキャッシュから再利用し、128トークンを生成。物理実行幅は8。各測定は新規サーバーで準備とウォームアップを行い、公式HTTPドライバーの同一設定で計測した。3巡の各巡で3版を1回ずつ実行し、各版が先頭・中央・最後に1回ずつ来る順番にした。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>測定順</th><th>版</th><th>製品コミット</th><th>全体 tok/s</th><th>TTFT（秒）</th><th>回答一致</th><th>公式HTTP結果</th></tr></thead><tbody><tr><td>1巡目・1</td><td>v0.36.0</td><td>53a217cb</td><td>97.64</td><td>0.405</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b1-1-v036/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>1巡目・2</td><td>v0.39.0 適用前</td><td>1c84f7da</td><td>97.92</td><td>0.390</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b1-2-v039-before/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>1巡目・3</td><td>v0.39.0 適用後</td><td>c322dc7a</td><td>97.97</td><td>0.399</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b1-3-v039-after/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>2巡目・1</td><td>v0.39.0 適用前</td><td>1c84f7da</td><td>98.70</td><td>0.387</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b2-1-v039-before/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>2巡目・2</td><td>v0.39.0 適用後</td><td>c322dc7a</td><td>98.54</td><td>0.416</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b2-2-v039-after/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>2巡目・3</td><td>v0.36.0</td><td>53a217cb</td><td>97.97</td><td>0.429</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b2-3-v036/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>3巡目・1</td><td>v0.39.0 適用後</td><td>c322dc7a</td><td>98.81</td><td>0.428</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b3-1-v039-after/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>3巡目・2</td><td>v0.36.0</td><td>53a217cb</td><td>97.97</td><td>0.434</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b3-2-v036/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr><tr><td>3巡目・3</td><td>v0.39.0 適用前</td><td>1c84f7da</td><td>98.48</td><td>0.437</td><td>8/8</td><td><a href="../../runs/v0390-gdn-ar-c8-20261203/b3-3-v039-before/corpus-reports/multi-ar-c8-multi-ar-gufo-ar-c8.json">JSON</a></td></tr></tbody></table></div>
+<p><a href="../../runs/v0390-gdn-ar-c8-20261203/results.json">集計JSON</a> · <a href="../../runs/v0390-gdn-ar-c8-20261203/plan.json">測定順と条件</a> · <a href="../../runs/v0390-gdn-ar-c8-20261203/normal-after.json">通常サービスの復帰確認</a></p>
+</main></body>
+</html>
