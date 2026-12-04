@@ -6,6 +6,7 @@ Gufo forkの測定・改修・調査記録を収録しています。各資料�
 
 ## バージョン別
 
+- [v0.40の統合・検証](../internal/reviews/v0400/README.ja.md)
 - [v0.39の統合・実機検証・定例ベンチ](../internal/reviews/v0390/README.ja.md)
 - [v0.38.1の統合・検証](../internal/reviews/v0381/README.ja.md)
 - [v0.37の検証と採用見送り](../internal/reviews/v0370/README.ja.md)

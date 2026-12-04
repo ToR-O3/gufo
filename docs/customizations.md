@@ -1,24 +1,24 @@
 # カスタム台帳
 
-このforkのv0.39.0候補で使うカスタムと、各項目を残した形を示します。今回の実測範囲は[版別の検証記録](internal/reviews/v0390/README.ja.md)にまとめています。
+このforkのv0.40.0候補で使うカスタムと、各項目を残した形を示します。取り込みと検査の範囲は[版別の検証記録](internal/reviews/v0400/README.ja.md)にまとめています。
 
-## v0.39.0で使うカスタム
+## v0.40.0で使うカスタム
 
-方針は直前のv0.38.1候補を基準にしています。
+方針はv0.39.0の運用版を基準にしています。
 
 |対象|方針|実装|
 |---|---|---|
 |Q/IQ/Q2_0、Q5_0 expert|調整|追加形式の演算を維持。Q2_0の64要素・18バイトを公式GGUFのブロック表に追加し、利用側も公式の行サイズ計算を使う。|
 |HCの層別形式判定|継続|HCの重み形式を実際に使う層ごとに判定する。|
 |HC/GDNのF16入力再利用|継続|共有できるF16入力を再利用し、外部Stagesへ渡すFP32入力とalias guardを保持する。|
-|Flash-Next単一トークンARのGDN|追加|並列バッチ内の全項目が1トークンの非投機生成なら、GDNをセッション別に計算する。[8並列の速度・回答照合](internal/reviews/v0390/gdn-ar-c8-speed.ja.md)。|
+|Flash-Next単一トークンARのGDN|継続|並列バッチ内の全項目が1トークンの非投機生成なら、GDNをセッション別に計算する。[8並列の速度・回答照合](internal/reviews/v0390/gdn-ar-c8-speed.ja.md)。|
 |BF16 HC/PLE|継続|HCとPLEの丸め順序を固定し、公式のBF16演算につなぐ。|
 |浮動小数点重み|継続|重み形式と構造に応じてGPUへアップロードする。|
 |外部PLE|継続|WeightSourceによる所有権、外部重みの寿命とキャッシュ識別を保持する。|
-|拡張API|調整|追加形式・外部PLEの契約記録を保持し、公開ヘッダーの依存一覧を現行配置に合わせる。|
+|拡張API|調整|追加形式・外部PLEの契約記録を保持し、公式の0.3系列と統合し、公開ヘッダーの依存一覧を再生成。|
 |Q6_K出力のMTP|継続|Q6_K→Q4_K変換の適用条件を保持し、公式のsketchで候補を選ぶ。|
-|Flash-Nextと27BのDFlash2|調整|Qwen共通のモデル読み込み・検証処理を保持。現行の型定義、ソース名、27Bのテスト用runnerとリンク先に合わせる。|
-|DFlash2の継続状態|継続|遅延GDN状態を保存・複製の前に具体化する。|
+|Flash-Nextと27BのDFlash2|調整|Flash-Nextは公式のブロック提案・適応幅・並列検証を採用。IQ4_XS埋め込み、Q6_K出力とQ8_0ドラフトに対応。27Bは従来のQwen共通実装を使う。|
+|DFlash2の継続状態|調整|HTTPキャッシュと直接スナップショットに公式のドラフトウィンドウを使う。遅延GDN状態は保存・複製の前に具体化する。|
 |WSL eager|継続|WSLで採用している転送条件と AMD_SERIALIZE_COPY=2 を保持する。|
 |共有expert並行化・校正|継続|公式のprefetch・MoE epilogue融合に混在形式の演算を接続する。|
 |raw prompt整列checkpoint|継続|split-only adapterの現在状態から整列位置を保存する。|
@@ -30,6 +30,7 @@ gfx1151向けのHIPビルドは、固定したROCm 10.1コンパイラのVOPD命
 
 ## 関連資料
 
+- [v0.40の統合・検証記録](internal/reviews/v0400/README.ja.md)
 - [v0.39の構築・Rust移行とカスタムの棚卸し、3件の回帰検査の結果](internal/reviews/v0390/build-rust-audit.ja.md)
 - [v0.39.0の採否・実機検証](internal/reviews/v0390/README.ja.md)
 - [v0.38.1の採否・実機検証](internal/reviews/v0381/README.ja.md)

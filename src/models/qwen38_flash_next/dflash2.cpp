@@ -417,6 +417,15 @@ void Dflash2::Truncate(State& st, std::size_t pos) noexcept {
 
 Dflash2::Window Dflash2::LiveWindow(const State& st) noexcept {
   Window w;
+  if (st.pending != 0) {
+    w.header.end = st.pending_end;
+    w.header.rows = static_cast<std::uint32_t>(st.pending);
+    w.data[0] = st.restore;
+    w.bytes[0] = st.pending * kWindowRowBytes;
+    return w;
+  }
+  if (!st.ctx)
+    return w;
   const std::size_t lo =
       std::max(st.first, st.valid > kWindow ? st.valid - kWindow : 0);
   const std::size_t rows = st.valid - lo;

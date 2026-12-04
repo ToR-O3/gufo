@@ -379,7 +379,8 @@ private:
   std::unique_ptr<SessionSnapshot> SaveSnapshotImpl(
       const rocm::Session& state, std::span<const std::int32_t> tokens,
       std::span<const float> logits, std::uint32_t hidden_rows,
-      std::string* error_msg, SnapshotMode mode) const;
+      std::string* error_msg, SnapshotMode mode,
+      const rocm::PrefillCheckpoint* checkpoint = nullptr) const;
   bool RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
                            const rocm::SnapshotState* deferred,
                            std::string* error_msg);

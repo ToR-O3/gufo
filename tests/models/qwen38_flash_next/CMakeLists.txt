@@ -100,7 +100,9 @@ if (ENGINE_ENABLE_HIP)
     qwen38_flash_next_test_hip)
   add_test(NAME qwen38_flash_next.dflash_pair
     COMMAND qwen38_flash_next_session_test --dflash-pair 2)
-  set_tests_properties(qwen38_flash_next.dflash_pair PROPERTIES
+  add_test(NAME qwen38_flash_next.dflash_snapshot
+    COMMAND qwen38_flash_next_session_test --dflash-snapshot)
+  set_tests_properties(qwen38_flash_next.dflash_pair qwen38_flash_next.dflash_snapshot PROPERTIES
     LABELS "qwen38_flash_next;hip;gpu;gfx1151;external-model"
     SKIP_RETURN_CODE 77
     RUN_SERIAL TRUE

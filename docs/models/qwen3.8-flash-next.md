@@ -1,10 +1,7 @@
 # Qwen3.8 Flash-Next
 
-Qwen3.8 Flash-Next is a mixture-of-experts model that reads text and images and
-writes text. Gufo runs its Q4 GGUF, sped up with incoai's DFlash2 draft model.
-The model's own multi-token prediction (MTP) head also works, but DFlash2 is
-faster, most of all for sampling and several users; see
-[Performance](#performance).
+Qwen3.8 Flash-Next reads text and images and generates text. Gufo supports
+autoregressive decoding, the model's MTP head and a DFlash2 drafter.
 
 ## Files
 
@@ -28,7 +25,6 @@ Pass the model ID, or the path of the first shard; Gufo finds the others.
 
 ```sh
 DFLASH=~/.local/share/gufo/models/flash-next-q4/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
-gufo chat --model flash-next-q4 --dflash-model "$DFLASH"
 gufo serve llm --model flash-next-q4 --speculative dflash2 \
   --dflash-model "$DFLASH" --sessions 2 --context 32768
 ```
@@ -41,10 +37,10 @@ gufo serve llm --model flash-next-q4 --speculative mtp \
   --mtp-model "$MTP" --sessions 2 --context 32768
 ```
 
-To use an external per-layer embedding table (PLE), pass
-`--ple-model PATH` to `gufo serve llm`. Use a BF16, Q8_0 or IQ4_NL table
-with the same shape and PLE metadata as the target. The target shards
-are still required.
+Pass `--ple-model PATH` to use a BF16, Q8_0 or IQ4_NL per-layer embedding
+table with the target's shape and PLE metadata. The target shards are required.
+For the fork's IQ4_XS target with a Q6_K output head, use the Q8_0 DFlash2
+sidecar or the Q8_0 MTP head. [Fork qualification](../internal/reviews/v0400/README.ja.md)
 
 ## Decoding modes
 
@@ -53,12 +49,9 @@ are still required.
 | AR | none | The model produces one token per step. |
 | DFlash2 (recommended) | `--speculative dflash2 --dflash-model PATH` | A small draft model proposes seven tokens in one pass from the model's own hidden states; the model checks as many of them as pay off. |
 | MTP | `--speculative mtp --mtp-model PATH` | The MTP head proposes up to seven tokens; the model checks them in one pass and keeps the ones it agrees with. |
-| DFlash2 | `--speculative dflash2 --dflash-model PATH` | A compatible Flash-Next DFlash2 draft model proposes tokens, and the target verifies them. |
 
-DFlash2 always proposes a whole block of seven tokens, which costs about a
-fourteenth of a decode step, and then checks only the prefix that is likely to
-be kept: it learns from each request's outcomes how often its proposals at
-each confidence are accepted. Greedy requests decoding together share one
+DFlash2 proposes seven tokens together and adapts the verification width to
+observed acceptance. Greedy requests decoding together share one
 draft pass, and the checked tokens go to the requests most likely to keep
 them. In tool calls and JSON, it drafts only tokens the grammar admits.
 
@@ -75,11 +68,8 @@ sampling, all modes follow the same distribution, but the same seed gives
 different text. A seeded request repeats its text in either mode, whether or
 not its prompt comes from the cache and whatever else decodes beside it.
 
-For Q8_0 and Q6_K output heads, MTP builds a Q4_K copy of the draft vocabulary
-prefix at load time. Verification and per-request extra vocabulary rows keep
-the original output weights. The copy adds 135 MiB for 98,304 rows of width
-2,560, shared across sessions. Q6_K performance and runtime qualification are
-pending; the Q8_0 benchmark results do not establish a Q6_K speedup.
+With Q8_0 or Q6_K output heads, MTP uses a Q4_K copy of the first 98,304 rows
+for proposals (135 MiB at width 2,560). Verification uses the original weights.
 
 ## Thinking
 
@@ -126,7 +116,5 @@ sampling and 10–22% faster for four or eight users; on a 30K shared context
 it matches MTP. MTP stays ahead on follow-up turns that rework earlier
 answers (4% in a third "summarize" turn).
 
-The [full benchmarks](../internal/models/qwen3.8-flash-next/BENCHMARKS.md)
-compare with llama.cpp. The
-[quality report](../internal/models/qwen3.8-flash-next/QUALITY.md) covers
-accuracy against the reference and between modes.
+See the [benchmarks](../internal/models/qwen3.8-flash-next/BENCHMARKS.md) and
+[quality comparisons](../internal/models/qwen3.8-flash-next/QUALITY.md).

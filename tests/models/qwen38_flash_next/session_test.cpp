@@ -2088,7 +2088,7 @@ void CheckPreallocatedStateClaim(const std::shared_ptr<qfn::Model>& model) {
   }
 }
 
-int CheckDFlashPair(unsigned target_width) {
+int CheckDFlashPair(unsigned target_width, bool snapshot_only = false) {
   const char* target = std::getenv("QWEN38_FLASH_NEXT_MODEL");
   const char* draft = std::getenv("QWEN38_FLASH_NEXT_DFLASH_MODEL");
   if (!target || !*target || !draft || !*draft) {
@@ -2112,6 +2112,49 @@ int CheckDFlashPair(unsigned target_width) {
     Require(s && s->Sync(ids, &error), error);
     return s;
   };
+  if (snapshot_only) {
+    auto source = open(model->Tokenize(prompts[0]));
+    auto restored = open(model->Tokenize(prompts[1]));
+    const auto checkpoint = source->SaveSnapshot(&error);
+    Require(checkpoint && checkpoint->SizeBytes() == source->SnapshotBytes(),
+            "DFlash2 snapshot size differs from its claim: " + error);
+    std::vector<std::uint8_t> bytes(checkpoint->SizeBytes());
+    Require(checkpoint->CopyTo(bytes), "DFlash2 snapshot serialization");
+    for (bool serialized : {false, true}) {
+      Require(serialized ? restored->RestoreSnapshot(bytes, &error)
+                         : restored->RestoreSnapshot(*checkpoint, &error),
+              error);
+      const auto copy = restored->SaveSnapshot(&error);
+      Require(copy && std::ranges::equal(copy->bytes(), bytes),
+              "saving immediately after restore lost committed state");
+      sampling::SamplingConfig config;
+      config.temperature = 0;
+      sampling::SamplerState left(config), right(config);
+      auto fresh = open(model->Tokenize(prompts[0]));
+      unsigned drafted = 0, accepted = 0;
+      for (unsigned step = 0; step < 8; ++step) {
+        qfn::Session::DecodeResult a, b;
+        Require(fresh->DecodeStep(8, left, &a, &error, false) &&
+                    restored->DecodeStep(8, right, &b, &error, false),
+                error);
+        Require(a.tokens == b.tokens && a.stop == b.stop,
+                "DFlash2 restored step differs");
+        RequireExact(fresh->Logits(), restored->Logits(),
+                     "DFlash2 restored logits differ");
+        drafted = restored->Statistics().drafted;
+        accepted = restored->Statistics().accepted;
+        Require(drafted == fresh->Statistics().drafted &&
+                    accepted == fresh->Statistics().accepted,
+                "DFlash2 restored proposals or acceptances differ");
+      }
+      Require(drafted > 0 && accepted > 0, "restored drafter was not used");
+      // Use a fresh slot for the second form so its width calibration starts
+      // from the same prior as the independent control.
+      restored = open(model->Tokenize(prompts[1]));
+    }
+    std::cout << "DFlash2,native_snapshot,borrowed_and_serialized,PASS\n";
+    return 0;
+  }
   for (const std::string_view mode : {"greedy", "seeded", "cancel"}) {
     std::array<std::unique_ptr<qfn::Session>, 2> live, reference;
     std::vector<sampling::SamplerState> samplers, controls;
@@ -2142,20 +2185,17 @@ int CheckDFlashPair(unsigned target_width) {
     if (mode == "cancel")
       live[0]->SetCancellationCheck([&] { return ++checks >= 6; });
     bool mixed = false, partial = false;
+    std::array<std::vector<std::int32_t>, 2> emitted, isolated;
     for (unsigned round = 0; round < 12; ++round) {
       const unsigned first = mode == "cancel" && round > 0 ? 1U : 0U;
       std::array<qfn::Session::DecodeRequest, 2> requests{};
-      std::array<qfn::Session::DecodeResult, 2> got, want;
+      std::array<qfn::Session::DecodeResult, 2> got;
       std::array<qfn::Session::BatchOutcome, 2> outcomes{};
       std::array<qfn::Session::SpeculativeStats, 2> before{};
       for (unsigned i = first; i < 2; ++i) {
         before[i] = live[i]->Statistics();
         requests[i] = {live[i].get(), 8,     &samplers[i],
                        &got[i],       false, &outcomes[i]};
-        if (!(mode == "cancel" && i == 0))
-          Require(
-              reference[i]->DecodeStep(8, controls[i], &want[i], &error, false),
-              error);
       }
       const bool ok =
           qfn::Session::DecodeBatch(std::span(requests).subspan(first), &error);
@@ -2170,24 +2210,40 @@ int CheckDFlashPair(unsigned target_width) {
                   "cancelled request published draws or state");
           continue;
         }
-        const auto expected = controls[i].SaveDrawState();
-        const auto a = live[i]->Statistics(), b = reference[i]->Statistics();
-        const auto n = a.drafted - before[i].drafted;
-        const auto accepted = a.accepted - before[i].accepted;
-        partial |= accepted > 0 && accepted < n;
+        const auto stats = live[i]->Statistics();
+        const auto proposals = stats.drafted - before[i].drafted;
+        const auto accepted = stats.accepted - before[i].accepted;
+        partial |= accepted > 0 && accepted < proposals;
         Require(outcomes[i].completed && live[i]->IsValid() &&
-                    got[i].tokens == want[i].tokens &&
-                    got[i].stop == want[i].stop && a.drafted == b.drafted &&
-                    a.accepted == b.accepted &&
-                    a.small_head_cycles == b.small_head_cycles &&
-                    a.lookup == b.lookup &&
-                    a.lookup_accepted == b.lookup_accepted &&
-                    live[i]->Position() == reference[i]->Position() &&
-                    draw.rng == expected.rng &&
-                    draw.pending == expected.pending,
-                std::string(mode) + ": peer differs from isolated decoding");
-        RequireExact(live[i]->Logits(), reference[i]->Logits(),
-                     std::string(mode) + ": committed logits differ");
+                    !got[i].tokens.empty() && accepted <= proposals,
+                "paired verification failed to commit its tokens");
+        emitted[i].insert(emitted[i].end(), got[i].tokens.begin(),
+                          got[i].tokens.end());
+        // The official greedy policy shares a verification budget across
+        // peers. Compare the generated stream at equal positions.
+        while (isolated[i].size() < emitted[i].size()) {
+          qfn::Session::DecodeResult result;
+          Require(
+              reference[i]->DecodeStep(8, controls[i], &result, &error, false),
+              error);
+          Require(!result.tokens.empty(),
+                  "isolated verification made no progress");
+          isolated[i].insert(isolated[i].end(), result.tokens.begin(),
+                             result.tokens.end());
+        }
+        Require(std::equal(emitted[i].begin(), emitted[i].end(),
+                           isolated[i].begin()),
+                std::string(mode) + ": peer token sequence differs");
+        if (live[i]->Position() == reference[i]->Position()) {
+          RequireExact(live[i]->Logits(), reference[i]->Logits(),
+                       std::string(mode) + ": committed logits differ");
+          if (mode != "greedy") {
+            const auto expected = controls[i].SaveDrawState();
+            Require(
+                draw.rng == expected.rng && draw.pending == expected.pending,
+                "paired sampling draw state differs");
+          }
+        }
       }
       if (first == 0 && mode != "cancel")
         mixed |= got[0].tokens.size() != got[1].tokens.size();
@@ -2235,6 +2291,14 @@ int CheckDFlashPair(unsigned target_width) {
 }
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--dflash-snapshot") {
+    try {
+      return CheckDFlashPair(1, true);
+    } catch (const std::exception& e) {
+      std::cerr << e.what() << '\n';
+      return 1;
+    }
+  }
   if (argc == 3 && std::string_view(argv[1]) == "--dflash-pair") {
     try {
       const std::string_view width = argv[2];
