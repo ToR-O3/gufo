@@ -1,0 +1,44 @@
+{
+  "host": {
+    "builtin": {
+      "samples": 789,
+      "max_gap_s": 12.01466178894043,
+      "median_interval_s": 3.1879247426986694,
+      "covered": true
+    },
+    "external-q8": {
+      "samples": 821,
+      "max_gap_s": 3.935276746749878,
+      "median_interval_s": 3.178690552711487,
+      "covered": true
+    },
+    "dflash2": {
+      "samples": 761,
+      "max_gap_s": 5.1919543743133545,
+      "median_interval_s": 3.1684553623199463,
+      "covered": true
+    }
+  },
+  "windows": {
+    "builtin": {
+      "samples": 740,
+      "max_gap_s": 10.122863054275513,
+      "median_interval_s": 3.3904869556427,
+      "covered": true
+    },
+    "external-q8": {
+      "samples": 767,
+      "max_gap_s": 10.482222080230713,
+      "median_interval_s": 3.3533979654312134,
+      "covered": true
+    },
+    "dflash2": {
+      "samples": 726,
+      "max_gap_s": 8.45087194442749,
+      "median_interval_s": 3.2924818992614746,
+      "covered": true
+    }
+  },
+  "complete": true,
+  "description": "全3構成でWindows・WSLの両方を継続観測した。"
+}
