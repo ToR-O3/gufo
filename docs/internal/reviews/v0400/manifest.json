@@ -1,15 +1,20 @@
 {
-  "revision": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+  "original_revision": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+  "revisions_by_condition": {
+    "builtin": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+    "external-q8": "0b7c70ceaca55f88bb93e65ec22c959886280710",
+    "dflash2": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6"
+  },
   "files": [
     {
       "file": "benchmark/runs/v0400-review-20261205/summary.json",
-      "original_sha256": "a291a25505515c7a7847501c2a82106035cce952511c7b98d8d7bb91ffbcf649",
-      "archived_sha256": "a291a25505515c7a7847501c2a82106035cce952511c7b98d8d7bb91ffbcf649"
+      "original_sha256": "88851acd9eb001582d8bd1cf751b49f8f9614030654d581bf5fc81b9bb97834b",
+      "archived_sha256": "88851acd9eb001582d8bd1cf751b49f8f9614030654d581bf5fc81b9bb97834b"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/previous-comparison.json",
-      "original_sha256": "51475b85f6b0e69bd4a36c11a73e34d78512419c3bbeeef42eaff6c94654fc03",
-      "archived_sha256": "51475b85f6b0e69bd4a36c11a73e34d78512419c3bbeeef42eaff6c94654fc03"
+      "original_sha256": "e85906823ed4a5cd7d0d6d35f4b9870d51aa263cc74c5762e6f7cdb481ef202c",
+      "archived_sha256": "e85906823ed4a5cd7d0d6d35f4b9870d51aa263cc74c5762e6f7cdb481ef202c"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/official-reference-provenance.json",
@@ -18,13 +23,13 @@
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/release-check.json",
-      "original_sha256": "2046d07669d98cc08a11cacf7f58152d0ab077ddd655e41feb07eb98006e553a",
-      "archived_sha256": "2046d07669d98cc08a11cacf7f58152d0ab077ddd655e41feb07eb98006e553a"
+      "original_sha256": "d4ee451c688b11705c358892dc621e82a76a1f9c01783dff2b13e8cf1e868cea",
+      "archived_sha256": "d4ee451c688b11705c358892dc621e82a76a1f9c01783dff2b13e8cf1e868cea"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/telemetry-coverage.json",
-      "original_sha256": "e37912195e7d6cb91c5dd54ca292582633a9d2a9dfafd43104d4ccd7d1eda499",
-      "archived_sha256": "e37912195e7d6cb91c5dd54ca292582633a9d2a9dfafd43104d4ccd7d1eda499"
+      "original_sha256": "19f75836b4b2e070c29277c52749db776feb244647ead2a2fbcecf45ce8c2254",
+      "archived_sha256": "19f75836b4b2e070c29277c52749db776feb244647ead2a2fbcecf45ce8c2254"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/model-identities.json",
@@ -33,18 +38,18 @@
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/source.json",
-      "original_sha256": "0f90983454ef3549ab0f2d4befe41ebff7c352963486e3f7f03c1d03758818a3",
-      "archived_sha256": "a7d62686e8f43175a4ee8e9a03cd4e4c7640917309dbafd9378960f9523c6942"
+      "original_sha256": "c6b2a58aec471baa81257bb5a49a07d9aa0434c3f42a052d2eaad6e4da1d1789",
+      "archived_sha256": "af8ae55d896bafa13a9c9026063f00beba79adc28de559228bdb512c327c49d0"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/timing.json",
-      "original_sha256": "715fe37859ac554bcbf68115a323970c76b5ef0ea5bda68117ed904405de956e",
-      "archived_sha256": "715fe37859ac554bcbf68115a323970c76b5ef0ea5bda68117ed904405de956e"
+      "original_sha256": "a188977ded3fc929606243a695c698fee94d5d519824ab899ed0208f50c14b31",
+      "archived_sha256": "a188977ded3fc929606243a695c698fee94d5d519824ab899ed0208f50c14b31"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/speed-assessment.json",
-      "original_sha256": "cc14856a15f29f2c76231d422a606d0060d826fdfc4ddf36bce44cfac1d24b36",
-      "archived_sha256": "cc14856a15f29f2c76231d422a606d0060d826fdfc4ddf36bce44cfac1d24b36"
+      "original_sha256": "cc43ce9221ad3eca2f5fe9da993d7eeebdf91b59118cc4dcb8df2ab292d9f24b",
+      "archived_sha256": "cc43ce9221ad3eca2f5fe9da993d7eeebdf91b59118cc4dcb8df2ab292d9f24b"
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/unchanged-ar-control.json",
@@ -53,18 +58,23 @@
     },
     {
       "file": "benchmark/runs/v0400-review-20261205/html-check.json",
-      "original_sha256": "371e8cd656117423447df5169859d423ec3891b3031f550ce4dbe4de9121f9b3",
-      "archived_sha256": "371e8cd656117423447df5169859d423ec3891b3031f550ce4dbe4de9121f9b3"
+      "original_sha256": "df544fcf9b80b0aaba3104035342dd72ec0708b29e064840e5e27e6d0bd2d1ea",
+      "archived_sha256": "df544fcf9b80b0aaba3104035342dd72ec0708b29e064840e5e27e6d0bd2d1ea"
+    },
+    {
+      "file": "benchmark/runs/v0400-review-20261205/external-ple-update.json",
+      "original_sha256": "fcd9aeca7994de9a151c047d48fdd531d894585013c16165f73d68d030e5bc0a",
+      "archived_sha256": "fcd9aeca7994de9a151c047d48fdd531d894585013c16165f73d68d030e5bc0a"
     },
     {
       "file": "benchmark/reports/v0400-review-20261205/report.ja.html",
-      "original_sha256": "098216502d382688a1d809dd730b07c2bf5169c2969ffc9e3cfc5d038ace6936",
-      "archived_sha256": "7ea36e147c40059c5a098fc78fe4db537dc9ad434193af78641f51c46cfda85e"
+      "original_sha256": "53a9faca357d68c490780a00d175a8c15ca35fe5cd6370edefabc6917f27547e",
+      "archived_sha256": "5387545db9b71eab2c85c61613f5e8fca8e5f574d179fb335480290cb9117ae8"
     },
     {
       "file": "benchmark/reports/v0400-review-20261205/previous-v0390.ja.html",
-      "original_sha256": "2e4a95d523a083989f09453a18481fb90cac6fce5ed3303fabafeef31c0f8731",
-      "archived_sha256": "310d8b44e816382a6c29842e02b042156b90c189dfb3e283c268496899a94a67"
+      "original_sha256": "2eb80dba5271157f18f04279b04c10472131b1873732b95ef8745c54975a53c8",
+      "archived_sha256": "6919de4e69504d78a57f294db03ff2093340a99e50ec5143f5c8b7092ff891e0"
     }
   ]
 }

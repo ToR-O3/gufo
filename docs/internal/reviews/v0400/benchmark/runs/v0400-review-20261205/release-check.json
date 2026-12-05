@@ -1,8 +1,13 @@
 {
-  "source": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
-  "engine_sha256": "c85a4752e1214b996674c709eb6ae7880a6426a86b292b14f52e99b7c14645f9",
+  "source_by_condition": {
+    "builtin": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+    "external-q8": "0b7c70ceaca55f88bb93e65ec22c959886280710",
+    "dflash2": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6"
+  },
   "conditions": {
     "builtin": {
+      "revision": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+      "binary_sha256": "c85a4752e1214b996674c709eb6ae7880a6426a86b292b14f52e99b7c14645f9",
       "jobs_measured": 23,
       "all_job_checks_passed": true,
       "output_flags": [],
@@ -11,6 +16,8 @@
       "speculative_mode": "mtp"
     },
     "external-q8": {
+      "revision": "0b7c70ceaca55f88bb93e65ec22c959886280710",
+      "binary_sha256": "7b0426f6e48b4754be0149eb9d6617c506a966affe893d5214568297c71813e3",
       "jobs_measured": 23,
       "all_job_checks_passed": true,
       "output_flags": [],
@@ -19,6 +26,8 @@
       "speculative_mode": "mtp"
     },
     "dflash2": {
+      "revision": "daf9a908e37a5cfa1229f809dc406e3b9df42aa6",
+      "binary_sha256": "c85a4752e1214b996674c709eb6ae7880a6426a86b292b14f52e99b7c14645f9",
       "jobs_measured": 23,
       "all_job_checks_passed": true,
       "output_flags": [],

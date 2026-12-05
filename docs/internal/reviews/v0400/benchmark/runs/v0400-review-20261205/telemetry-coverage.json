@@ -7,9 +7,9 @@
       "covered": true
     },
     "external-q8": {
-      "samples": 821,
-      "max_gap_s": 3.935276746749878,
-      "median_interval_s": 3.178690552711487,
+      "samples": 638,
+      "max_gap_s": 12.161855697631836,
+      "median_interval_s": 3.1707816123962402,
       "covered": true
     },
     "dflash2": {
@@ -27,9 +27,9 @@
       "covered": true
     },
     "external-q8": {
-      "samples": 767,
-      "max_gap_s": 10.482222080230713,
-      "median_interval_s": 3.3533979654312134,
+      "samples": 608,
+      "max_gap_s": 9.225895881652832,
+      "median_interval_s": 3.374253034591675,
       "covered": true
     },
     "dflash2": {
@@ -40,5 +40,5 @@
     }
   },
   "complete": true,
-  "description": "全3構成でWindows・WSLの両方を継続観測した。"
+  "description": "内蔵PLEとDFlash2は当初の各測定区間、外部PLEは今回の追加測定区間でWindowsとWSLを継続観測した。"
 }
