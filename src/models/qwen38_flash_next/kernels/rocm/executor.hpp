@@ -1072,8 +1072,8 @@ private:
   [[nodiscard]] bool MaterializeGdnOn(const Session& session,
                                       std::string* error_msg, bool chain,
                                       hipStream_t stream) const;
-  /// Set with decode_overlap_ (Create): both depend on cheap cross-stream
-  /// dependencies inside decode graphs.
+  /// Prefetch weights on a side stream when decode graphs are enabled and
+  /// the shared-expert calibration selects overlap.
   bool decode_prefetch_{false};
   /// Whether 1-8-row decode passes run the shared expert on side_stream_.
   /// Their graphs then fork and join once per MoE layer, and what those two

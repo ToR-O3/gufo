@@ -1378,10 +1378,10 @@ std::unique_ptr<Executor> Executor::Create(const DeviceModel& model,
   }
   if (!e->CalibrateDecodeOverlap(error_msg))
     return nullptr;
-  // The weight prefetch adds cross-stream dependencies of the same kind as
-  // the shared-expert overlap; where those cost more than the overlap saves
-  // (issue #1107), the prefetch would too.
-  e->decode_prefetch_ = e->decode_overlap_;
+  // The MoE calibration times shared experts alone. WSL submits decode
+  // eagerly: weight prefetch adds a stream fork/join at nearly every layer,
+  // even when only one layer qualifies for shared-expert overlap.
+  e->decode_prefetch_ = e->use_graphs_ && e->decode_overlap_;
   return e;
 }
 
