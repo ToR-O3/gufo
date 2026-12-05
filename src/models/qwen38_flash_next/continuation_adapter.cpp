@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/families/qwen/dflash/dflash.hpp"
 #include "src/models/qwen38_flash_next/continuation_hooks.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
 
@@ -169,7 +168,6 @@ public:
     GuardAll();
   }
   void AfterReset() override {
-    dflash_payload.clear();
     // Native Reset queues zero fills. Settle them before exposing an empty
     // slot to captures on independent streams.
     Check(hipStreamSynchronize(adapter.model_->executor_->stream()));
@@ -208,9 +206,11 @@ public:
   rocm::Session& CaptureState() const {
     if (checkpoint)
       return *checkpoint->state;
-    // The recurrent state a rollback left for the next decode pass.
+    // The recurrent state a rollback left for the next decode pass. Captures
+    // run beside other sessions' passes: never on their stream.
     std::string error;
-    if (!adapter.model_->executor_->MaterializeGdn(*session->session_, &error))
+    if (!adapter.model_->executor_->MaterializeGdnBeside(*session->session_,
+                                                         &error))
       throw std::runtime_error("Flash-Next rollback failed: " + error);
     return *session->session_;
   }
@@ -229,9 +229,8 @@ public:
   std::vector<cache::ComponentPosition> expected;
   std::vector<Coverage> coverage;
   std::array<std::byte, kContinuationMetadataBytes> metadata{};
-  std::vector<std::uint8_t> dflash_payload;
-  std::uint64_t dflash_epoch{};
-  std::uint32_t dflash_position{};
+  /// A restore's drafter window header (kDraftWindow).
+  Dflash2::WindowHeader window{};
 };
 
 struct ContinuationAdapter::Region {
@@ -254,15 +253,16 @@ ContinuationAdapter::ContinuationAdapter(std::shared_ptr<Model> model,
           model_ ? model_->config() : Config{},
           mode == core::SessionMode::kSpeculative && model_ && model_->HasMtp(),
           context, model_ ? model_->executor_->max_speculative() : 0,
-          model_ && mode == core::SessionMode::kSpeculative
-              ? model_->DFlashCacheBytes(context)
+          mode == core::SessionMode::kSpeculative && model_ &&
+                  model_->HasDflash2()
+              ? Dflash2::kWindowBytes
               : 0),
       identity_(std::move(identity)) {
   if ((mode != core::SessionMode::kAutoregressive &&
        mode != core::SessionMode::kSpeculative) ||
       identity_.empty() || context > model_->MaxContext() ||
       (mode == core::SessionMode::kSpeculative && !model_->HasMtp() &&
-       !model_->HasDFlash()))
+       !model_->HasDflash2()))
     throw std::invalid_argument("invalid Flash-Next adapter configuration");
   const auto put = [&](std::uint32_t value) {
     for (unsigned i = 0; i < 4; ++i)
@@ -271,7 +271,9 @@ ContinuationAdapter::ContinuationAdapter(std::shared_ptr<Model> model,
   put(2);  // Private components attest the target checkpoint boundary.
   put(Session::kSnapshotPayloadVersion);
   put(context);
-  put(mode == core::SessionMode::kSpeculative);
+  // (a DFlash2 session's components are the autoregressive ones and its
+  // drafter window)
+  put(mode != core::SessionMode::kSpeculative ? 0 : model_->HasMtp() ? 1 : 2);
   put(model_->executor_->max_speculative());
   put(model_->PrefillCapacity());
   put(model_->DecodeConcurrency());
@@ -340,12 +342,11 @@ void ContinuationAdapter::PrefillThrough(
     throw std::runtime_error("component in-pass prefill failed: " + error);
 }
 std::optional<cache::CostEstimate> ContinuationAdapter::Cost() const {
-  // The measured MTP coefficients do not describe the DFlash backend.
-  if (model_->HasDFlash())
+  if (model_->HasDflash2())
     return std::nullopt;
   // Fixed least-squares fit of the retained gfx1151 depth sweep; see this
   // model's BENCHMARKS.md. Restore rates are shared measured hardware controls.
-  return mode_ == core::SessionMode::kSpeculative
+  return mode_ == core::SessionMode::kSpeculative && model_->HasMtp()
              ? cache::CostEstimate{0.000591766466, 0.000067029640, 96e9, 3.3e9}
              : cache::CostEstimate{0.000573457239, 0.000058015348, 96e9, 3.3e9};
 }
@@ -408,7 +409,9 @@ ContinuationAdapter::PrefillCheckpointPositions(const cache::Slot& slot,
   const auto& native = *state.session->session_;
   const auto& config = model_->config();
   const auto draft =
-      mode_ == core::SessionMode::kSpeculative ? boundary - 1 : 0;
+      mode_ == core::SessionMode::kSpeculative && model_->HasMtp()
+          ? boundary - 1
+          : 0;
   return layout_.Positions(
       boundary, draft,
       boundary > config.indexer_top_k ? boundary / config.compress_ratio
@@ -584,9 +587,8 @@ std::vector<cache::RestoredRows> ContinuationAdapter::BeginSharedRestore(
   state.expected = std::move(ordered);
   state.coverage = std::move(coverage);
   state.metadata.fill(std::byte{});
-  state.dflash_payload.clear();
-  if (state.session->dflash_)
-    state.dflash_payload.resize(model_->DFlashCacheBytes(context_));
+  state.window = {};
+  state.window.magic = 0;
   state.restoring = true;
   state.session->valid_ = false;
   // The restore rewrites the tokens in place, not through RestoreSnapshot.
@@ -646,9 +648,6 @@ ContinuationAdapter::Region ContinuationAdapter::PrivateRegion(
     case ContinuationPart::kMetadata:
       add(state.metadata.data(), bytes, true);
       break;
-    case ContinuationPart::kDFlashState:
-      add(state.dflash_payload.data(), state.dflash_payload.size(), true);
-      break;
     case ContinuationPart::kConvolution:
       add(native.linear_[component.layer].conv_state, bytes);
       break;
@@ -662,6 +661,24 @@ ContinuationAdapter::Region ContinuationAdapter::PrivateRegion(
       if (loading || native.mtp_.residual_valid)
         add(native.mtp_.h, bytes);
       break;
+    case ContinuationPart::kDraftWindow: {
+      const std::size_t header = sizeof(Dflash2::WindowHeader);
+      if (loading) {
+        add(&state.window, header, true);
+        add(session.d2_.restore, bytes - header, false, header);
+      } else if (state.checkpoint) {
+        add(state.checkpoint->dflash_window,
+            std::size_t{state.checkpoint->dflash_rows} *
+                Dflash2::kWindowRowBytes,
+            false, header);
+      } else {
+        const auto w = Dflash2::LiveWindow(session.d2_);
+        add(const_cast<void*>(w.data[0]), w.bytes[0], false, header);
+        add(const_cast<void*>(w.data[1]), w.bytes[1], false,
+            header + w.bytes[0]);
+      }
+      break;
+    }
     case ContinuationPart::kKeptHidden:
       add(native.mtp_.target_hidden,
           loading ? bytes
@@ -750,31 +767,31 @@ cache::Completion ContinuationAdapter::CapturePrivatePiece(
     }
     std::memcpy(host_metadata.data(), &metadata, sizeof(metadata));
   }
-  if (component.part == ContinuationPart::kDFlashState) {
-    auto& native = state.CaptureState();
-    auto& draft = *state.session->dflash_;
-    if (state.checkpoint ||
-        draft.GetInjectedContextLength() != native.position_)
-      throw std::logic_error(
-          "DFlash2 cache frontier does not match the target");
-    if (state.dflash_payload.empty() ||
-        state.dflash_epoch != native.MutationEpoch() ||
-        state.dflash_position != native.position_) {
-      const auto snapshot = draft.Snapshot();
-      const std::uint64_t length = snapshot->PersistentPayloadBytes();
-      if (length > total - sizeof(length))
-        throw std::logic_error("DFlash2 cache payload exceeds its component");
-      state.dflash_payload.resize(sizeof(length) + length);
-      std::memcpy(state.dflash_payload.data(), &length, sizeof(length));
-      (void)snapshot->SerializePersistent(
-          std::span(state.dflash_payload).subspan(sizeof(length)));
-      state.dflash_epoch = native.MutationEpoch();
-      state.dflash_position = native.position_;
-    }
-  }
   auto region = PrivateRegion(state, component, false);
   if (component.part == ContinuationPart::kMetadata)
     region.pieces = {{host_metadata.data(), 0, host_metadata.size(), true}};
+  Dflash2::WindowHeader window{};
+  if (component.part == ContinuationPart::kDraftWindow) {
+    auto& native = state.CaptureState();
+    if (state.checkpoint) {
+      window.rows = state.checkpoint->dflash_rows;
+      window.end = native.position_;
+    } else {
+      window = Dflash2::LiveWindow(state.session->d2_).header;
+      // a window that does not end at this frontier restores nothing
+      if (window.end != native.position_)
+        window.rows = 0;
+      // The last pass's drafter rows (D2Commit) are still queued on the
+      // execution stream; this capture reads them from its own stream. It
+      // runs beside other sessions' passes, which may be recording a decode
+      // graph on that stream: wait for the rows' event, never the stream.
+      else if (window.rows != 0)
+        Dflash2::AwaitStored(state.session->d2_);
+    }
+    if (window.rows == 0)
+      region.pieces.clear();
+    region.pieces.push_back({&window, 0, sizeof(window), true});
+  }
   return Transfer(
       state, false, stream, [&](gufo::hip::TransferStream& transfer) {
         // Pieces overwrite their ranges. Clear only uncovered bytes, which
@@ -1072,19 +1089,6 @@ bool ContinuationAdapter::Validate(
       session.image_prompt_.reset();
     }
     Check(hipStreamSynchronize(model_->executor_->stream()));
-    if (session.dflash_) {
-      std::uint64_t length{};
-      if (state.dflash_payload.size() < sizeof(length))
-        return refuse();
-      std::memcpy(&length, state.dflash_payload.data(), sizeof(length));
-      if (length == 0 || length > state.dflash_payload.size() - sizeof(length))
-        return refuse();
-      session.dflash_->RestorePersistentSnapshot(
-          std::span(state.dflash_payload).subspan(sizeof(length), length));
-      if (session.dflash_->GetInjectedContextLength() != metadata.target)
-        return refuse();
-      state.dflash_payload.clear();
-    }
   } catch (...) {
     return refuse();
   }
@@ -1102,6 +1106,16 @@ bool ContinuationAdapter::Validate(
   // this session to the factor its positions need.
   model_->executor_->AdoptYarnFactor(native, 1.0F);
   session.hidden_base_ = metadata.hidden_base;
+  // The drafter restarts at the frontier, from its cached window when the
+  // restore brought one (rebuilt before its next use).
+  session.d2_.first = session.d2_.valid = metadata.target;
+  session.d2_.pending = 0;
+  if (state.window.magic == Dflash2::kWindowMagic &&
+      state.window.end == metadata.target &&
+      state.window.rows <= Dflash2::kWindow) {
+    session.d2_.pending = state.window.rows;
+    session.d2_.pending_end = metadata.target;
+  }
   session.draft_length_ = policy;
   session.lookup_.Restore(metadata.lookup);
   session.draft_token_ = 0;

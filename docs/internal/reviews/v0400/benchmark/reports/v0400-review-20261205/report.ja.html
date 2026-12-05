@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gufo v0.39 / v0.40.0 比較</title>
+<style>
+:root{color-scheme:dark}
+body{background:#111923;color:#eaf0f7;font:15px/1.7 system-ui,"Yu Gothic",sans-serif;margin:auto;max-width:2200px;padding:24px}
+h1{font-size:28px}
+h2{color:#abd8ff;margin-top:38px}
+h3{margin-top:25px}
+.scroll{overflow:auto;border:1px solid #34465a;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid #34465a;text-align:right;white-space:nowrap}
+th{background:#213145;text-align:center}
+thead tr:first-child th:first-child,tbody th[scope="row"],.compact tbody td:first-child{text-align:left;position:sticky;left:0;background:#1a2838;z-index:1}
+th.current,td.current{background:#254839}
+.group-start{border-left:2px solid #5b718a}
+.perf,.compact{min-width:1100px}
+.good{color:#9cd8c0}
+.lower,.warning{color:#f1c88a}
+.muted,.note{color:#b9c7d8}
+small{display:block;font-size:12px}
+.callout{border-left:4px solid #7fb6d9;background:#1d2c3d;padding:12px 16px}
+a{color:#9dd9ff}
+p{max-width:1600px}
+details{margin:20px 0}
+summary{cursor:pointer;color:#b4d9ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:30px;color:#b9c7d8}
+.summary{max-width:1100px}
+details pre{max-height:32em;overflow:auto}
+</style>
+</head>
+<body><main>
+<h1>Gufo v0.40.0 定例ベンチマーク</h1>
+<p>ToR-O3 Qwen3.8-Flash-Next Ban32260（UD-IQ4_XS）、Strix Halo gfx1151、WSL・ROCm 10.1。外部Q8 PLEは修正版 <code>0b7c70ce</code> の各条件3回。内蔵PLEとDFlash2は当初の <code>daf9a908</code> の保存実測。v0.39.0は12月4日の同一モデルの保存値。</p>
+<p>緑の背景はv0.40.0の実測値。右端は上流が2026年10月18日に別の量子化（UD-Q4_K_XL、fec4759d）で測定し、v0.40.0タグに掲載した値。<a href="../../runs/v0400-review-20261205/official-reference-provenance.json">上流資料の版と出典</a> · <a href="previous-v0390.ja.html">v0.39からの変化率と回答照合</a></p>
+<p>上流の12月1日の別試験では、UD-Q4_K_XLとDFlash2 Q4_K_M、thinking on、8種類のチャット入力を使用した。8並列・300トークンのgreedy生成はMTP 90.3 tok/s、DFlash2 102.7 tok/s。<a href="https://github.com/gufo-org/gufo/blob/v0.40.0/docs/internal/models/qwen3.8-flash-next/BENCHMARKS.md">公式の条件と結果</a></p>
+<p>外部PLE＋MTPの通常文・履歴なしは、修正前29.66から修正後42.35 tok/sに回復した。外部PLEの8件同時はv0.39との比較で84.83 → 86.54 tok/s（+2.0%）。8件同時・通常文では、内蔵PLEのARが95.97 → 93.94 tok/s（-2.1%）、DFlash2が46.26 → 99.47 tok/s（+115.0%）。 表に載せた単独測定で、同じ入力に対する版間の回答一致は190/192件。 同時利用の版間一致は504/504回答。</p>
+<p>† は3回のうち中央値から除外した測定、‡ は同じ入力の単独対照と回答が異なった条件。各数値にポインターを合わせると3回の個別値を確認できる。</p>
+<h2>単独利用：Prefill・TTFT・Decode</h2>
+<p>履歴を再利用し、約2,048トークンを追加して128トークンを生成。単独は1セッション、コンテキスト133,760。左端は再利用した履歴の長さ。</p>
+<h3>AR（投機生成なし）</h3>
+<div class="scroll"><table class="perf" data-mode="ar"><thead><tr><th rowspan="2" scope="col">履歴（tokens）</th>
+<th colspan="3" scope="colgroup" class="group-start">内蔵PLE AR<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start">外部PLE Q8_0 AR<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start current">内蔵PLE AR<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">外部PLE Q8_0 AR / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start"><span title="1回目 1,184.42, 2回目 1,179.18, 3回目 1,165.81 ｜ 全回の平均 ± 標準偏差 1,176.47 ± 9.60 ｜ 範囲 1,165.81〜1,184.42">1,179.18</span><small class="muted">1,176.47 ± 9.60</small></td>
+<td class=""><span title="1回目 1.748, 2回目 1.756, 3回目 1.791 ｜ 全回の平均 ± 標準偏差 1.765 ± 0.023 ｜ 範囲 1.748〜1.791">1.756</span><small class="muted">1.765 ± 0.023</small></td>
+<td class=""><span title="1回目 30.38, 2回目 30.80, 3回目 30.18 ｜ 全回の平均 ± 標準偏差 30.45 ± 0.32 ｜ 範囲 30.18〜30.80">30.38</span><small class="muted">30.45 ± 0.32</small></td>
+<td class="group-start"><span title="1回目 1,226.11, 2回目 1,206.22, 3回目 1,175.45 ｜ 全回の平均 ± 標準偏差 1,202.60 ± 25.53 ｜ 範囲 1,175.45〜1,226.11">1,206.22</span><small class="muted">1,202.60 ± 25.53</small></td>
+<td class=""><span title="1回目 1.693, 2回目 1.717, 3回目 1.780 ｜ 全回の平均 ± 標準偏差 1.730 ± 0.045 ｜ 範囲 1.693〜1.780">1.717</span><small class="muted">1.730 ± 0.045</small></td>
+<td class=""><span title="1回目 30.03, 2回目 30.54, 3回目 31.01 ｜ 全回の平均 ± 標準偏差 30.53 ± 0.49 ｜ 範囲 30.03〜31.01">30.54</span><small class="muted">30.53 ± 0.49</small></td>
+<td class="group-start current"><span title="1回目 1,201.92, 2回目 1,182.38, 3回目 1,124.43 ｜ 全回の平均 ± 標準偏差 1,169.58 ± 40.30 ｜ 範囲 1,124.43〜1,201.92">1,182.38</span><small class="muted">1,169.58 ± 40.30</small></td>
+<td class="current"><span title="1回目 1.731, 2回目 1.759, 3回目 1.859 ｜ 全回の平均 ± 標準偏差 1.783 ± 0.068 ｜ 範囲 1.731〜1.859">1.759</span><small class="muted">1.783 ± 0.068</small></td>
+<td class="current"><span title="1回目 29.77, 2回目 30.01, 3回目 30.04 ｜ 全回の平均 ± 標準偏差 29.94 ± 0.15 ｜ 範囲 29.77〜30.04">30.01</span><small class="muted">29.94 ± 0.15</small></td>
+<td class="group-start current"><span title="1回目 1,205.56, 2回目 1,041.38, 3回目 1,169.09 ｜ 全回の平均 ± 標準偏差 1,138.68 ± 86.21 ｜ 範囲 1,041.38〜1,205.56">1,169.09</span><small class="muted">1,138.68 ± 86.21</small></td>
+<td class="current"><span title="1回目 1.720, 2回目 1.985, 3回目 1.792 ｜ 全回の平均 ± 標準偏差 1.832 ± 0.137 ｜ 範囲 1.720〜1.985">1.792</span><small class="muted">1.832 ± 0.137</small></td>
+<td class="current"><span title="1回目 29.17, 2回目 29.93, 3回目 30.00 ｜ 全回の平均 ± 標準偏差 29.70 ± 0.46 ｜ 範囲 29.17〜30.00">29.93</span><small class="muted">29.70 ± 0.46</small></td>
+<td class="group-start">1,801.01</td>
+<td class="">—</td>
+<td class="">28.29</td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start"><span title="1回目 1,158.22, 2回目 1,146.91, 3回目 1,177.06 ｜ 全回の平均 ± 標準偏差 1,160.73 ± 15.23 ｜ 範囲 1,146.91〜1,177.06">1,158.22</span><small class="muted">1,160.73 ± 15.23</small></td>
+<td class=""><span title="1回目 1.772, 2回目 1.797, 3回目 1.756 ｜ 全回の平均 ± 標準偏差 1.775 ± 0.020 ｜ 範囲 1.756〜1.797">1.772</span><small class="muted">1.775 ± 0.020</small></td>
+<td class=""><span title="1回目 29.76, 2回目 30.59, 3回目 30.81 ｜ 全回の平均 ± 標準偏差 30.38 ± 0.55 ｜ 範囲 29.76〜30.81">30.59</span><small class="muted">30.38 ± 0.55</small></td>
+<td class="group-start"><span title="1回目 1,132.15, 2回目 1,157.55, 3回目 762.56 ｜ 全回の平均 ± 標準偏差 1,017.42 ± 221.08 ｜ 範囲 762.56〜1,157.55 ｜ 中央値から除外 3回目">1,144.85 †</span><small class="muted">1,017.42 ± 221.08</small></td>
+<td class=""><span title="1回目 1.812, 2回目 1.780, 3回目 2.691 ｜ 全回の平均 ± 標準偏差 2.094 ± 0.517 ｜ 範囲 1.780〜2.691 ｜ 中央値から除外 3回目">1.796 †</span><small class="muted">2.094 ± 0.517</small></td>
+<td class=""><span title="1回目 30.45, 2回目 27.92, 3回目 29.25 ｜ 全回の平均 ± 標準偏差 29.21 ± 1.26 ｜ 範囲 27.92〜30.45">29.25</span><small class="muted">29.21 ± 1.26</small></td>
+<td class="group-start current"><span title="1回目 1,125.95, 2回目 1,114.51, 3回目 1,144.69 ｜ 全回の平均 ± 標準偏差 1,128.38 ± 15.23 ｜ 範囲 1,114.51〜1,144.69">1,125.95</span><small class="muted">1,128.38 ± 15.23</small></td>
+<td class="current"><span title="1回目 1.822, 2回目 1.849, 3回目 1.809 ｜ 全回の平均 ± 標準偏差 1.827 ± 0.020 ｜ 範囲 1.809〜1.849">1.822</span><small class="muted">1.827 ± 0.020</small></td>
+<td class="current"><span title="1回目 29.73, 2回目 29.61, 3回目 29.32 ｜ 全回の平均 ± 標準偏差 29.55 ± 0.21 ｜ 範囲 29.32〜29.73">29.61</span><small class="muted">29.55 ± 0.21</small></td>
+<td class="group-start current"><span title="1回目 1,187.63, 2回目 1,161.44, 3回目 1,165.11 ｜ 全回の平均 ± 標準偏差 1,171.40 ± 14.18 ｜ 範囲 1,161.44〜1,187.63">1,165.11</span><small class="muted">1,171.40 ± 14.18</small></td>
+<td class="current"><span title="1回目 1.728, 2回目 1.770, 3回目 1.770 ｜ 全回の平均 ± 標準偏差 1.756 ± 0.024 ｜ 範囲 1.728〜1.770">1.770</span><small class="muted">1.756 ± 0.024</small></td>
+<td class="current"><span title="1回目 29.49, 2回目 30.05, 3回目 30.03 ｜ 全回の平均 ± 標準偏差 29.86 ± 0.32 ｜ 範囲 29.49〜30.05">30.03</span><small class="muted">29.86 ± 0.32</small></td>
+<td class="group-start">1,727.95</td>
+<td class="">—</td>
+<td class="">28.27</td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start"><span title="1回目 1,152.46, 2回目 1,130.50, 3回目 1,194.82 ｜ 全回の平均 ± 標準偏差 1,159.26 ± 32.69 ｜ 範囲 1,130.50〜1,194.82">1,152.46</span><small class="muted">1,159.26 ± 32.69</small></td>
+<td class=""><span title="1回目 1.793, 2回目 1.854, 3回目 1.712 ｜ 全回の平均 ± 標準偏差 1.786 ± 0.071 ｜ 範囲 1.712〜1.854">1.793</span><small class="muted">1.786 ± 0.071</small></td>
+<td class=""><span title="1回目 30.28, 2回目 30.15, 3回目 30.75 ｜ 全回の平均 ± 標準偏差 30.39 ± 0.31 ｜ 範囲 30.15〜30.75">30.28</span><small class="muted">30.39 ± 0.31</small></td>
+<td class="group-start"><span title="1回目 817.17, 2回目 1,137.17, 3回目 1,155.37 ｜ 全回の平均 ± 標準偏差 1,036.57 ± 190.22 ｜ 範囲 817.17〜1,155.37 ｜ 中央値から除外 1回目">1,146.27 †</span><small class="muted">1,036.57 ± 190.22</small></td>
+<td class=""><span title="1回目 2.522, 2回目 1.841, 3回目 1.770 ｜ 全回の平均 ± 標準偏差 2.045 ± 0.415 ｜ 範囲 1.770〜2.522 ｜ 中央値から除外 1回目">1.806 †</span><small class="muted">2.045 ± 0.415</small></td>
+<td class=""><span title="1回目 26.73, 2回目 30.61, 3回目 30.23 ｜ 全回の平均 ± 標準偏差 29.19 ± 2.14 ｜ 範囲 26.73〜30.61 ｜ 中央値から除外 1回目">30.42 †</span><small class="muted">29.19 ± 2.14</small></td>
+<td class="group-start current"><span title="1回目 1,162.23, 2回目 1,127.92, 3回目 1,161.01 ｜ 全回の平均 ± 標準偏差 1,150.39 ± 19.46 ｜ 範囲 1,127.92〜1,162.23">1,161.01</span><small class="muted">1,150.39 ± 19.46</small></td>
+<td class="current"><span title="1回目 1.788, 2回目 1.839, 3回目 1.778 ｜ 全回の平均 ± 標準偏差 1.802 ± 0.033 ｜ 範囲 1.778〜1.839">1.788</span><small class="muted">1.802 ± 0.033</small></td>
+<td class="current"><span title="1回目 29.24, 2回目 29.79, 3回目 29.61 ｜ 全回の平均 ± 標準偏差 29.55 ± 0.28 ｜ 範囲 29.24〜29.79">29.61</span><small class="muted">29.55 ± 0.28</small></td>
+<td class="group-start current"><span title="1回目 1,176.08, 2回目 1,153.21, 3回目 1,176.27 ｜ 全回の平均 ± 標準偏差 1,168.52 ± 13.26 ｜ 範囲 1,153.21〜1,176.27">1,176.08</span><small class="muted">1,168.52 ± 13.26</small></td>
+<td class="current"><span title="1回目 1.760, 2回目 1.808, 3回目 1.751 ｜ 全回の平均 ± 標準偏差 1.773 ± 0.031 ｜ 範囲 1.751〜1.808">1.760</span><small class="muted">1.773 ± 0.031</small></td>
+<td class="current"><span title="1回目 30.14, 2回目 30.21, 3回目 30.27 ｜ 全回の平均 ± 標準偏差 30.21 ± 0.06 ｜ 範囲 30.14〜30.27">30.21</span><small class="muted">30.21 ± 0.06</small></td>
+<td class="group-start">1,721.41</td>
+<td class="">—</td>
+<td class="">28.27</td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start"><span title="1回目 1,154.92, 2回目 1,115.07, 3回目 1,144.10 ｜ 全回の平均 ± 標準偏差 1,138.03 ± 20.61 ｜ 範囲 1,115.07〜1,154.92">1,144.10</span><small class="muted">1,138.03 ± 20.61</small></td>
+<td class=""><span title="1回目 1.822, 2回目 1.841, 3回目 1.805 ｜ 全回の平均 ± 標準偏差 1.822 ± 0.018 ｜ 範囲 1.805〜1.841">1.822</span><small class="muted">1.822 ± 0.018</small></td>
+<td class=""><span title="1回目 30.59, 2回目 30.74, 3回目 30.94 ｜ 全回の平均 ± 標準偏差 30.76 ± 0.17 ｜ 範囲 30.59〜30.94">30.74</span><small class="muted">30.76 ± 0.17</small></td>
+<td class="group-start"><span title="1回目 1,152.02, 2回目 1,081.81, 3回目 1,091.91 ｜ 全回の平均 ± 標準偏差 1,108.58 ± 37.96 ｜ 範囲 1,081.81〜1,152.02">1,091.91</span><small class="muted">1,108.58 ± 37.96</small></td>
+<td class=""><span title="1回目 1.846, 2回目 1.897, 3回目 1.883 ｜ 全回の平均 ± 標準偏差 1.875 ± 0.026 ｜ 範囲 1.846〜1.897">1.883</span><small class="muted">1.875 ± 0.026</small></td>
+<td class=""><span title="1回目 29.85, 2回目 30.59, 3回目 30.69 ｜ 全回の平均 ± 標準偏差 30.38 ± 0.46 ｜ 範囲 29.85〜30.69">30.59</span><small class="muted">30.38 ± 0.46</small></td>
+<td class="group-start current"><span title="1回目 1,073.79, 2回目 1,104.37, 3回目 1,126.69 ｜ 全回の平均 ± 標準偏差 1,101.62 ± 26.56 ｜ 範囲 1,073.79〜1,126.69">1,104.37</span><small class="muted">1,101.62 ± 26.56</small></td>
+<td class="current"><span title="1回目 1.914, 2回目 1.859, 3回目 1.833 ｜ 全回の平均 ± 標準偏差 1.869 ± 0.041 ｜ 範囲 1.833〜1.914">1.859</span><small class="muted">1.869 ± 0.041</small></td>
+<td class="current"><span title="1回目 29.48, 2回目 29.95, 3回目 30.38 ｜ 全回の平均 ± 標準偏差 29.94 ± 0.45 ｜ 範囲 29.48〜30.38">29.95</span><small class="muted">29.94 ± 0.45</small></td>
+<td class="group-start current"><span title="1回目 1,183.31, 2回目 1,201.28, 3回目 1,158.57 ｜ 全回の平均 ± 標準偏差 1,181.05 ± 21.45 ｜ 範囲 1,158.57〜1,201.28">1,183.31</span><small class="muted">1,181.05 ± 21.45</small></td>
+<td class="current"><span title="1回目 1.736, 2回目 1.709, 3回目 1.776 ｜ 全回の平均 ± 標準偏差 1.740 ± 0.034 ｜ 範囲 1.709〜1.776">1.736</span><small class="muted">1.740 ± 0.034</small></td>
+<td class="current"><span title="1回目 29.73, 2回目 29.87, 3回目 30.32 ｜ 全回の平均 ± 標準偏差 29.97 ± 0.31 ｜ 範囲 29.73〜30.32">29.87</span><small class="muted">29.97 ± 0.31</small></td>
+<td class="group-start">1,710.64</td>
+<td class="">—</td>
+<td class="">28.21</td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start"><span title="1回目 1,140.48, 2回目 1,161.45, 3回目 1,144.46 ｜ 全回の平均 ± 標準偏差 1,148.79 ± 11.13 ｜ 範囲 1,140.48〜1,161.45">1,144.46</span><small class="muted">1,148.79 ± 11.13</small></td>
+<td class=""><span title="1回目 1.802, 2回目 1.767, 3回目 1.794 ｜ 全回の平均 ± 標準偏差 1.788 ± 0.018 ｜ 範囲 1.767〜1.802">1.794</span><small class="muted">1.788 ± 0.018</small></td>
+<td class=""><span title="1回目 30.49, 2回目 30.66, 3回目 30.70 ｜ 全回の平均 ± 標準偏差 30.62 ± 0.11 ｜ 範囲 30.49〜30.70">30.66</span><small class="muted">30.62 ± 0.11</small></td>
+<td class="group-start"><span title="1回目 1,111.63, 2回目 1,109.77, 3回目 1,146.56 ｜ 全回の平均 ± 標準偏差 1,122.65 ± 20.72 ｜ 範囲 1,109.77〜1,146.56">1,111.63</span><small class="muted">1,122.65 ± 20.72</small></td>
+<td class=""><span title="1回目 1.847, 2回目 1.849, 3回目 1.792 ｜ 全回の平均 ± 標準偏差 1.829 ± 0.032 ｜ 範囲 1.792〜1.849">1.847</span><small class="muted">1.829 ± 0.032</small></td>
+<td class=""><span title="1回目 30.28, 2回目 30.33, 3回目 29.74 ｜ 全回の平均 ± 標準偏差 30.12 ± 0.33 ｜ 範囲 29.74〜30.33">30.28</span><small class="muted">30.12 ± 0.33</small></td>
+<td class="group-start current"><span title="1回目 1,125.82, 2回目 1,113.95, 3回目 1,116.47 ｜ 全回の平均 ± 標準偏差 1,118.75 ± 6.26 ｜ 範囲 1,113.95〜1,125.82">1,116.47</span><small class="muted">1,118.75 ± 6.26</small></td>
+<td class="current"><span title="1回目 1.827, 2回目 1.843, 3回目 1.840 ｜ 全回の平均 ± 標準偏差 1.836 ± 0.009 ｜ 範囲 1.827〜1.843">1.840</span><small class="muted">1.836 ± 0.009</small></td>
+<td class="current"><span title="1回目 29.35, 2回目 29.76, 3回目 29.63 ｜ 全回の平均 ± 標準偏差 29.58 ± 0.21 ｜ 範囲 29.35〜29.76">29.63</span><small class="muted">29.58 ± 0.21</small></td>
+<td class="group-start current"><span title="1回目 1,176.74, 2回目 1,175.25, 3回目 1,197.69 ｜ 全回の平均 ± 標準偏差 1,183.23 ± 12.55 ｜ 範囲 1,175.25〜1,197.69">1,176.74</span><small class="muted">1,183.23 ± 12.55</small></td>
+<td class="current"><span title="1回目 1.771, 2回目 1.746, 3回目 1.723 ｜ 全回の平均 ± 標準偏差 1.747 ± 0.024 ｜ 範囲 1.723〜1.771">1.746</span><small class="muted">1.747 ± 0.024</small></td>
+<td class="current"><span title="1回目 30.08, 2回目 30.04, 3回目 30.14 ｜ 全回の平均 ± 標準偏差 30.09 ± 0.05 ｜ 範囲 30.04〜30.14">30.08</span><small class="muted">30.09 ± 0.05</small></td>
+<td class="group-start">1,706.86</td>
+<td class="">—</td>
+<td class="">28.25</td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start"><span title="1回目 884.37, 2回目 870.93, 3回目 1,177.59 ｜ 全回の平均 ± 標準偏差 977.63 ± 173.30 ｜ 範囲 870.93〜1,177.59 ｜ 中央値から除外 3回目">877.65 †</span><small class="muted">977.63 ± 173.30</small></td>
+<td class=""><span title="1回目 2.302, 2回目 2.380, 3回目 1.741 ｜ 全回の平均 ± 標準偏差 2.141 ± 0.348 ｜ 範囲 1.741〜2.380 ｜ 中央値から除外 3回目">2.341 †</span><small class="muted">2.141 ± 0.348</small></td>
+<td class=""><span title="1回目 27.04, 2回目 27.75, 3回目 30.35 ｜ 全回の平均 ± 標準偏差 28.38 ± 1.74 ｜ 範囲 27.04〜30.35">27.75</span><small class="muted">28.38 ± 1.74</small></td>
+<td class="group-start"><span title="1回目 1,141.75, 2回目 1,132.32, 3回目 1,164.95 ｜ 全回の平均 ± 標準偏差 1,146.34 ± 16.79 ｜ 範囲 1,132.32〜1,164.95">1,141.75</span><small class="muted">1,146.34 ± 16.79</small></td>
+<td class=""><span title="1回目 1.784, 2回目 1.833, 3回目 1.759 ｜ 全回の平均 ± 標準偏差 1.792 ± 0.038 ｜ 範囲 1.759〜1.833">1.784</span><small class="muted">1.792 ± 0.038</small></td>
+<td class=""><span title="1回目 30.25, 2回目 30.61, 3回目 30.60 ｜ 全回の平均 ± 標準偏差 30.49 ± 0.20 ｜ 範囲 30.25〜30.61">30.60</span><small class="muted">30.49 ± 0.20</small></td>
+<td class="group-start current"><span title="1回目 1,120.29, 2回目 1,140.67, 3回目 1,152.59 ｜ 全回の平均 ± 標準偏差 1,137.85 ± 16.33 ｜ 範囲 1,120.29〜1,152.59">1,140.67</span><small class="muted">1,137.85 ± 16.33</small></td>
+<td class="current"><span title="1回目 1.832, 2回目 1.821, 3回目 1.778 ｜ 全回の平均 ± 標準偏差 1.810 ± 0.028 ｜ 範囲 1.778〜1.832">1.821</span><small class="muted">1.810 ± 0.028</small></td>
+<td class="current"><span title="1回目 29.01, 2回目 29.42, 3回目 29.92 ｜ 全回の平均 ± 標準偏差 29.45 ± 0.46 ｜ 範囲 29.01〜29.92">29.42</span><small class="muted">29.45 ± 0.46</small></td>
+<td class="group-start current"><span title="1回目 1,162.68, 2回目 1,155.90, 3回目 1,169.43 ｜ 全回の平均 ± 標準偏差 1,162.67 ± 6.76 ｜ 範囲 1,155.90〜1,169.43">1,162.68</span><small class="muted">1,162.67 ± 6.76</small></td>
+<td class="current"><span title="1回目 1.752, 2回目 1.795, 3回目 1.753 ｜ 全回の平均 ± 標準偏差 1.767 ± 0.024 ｜ 範囲 1.752〜1.795">1.753</span><small class="muted">1.767 ± 0.024</small></td>
+<td class="current"><span title="1回目 29.70, 2回目 30.20, 3回目 30.17 ｜ 全回の平均 ± 標準偏差 30.03 ± 0.28 ｜ 範囲 29.70〜30.20">30.17</span><small class="muted">30.03 ± 0.28</small></td>
+<td class="group-start">1,672.60</td>
+<td class="">—</td>
+<td class="">28.18</td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start"><span title="1回目 1,094.07, 2回目 1,071.08, 3回目 1,097.86 ｜ 全回の平均 ± 標準偏差 1,087.67 ± 14.49 ｜ 範囲 1,071.08〜1,097.86">1,094.07</span><small class="muted">1,087.67 ± 14.49</small></td>
+<td class=""><span title="1回目 1.914, 2回目 1.924, 3回目 1.896 ｜ 全回の平均 ± 標準偏差 1.912 ± 0.014 ｜ 範囲 1.896〜1.924">1.914</span><small class="muted">1.912 ± 0.014</small></td>
+<td class=""><span title="1回目 30.15, 2回目 30.31, 3回目 30.35 ｜ 全回の平均 ± 標準偏差 30.27 ± 0.11 ｜ 範囲 30.15〜30.35">30.31</span><small class="muted">30.27 ± 0.11</small></td>
+<td class="group-start"><span title="1回目 1,063.19, 2回目 1,090.81, 3回目 1,062.33 ｜ 全回の平均 ± 標準偏差 1,072.11 ± 16.20 ｜ 範囲 1,062.33〜1,090.81">1,063.19</span><small class="muted">1,072.11 ± 16.20</small></td>
+<td class=""><span title="1回目 1.963, 2回目 1.910, 3回目 1.960 ｜ 全回の平均 ± 標準偏差 1.944 ± 0.030 ｜ 範囲 1.910〜1.963">1.960</span><small class="muted">1.944 ± 0.030</small></td>
+<td class=""><span title="1回目 29.53, 2回目 30.14, 3回目 29.74 ｜ 全回の平均 ± 標準偏差 29.80 ± 0.31 ｜ 範囲 29.53〜30.14">29.74</span><small class="muted">29.80 ± 0.31</small></td>
+<td class="group-start current"><span title="1回目 1,090.88, 2回目 1,124.46, 3回目 1,100.65 ｜ 全回の平均 ± 標準偏差 1,105.33 ± 17.28 ｜ 範囲 1,090.88〜1,124.46">1,100.65</span><small class="muted">1,105.33 ± 17.28</small></td>
+<td class="current"><span title="1回目 1.923, 2回目 1.834, 3回目 1.917 ｜ 全回の平均 ± 標準偏差 1.891 ± 0.050 ｜ 範囲 1.834〜1.923">1.917</span><small class="muted">1.891 ± 0.050</small></td>
+<td class="current"><span title="1回目 29.27, 2回目 29.95, 3回目 29.49 ｜ 全回の平均 ± 標準偏差 29.57 ± 0.35 ｜ 範囲 29.27〜29.95">29.49</span><small class="muted">29.57 ± 0.35</small></td>
+<td class="group-start current"><span title="1回目 1,110.93, 2回目 1,136.15, 3回目 1,117.63 ｜ 全回の平均 ± 標準偏差 1,121.57 ± 13.06 ｜ 範囲 1,110.93〜1,136.15">1,117.63</span><small class="muted">1,121.57 ± 13.06</small></td>
+<td class="current"><span title="1回目 1.897, 2回目 1.815, 3回目 1.867 ｜ 全回の平均 ± 標準偏差 1.860 ± 0.042 ｜ 範囲 1.815〜1.897">1.867</span><small class="muted">1.860 ± 0.042</small></td>
+<td class="current"><span title="1回目 29.42, 2回目 29.86, 3回目 29.81 ｜ 全回の平均 ± 標準偏差 29.69 ± 0.24 ｜ 範囲 29.42〜29.86">29.81</span><small class="muted">29.69 ± 0.24</small></td>
+<td class="group-start">1,602.93</td>
+<td class="">—</td>
+<td class="">28.09</td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start"><span title="1回目 1,072.23, 2回目 1,040.48, 3回目 1,064.57 ｜ 全回の平均 ± 標準偏差 1,059.09 ± 16.57 ｜ 範囲 1,040.48〜1,072.23">1,064.57</span><small class="muted">1,059.09 ± 16.57</small></td>
+<td class=""><span title="1回目 2.019, 2回目 2.001, 3回目 1.936 ｜ 全回の平均 ± 標準偏差 1.985 ± 0.043 ｜ 範囲 1.936〜2.019">2.001</span><small class="muted">1.985 ± 0.043</small></td>
+<td class=""><span title="1回目 29.44, 2回目 29.34, 3回目 29.06 ｜ 全回の平均 ± 標準偏差 29.28 ± 0.20 ｜ 範囲 29.06〜29.44">29.34</span><small class="muted">29.28 ± 0.20</small></td>
+<td class="group-start"><span title="1回目 1,007.82, 2回目 936.04, 3回目 962.59 ｜ 全回の平均 ± 標準偏差 968.82 ± 36.29 ｜ 範囲 936.04〜1,007.82">962.59</span><small class="muted">968.82 ± 36.29</small></td>
+<td class=""><span title="1回目 2.289, 2回目 2.228, 3回目 2.147 ｜ 全回の平均 ± 標準偏差 2.221 ± 0.071 ｜ 範囲 2.147〜2.289">2.228</span><small class="muted">2.221 ± 0.071</small></td>
+<td class=""><span title="1回目 28.12, 2回目 28.39, 3回目 28.58 ｜ 全回の平均 ± 標準偏差 28.36 ± 0.23 ｜ 範囲 28.12〜28.58">28.39</span><small class="muted">28.36 ± 0.23</small></td>
+<td class="group-start current"><span title="1回目 1,002.20, 2回目 1,001.55, 3回目 996.70 ｜ 全回の平均 ± 標準偏差 1,000.15 ± 3.00 ｜ 範囲 996.70〜1,002.20">1,001.55</span><small class="muted">1,000.15 ± 3.00</small></td>
+<td class="current"><span title="1回目 2.061, 2回目 2.081, 3回目 2.068 ｜ 全回の平均 ± 標準偏差 2.070 ± 0.010 ｜ 範囲 2.061〜2.081">2.068</span><small class="muted">2.070 ± 0.010</small></td>
+<td class="current"><span title="1回目 28.72, 2回目 28.00, 3回目 28.49 ｜ 全回の平均 ± 標準偏差 28.40 ± 0.37 ｜ 範囲 28.00〜28.72">28.49</span><small class="muted">28.40 ± 0.37</small></td>
+<td class="group-start current"><span title="1回目 1,068.74, 2回目 1,071.03, 3回目 1,010.00 ｜ 全回の平均 ± 標準偏差 1,049.92 ± 34.59 ｜ 範囲 1,010.00〜1,071.03">1,068.74</span><small class="muted">1,049.92 ± 34.59</small></td>
+<td class="current"><span title="1回目 1.947, 2回目 1.942, 3回目 2.042 ｜ 全回の平均 ± 標準偏差 1.977 ± 0.057 ｜ 範囲 1.942〜2.042">1.947</span><small class="muted">1.977 ± 0.057</small></td>
+<td class="current"><span title="1回目 28.41, 2回目 29.33, 3回目 29.24 ｜ 全回の平均 ± 標準偏差 28.99 ± 0.51 ｜ 範囲 28.41〜29.33">29.24</span><small class="muted">28.99 ± 0.51</small></td>
+<td class="group-start">1,557.18</td>
+<td class="">—</td>
+<td class="">27.85</td>
+</tr>
+</tbody></table></div>
+<h3>投機生成・通常文</h3>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">履歴（tokens）</th>
+<th colspan="3" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start"><span title="1回目 1,039.67, 2回目 1,045.68, 3回目 1,040.15 ｜ 全回の平均 ± 標準偏差 1,041.84 ± 3.34 ｜ 範囲 1,039.67〜1,045.68">1,040.15</span><small class="muted">1,041.84 ± 3.34</small></td>
+<td class=""><span title="1回目 1.996, 2回目 1.978, 3回目 2.008 ｜ 全回の平均 ± 標準偏差 1.994 ± 0.015 ｜ 範囲 1.978〜2.008">1.996</span><small class="muted">1.994 ± 0.015</small></td>
+<td class=""><span title="1回目 32.66, 2回目 40.58, 3回目 40.04 ｜ 全回の平均 ± 標準偏差 37.76 ± 4.43 ｜ 範囲 32.66〜40.58 ｜ 中央値から除外 1回目">40.31 †</span><small class="muted">37.76 ± 4.43</small></td>
+<td class="group-start"><span title="1回目 1,126.58, 2回目 1,141.60, 3回目 1,099.20 ｜ 全回の平均 ± 標準偏差 1,122.46 ± 21.50 ｜ 範囲 1,099.20〜1,141.60">1,126.58</span><small class="muted">1,122.46 ± 21.50</small></td>
+<td class=""><span title="1回目 1.838, 2回目 1.814, 3回目 1.903 ｜ 全回の平均 ± 標準偏差 1.852 ± 0.046 ｜ 範囲 1.814〜1.903">1.838</span><small class="muted">1.852 ± 0.046</small></td>
+<td class=""><span title="1回目 35.10, 2回目 41.46, 3回目 44.13 ｜ 全回の平均 ± 標準偏差 40.23 ± 4.64 ｜ 範囲 35.10〜44.13">41.46</span><small class="muted">40.23 ± 4.64</small></td>
+<td class="group-start"><span title="1回目 1,031.79, 2回目 1,068.83, 3回目 1,056.98 ｜ 全回の平均 ± 標準偏差 1,052.53 ± 18.91 ｜ 範囲 1,031.79〜1,068.83">1,056.98</span><small class="muted">1,052.53 ± 18.91</small></td>
+<td class=""><span title="1回目 2.143, 2回目 2.078, 3回目 2.117 ｜ 全回の平均 ± 標準偏差 2.112 ± 0.033 ｜ 範囲 2.078〜2.143">2.117</span><small class="muted">2.112 ± 0.033</small></td>
+<td class=""><span title="1回目 37.79, 2回目 38.36, 3回目 39.27 ｜ 全回の平均 ± 標準偏差 38.47 ± 0.74 ｜ 範囲 37.79〜39.27">38.36</span><small class="muted">38.47 ± 0.74</small></td>
+<td class="group-start current"><span title="1回目 1,102.50, 2回目 1,086.15, 3回目 1,097.42 ｜ 全回の平均 ± 標準偏差 1,095.36 ± 8.37 ｜ 範囲 1,086.15〜1,102.50">1,097.42</span><small class="muted">1,095.36 ± 8.37</small></td>
+<td class="current"><span title="1回目 1.886, 2回目 1.913, 3回目 1.907 ｜ 全回の平均 ± 標準偏差 1.902 ± 0.014 ｜ 範囲 1.886〜1.913">1.907</span><small class="muted">1.902 ± 0.014</small></td>
+<td class="current"><span title="1回目 31.91, 2回目 40.53, 3回目 40.97 ｜ 全回の平均 ± 標準偏差 37.80 ± 5.11 ｜ 範囲 31.91〜40.97 ｜ 中央値から除外 1回目">40.75 †</span><small class="muted">37.80 ± 5.11</small></td>
+<td class="group-start current"><span title="1回目 1,126.41, 2回目 1,135.70, 3回目 1,097.69 ｜ 全回の平均 ± 標準偏差 1,119.93 ± 19.82 ｜ 範囲 1,097.69〜1,135.70">1,126.41</span><small class="muted">1,119.93 ± 19.82</small></td>
+<td class="current"><span title="1回目 1.844, 2回目 1.824, 3回目 1.906 ｜ 全回の平均 ± 標準偏差 1.858 ± 0.043 ｜ 範囲 1.824〜1.906">1.844</span><small class="muted">1.858 ± 0.043</small></td>
+<td class="current"><span title="1回目 34.96, 2回目 42.35, 3回目 44.39 ｜ 全回の平均 ± 標準偏差 40.56 ± 4.96 ｜ 範囲 34.96〜44.39">42.35</span><small class="muted">40.56 ± 4.96</small></td>
+<td class="group-start current"><span title="1回目 1,053.19, 2回目 1,135.90, 3回目 1,107.47 ｜ 全回の平均 ± 標準偏差 1,098.85 ± 42.03 ｜ 範囲 1,053.19〜1,135.90">1,107.47</span><small class="muted">1,098.85 ± 42.03</small></td>
+<td class="current"><span title="1回目 1.975, 2回目 1.825, 3回目 1.894 ｜ 全回の平均 ± 標準偏差 1.898 ± 0.075 ｜ 範囲 1.825〜1.975">1.894</span><small class="muted">1.898 ± 0.075</small></td>
+<td class="current"><span title="1回目 41.52, 2回目 42.70, 3回目 44.88 ｜ 全回の平均 ± 標準偏差 43.04 ± 1.71 ｜ 範囲 41.52〜44.88">42.70</span><small class="muted">43.04 ± 1.71</small></td>
+<td class="group-start">1,728.77</td>
+<td class="">—</td>
+<td class="">35.79</td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start"><span title="1回目 1,043.31, 2回目 956.79, 3回目 986.91 ｜ 全回の平均 ± 標準偏差 995.67 ± 43.92 ｜ 範囲 956.79〜1,043.31">986.91</span><small class="muted">995.67 ± 43.92</small></td>
+<td class=""><span title="1回目 1.967, 2回目 2.152, 3回目 2.084 ｜ 全回の平均 ± 標準偏差 2.068 ± 0.093 ｜ 範囲 1.967〜2.152">2.084</span><small class="muted">2.068 ± 0.093</small></td>
+<td class=""><span title="1回目 43.80, 2回目 35.12, 3回目 38.68 ｜ 全回の平均 ± 標準偏差 39.20 ± 4.36 ｜ 範囲 35.12〜43.80">38.68</span><small class="muted">39.20 ± 4.36</small></td>
+<td class="group-start"><span title="1回目 1,077.62, 2回目 1,025.85, 3回目 1,104.03 ｜ 全回の平均 ± 標準偏差 1,069.17 ± 39.77 ｜ 範囲 1,025.85〜1,104.03">1,077.62</span><small class="muted">1,069.17 ± 39.77</small></td>
+<td class=""><span title="1回目 1.904, 2回目 2.003, 3回目 1.865 ｜ 全回の平均 ± 標準偏差 1.924 ± 0.071 ｜ 範囲 1.865〜2.003">1.904</span><small class="muted">1.924 ± 0.071</small></td>
+<td class=""><span title="1回目 43.79, 2回目 46.14, 3回目 47.60 ｜ 全回の平均 ± 標準偏差 45.84 ± 1.92 ｜ 範囲 43.79〜47.60">46.14</span><small class="muted">45.84 ± 1.92</small></td>
+<td class="group-start"><span title="1回目 1,023.08, 2回目 991.03, 3回目 1,021.35 ｜ 全回の平均 ± 標準偏差 1,011.82 ± 18.02 ｜ 範囲 991.03〜1,023.08">1,021.35</span><small class="muted">1,011.82 ± 18.02</small></td>
+<td class=""><span title="1回目 2.583, 2回目 2.210, 3回目 2.148 ｜ 全回の平均 ± 標準偏差 2.314 ± 0.235 ｜ 範囲 2.148〜2.583 ｜ 中央値から除外 1回目">2.179 †</span><small class="muted">2.314 ± 0.235</small></td>
+<td class=""><span title="1回目 43.20, 2回目 39.59, 3回目 39.48 ｜ 全回の平均 ± 標準偏差 40.76 ± 2.12 ｜ 範囲 39.48〜43.20">39.59</span><small class="muted">40.76 ± 2.12</small></td>
+<td class="group-start current"><span title="1回目 1,049.58, 2回目 1,049.70, 3回目 1,065.94 ｜ 全回の平均 ± 標準偏差 1,055.08 ± 9.41 ｜ 範囲 1,049.58〜1,065.94">1,049.70</span><small class="muted">1,055.08 ± 9.41</small></td>
+<td class="current"><span title="1回目 1.957, 2回目 1.963, 3回目 1.936 ｜ 全回の平均 ± 標準偏差 1.952 ± 0.014 ｜ 範囲 1.936〜1.963">1.957</span><small class="muted">1.952 ± 0.014</small></td>
+<td class="current"><span title="1回目 44.15, 2回目 35.62, 3回目 40.57 ｜ 全回の平均 ± 標準偏差 40.11 ± 4.28 ｜ 範囲 35.62〜44.15">40.57</span><small class="muted">40.11 ± 4.28</small></td>
+<td class="group-start current"><span title="1回目 1,076.65, 2回目 1,070.02, 3回目 1,091.35 ｜ 全回の平均 ± 標準偏差 1,079.34 ± 10.91 ｜ 範囲 1,070.02〜1,091.35">1,076.65</span><small class="muted">1,079.34 ± 10.91</small></td>
+<td class="current"><span title="1回目 1.906, 2回目 1.923, 3回目 1.884 ｜ 全回の平均 ± 標準偏差 1.904 ± 0.019 ｜ 範囲 1.884〜1.923">1.906</span><small class="muted">1.904 ± 0.019</small></td>
+<td class="current"><span title="1回目 44.86, 2回目 50.78, 3回目 48.69 ｜ 全回の平均 ± 標準偏差 48.11 ± 3.00 ｜ 範囲 44.86〜50.78">48.69</span><small class="muted">48.11 ± 3.00</small></td>
+<td class="group-start current"><span title="1回目 1,108.87, 2回目 1,082.47, 3回目 1,064.98 ｜ 全回の平均 ± 標準偏差 1,085.44 ± 22.10 ｜ 範囲 1,064.98〜1,108.87">1,082.47</span><small class="muted">1,085.44 ± 22.10</small></td>
+<td class="current"><span title="1回目 1.851, 2回目 1.901, 3回目 1.933 ｜ 全回の平均 ± 標準偏差 1.895 ± 0.042 ｜ 範囲 1.851〜1.933">1.901</span><small class="muted">1.895 ± 0.042</small></td>
+<td class="current"><span title="1回目 46.82, 2回目 42.13, 3回目 44.81 ｜ 全回の平均 ± 標準偏差 44.59 ± 2.36 ｜ 範囲 42.13〜46.82">44.81</span><small class="muted">44.59 ± 2.36</small></td>
+<td class="group-start">1,669.38</td>
+<td class="">—</td>
+<td class="">37.64</td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start"><span title="1回目 1,032.20, 2回目 1,047.93, 3回目 1,063.89 ｜ 全回の平均 ± 標準偏差 1,048.01 ± 15.84 ｜ 範囲 1,032.20〜1,063.89">1,047.93</span><small class="muted">1,048.01 ± 15.84</small></td>
+<td class=""><span title="1回目 1.997, 2回目 1.989, 3回目 1.936 ｜ 全回の平均 ± 標準偏差 1.974 ± 0.033 ｜ 範囲 1.936〜1.997">1.989</span><small class="muted">1.974 ± 0.033</small></td>
+<td class=""><span title="1回目 42.65, 2回目 43.92, 3回目 41.05 ｜ 全回の平均 ± 標準偏差 42.54 ± 1.44 ｜ 範囲 41.05〜43.92">42.65</span><small class="muted">42.54 ± 1.44</small></td>
+<td class="group-start"><span title="1回目 1,053.87, 2回目 1,039.38, 3回目 1,030.47 ｜ 全回の平均 ± 標準偏差 1,041.24 ± 11.81 ｜ 範囲 1,030.47〜1,053.87">1,039.38</span><small class="muted">1,041.24 ± 11.81</small></td>
+<td class=""><span title="1回目 1.961, 2回目 1.991, 3回目 2.001 ｜ 全回の平均 ± 標準偏差 1.984 ± 0.021 ｜ 範囲 1.961〜2.001">1.991</span><small class="muted">1.984 ± 0.021</small></td>
+<td class=""><span title="1回目 36.20, 2回目 40.15, 3回目 42.34 ｜ 全回の平均 ± 標準偏差 39.57 ± 3.11 ｜ 範囲 36.20〜42.34">40.15</span><small class="muted">39.57 ± 3.11</small></td>
+<td class="group-start"><span title="1回目 942.18, 2回目 988.39, 3回目 989.42 ｜ 全回の平均 ± 標準偏差 973.33 ± 26.98 ｜ 範囲 942.18〜989.42">988.39</span><small class="muted">973.33 ± 26.98</small></td>
+<td class=""><span title="1回目 2.284, 2回目 2.189, 3回目 2.140 ｜ 全回の平均 ± 標準偏差 2.204 ± 0.073 ｜ 範囲 2.140〜2.284">2.189</span><small class="muted">2.204 ± 0.073</small></td>
+<td class=""><span title="1回目 38.03, 2回目 39.23, 3回目 37.86 ｜ 全回の平均 ± 標準偏差 38.37 ± 0.75 ｜ 範囲 37.86〜39.23">38.03</span><small class="muted">38.37 ± 0.75</small></td>
+<td class="group-start current"><span title="1回目 1,108.30, 2回目 1,048.87, 3回目 1,018.61 ｜ 全回の平均 ± 標準偏差 1,058.59 ± 45.63 ｜ 範囲 1,018.61〜1,108.30">1,048.87</span><small class="muted">1,058.59 ± 45.63</small></td>
+<td class="current"><span title="1回目 1.864, 2回目 1.986, 3回目 2.020 ｜ 全回の平均 ± 標準偏差 1.957 ± 0.082 ｜ 範囲 1.864〜2.020">1.986</span><small class="muted">1.957 ± 0.082</small></td>
+<td class="current"><span title="1回目 43.06, 2回目 43.91, 3回目 41.14 ｜ 全回の平均 ± 標準偏差 42.70 ± 1.42 ｜ 範囲 41.14〜43.91">43.06</span><small class="muted">42.70 ± 1.42</small></td>
+<td class="group-start current"><span title="1回目 1,114.12, 2回目 1,072.80, 3回目 775.29 ｜ 全回の平均 ± 標準偏差 987.40 ± 184.86 ｜ 範囲 775.29〜1,114.12 ｜ 中央値から除外 3回目">1,093.46 †</span><small class="muted">987.40 ± 184.86</small></td>
+<td class="current"><span title="1回目 1.853, 2回目 1.930, 3回目 2.649 ｜ 全回の平均 ± 標準偏差 2.144 ± 0.439 ｜ 範囲 1.853〜2.649 ｜ 中央値から除外 3回目">1.891 †</span><small class="muted">2.144 ± 0.439</small></td>
+<td class="current"><span title="1回目 38.86, 2回目 39.61, 3回目 40.81 ｜ 全回の平均 ± 標準偏差 39.76 ± 0.98 ｜ 範囲 38.86〜40.81">39.61</span><small class="muted">39.76 ± 0.98</small></td>
+<td class="group-start current"><span title="1回目 1,096.81, 2回目 1,073.57, 3回目 1,080.76 ｜ 全回の平均 ± 標準偏差 1,083.71 ± 11.89 ｜ 範囲 1,073.57〜1,096.81">1,080.76</span><small class="muted">1,083.71 ± 11.89</small></td>
+<td class="current"><span title="1回目 1.881, 2回目 1.931, 3回目 1.923 ｜ 全回の平均 ± 標準偏差 1.912 ± 0.027 ｜ 範囲 1.881〜1.931">1.923</span><small class="muted">1.912 ± 0.027</small></td>
+<td class="current"><span title="1回目 41.17, 2回目 44.05, 3回目 42.80 ｜ 全回の平均 ± 標準偏差 42.68 ± 1.45 ｜ 範囲 41.17〜44.05">42.80</span><small class="muted">42.68 ± 1.45</small></td>
+<td class="group-start">1,669.91</td>
+<td class="">—</td>
+<td class="">36.91</td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start"><span title="1回目 1,049.97, 2回目 1,044.22, 3回目 1,049.56 ｜ 全回の平均 ± 標準偏差 1,047.91 ± 3.21 ｜ 範囲 1,044.22〜1,049.97">1,049.56</span><small class="muted">1,047.91 ± 3.21</small></td>
+<td class=""><span title="1回目 1.975, 2回目 1.965, 3回目 1.960 ｜ 全回の平均 ± 標準偏差 1.967 ± 0.008 ｜ 範囲 1.960〜1.975">1.965</span><small class="muted">1.967 ± 0.008</small></td>
+<td class=""><span title="1回目 43.34, 2回目 45.78, 3回目 44.38 ｜ 全回の平均 ± 標準偏差 44.50 ± 1.22 ｜ 範囲 43.34〜45.78">44.38</span><small class="muted">44.50 ± 1.22</small></td>
+<td class="group-start"><span title="1回目 948.40, 2回目 1,002.66, 3回目 1,046.28 ｜ 全回の平均 ± 標準偏差 999.12 ± 49.04 ｜ 範囲 948.40〜1,046.28">1,002.66</span><small class="muted">999.12 ± 49.04</small></td>
+<td class=""><span title="1回目 2.190, 2回目 2.047, 3回目 1.971 ｜ 全回の平均 ± 標準偏差 2.069 ± 0.111 ｜ 範囲 1.971〜2.190">2.047</span><small class="muted">2.069 ± 0.111</small></td>
+<td class=""><span title="1回目 41.62, 2回目 39.44, 3回目 40.63 ｜ 全回の平均 ± 標準偏差 40.56 ± 1.09 ｜ 範囲 39.44〜41.62">40.63</span><small class="muted">40.56 ± 1.09</small></td>
+<td class="group-start"><span title="1回目 953.49, 2回目 939.69, 3回目 868.31 ｜ 全回の平均 ± 標準偏差 920.49 ± 45.72 ｜ 範囲 868.31〜953.49">939.69</span><small class="muted">920.49 ± 45.72</small></td>
+<td class=""><span title="1回目 2.413, 2回目 2.261, 3回目 2.441 ｜ 全回の平均 ± 標準偏差 2.372 ± 0.097 ｜ 範囲 2.261〜2.441">2.413</span><small class="muted">2.372 ± 0.097</small></td>
+<td class=""><span title="1回目 35.96, 2回目 37.45, 3回目 38.59 ｜ 全回の平均 ± 標準偏差 37.33 ± 1.32 ｜ 範囲 35.96〜38.59">37.45</span><small class="muted">37.33 ± 1.32</small></td>
+<td class="group-start current"><span title="1回目 1,081.71, 2回目 1,083.87, 3回目 1,053.40 ｜ 全回の平均 ± 標準偏差 1,072.99 ± 17.00 ｜ 範囲 1,053.40〜1,083.87">1,081.71</span><small class="muted">1,072.99 ± 17.00</small></td>
+<td class="current"><span title="1回目 1.912, 2回目 1.894, 3回目 1.952 ｜ 全回の平均 ± 標準偏差 1.919 ± 0.030 ｜ 範囲 1.894〜1.952">1.912</span><small class="muted">1.919 ± 0.030</small></td>
+<td class="current"><span title="1回目 43.45, 2回目 45.48, 3回目 46.61 ｜ 全回の平均 ± 標準偏差 45.18 ± 1.60 ｜ 範囲 43.45〜46.61">45.48</span><small class="muted">45.18 ± 1.60</small></td>
+<td class="group-start current"><span title="1回目 738.20, 2回目 1,094.90, 3回目 1,081.84 ｜ 全回の平均 ± 標準偏差 971.65 ± 202.28 ｜ 範囲 738.20〜1,094.90 ｜ 中央値から除外 1回目">1,088.37 †</span><small class="muted">971.65 ± 202.28</small></td>
+<td class="current"><span title="1回目 2.778, 2回目 1.874, 3回目 1.907 ｜ 全回の平均 ± 標準偏差 2.187 ± 0.513 ｜ 範囲 1.874〜2.778 ｜ 中央値から除外 1回目">1.891 †</span><small class="muted">2.187 ± 0.513</small></td>
+<td class="current"><span title="1回目 42.71, 2回目 42.54, 3回目 44.15 ｜ 全回の平均 ± 標準偏差 43.14 ± 0.88 ｜ 範囲 42.54〜44.15">42.71</span><small class="muted">43.14 ± 0.88</small></td>
+<td class="group-start current"><span title="1回目 1,065.78, 2回目 1,095.49, 3回目 1,046.97 ｜ 全回の平均 ± 標準偏差 1,069.41 ± 24.46 ｜ 範囲 1,046.97〜1,095.49">1,065.78</span><small class="muted">1,069.41 ± 24.46</small></td>
+<td class="current"><span title="1回目 1.974, 2回目 1.874, 3回目 1.972 ｜ 全回の平均 ± 標準偏差 1.940 ± 0.057 ｜ 範囲 1.874〜1.974">1.972</span><small class="muted">1.940 ± 0.057</small></td>
+<td class="current"><span title="1回目 41.89, 2回目 39.93, 3回目 46.09 ｜ 全回の平均 ± 標準偏差 42.64 ± 3.15 ｜ 範囲 39.93〜46.09">41.89</span><small class="muted">42.64 ± 3.15</small></td>
+<td class="group-start">1,652.67</td>
+<td class="">—</td>
+<td class="">39.28</td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start"><span title="1回目 961.65, 2回目 999.25, 3回目 997.37 ｜ 全回の平均 ± 標準偏差 986.09 ± 21.19 ｜ 範囲 961.65〜999.25">997.37</span><small class="muted">986.09 ± 21.19</small></td>
+<td class=""><span title="1回目 2.161, 2回目 2.053, 3回目 2.058 ｜ 全回の平均 ± 標準偏差 2.091 ± 0.061 ｜ 範囲 2.053〜2.161">2.058</span><small class="muted">2.091 ± 0.061</small></td>
+<td class=""><span title="1回目 47.08, 2回目 46.15, 3回目 46.83 ｜ 全回の平均 ± 標準偏差 46.69 ± 0.48 ｜ 範囲 46.15〜47.08">46.83</span><small class="muted">46.69 ± 0.48</small></td>
+<td class="group-start"><span title="1回目 957.12, 2回目 1,056.19, 3回目 1,044.69 ｜ 全回の平均 ± 標準偏差 1,019.33 ± 54.18 ｜ 範囲 957.12〜1,056.19">1,044.69</span><small class="muted">1,019.33 ± 54.18</small></td>
+<td class=""><span title="1回目 2.203, 2回目 1.944, 3回目 1.966 ｜ 全回の平均 ± 標準偏差 2.038 ± 0.143 ｜ 範囲 1.944〜2.203 ｜ 中央値から除外 1回目">1.955 †</span><small class="muted">2.038 ± 0.143</small></td>
+<td class=""><span title="1回目 40.59, 2回目 44.82, 3回目 39.30 ｜ 全回の平均 ± 標準偏差 41.57 ± 2.89 ｜ 範囲 39.30〜44.82">40.59</span><small class="muted">41.57 ± 2.89</small></td>
+<td class="group-start"><span title="1回目 956.57, 2回目 984.13, 3回目 960.18 ｜ 全回の平均 ± 標準偏差 966.96 ± 14.98 ｜ 範囲 956.57〜984.13">960.18</span><small class="muted">966.96 ± 14.98</small></td>
+<td class=""><span title="1回目 2.220, 2回目 2.180, 3回目 2.209 ｜ 全回の平均 ± 標準偏差 2.203 ± 0.020 ｜ 範囲 2.180〜2.220">2.209</span><small class="muted">2.203 ± 0.020</small></td>
+<td class=""><span title="1回目 36.19, 2回目 41.16, 3回目 39.82 ｜ 全回の平均 ± 標準偏差 39.06 ± 2.57 ｜ 範囲 36.19〜41.16">39.82</span><small class="muted">39.06 ± 2.57</small></td>
+<td class="group-start current"><span title="1回目 1,062.08, 2回目 1,030.08, 3回目 1,047.78 ｜ 全回の平均 ± 標準偏差 1,046.65 ± 16.03 ｜ 範囲 1,030.08〜1,062.08">1,047.78</span><small class="muted">1,046.65 ± 16.03</small></td>
+<td class="current"><span title="1回目 1.986, 2回目 1.991, 3回目 1.960 ｜ 全回の平均 ± 標準偏差 1.979 ± 0.017 ｜ 範囲 1.960〜1.991">1.986</span><small class="muted">1.979 ± 0.017</small></td>
+<td class="current"><span title="1回目 47.61, 2回目 46.51, 3回目 46.33 ｜ 全回の平均 ± 標準偏差 46.82 ± 0.69 ｜ 範囲 46.33〜47.61">46.51</span><small class="muted">46.82 ± 0.69</small></td>
+<td class="group-start current"><span title="1回目 1,108.50, 2回目 1,089.35, 3回目 1,086.96 ｜ 全回の平均 ± 標準偏差 1,094.94 ± 11.81 ｜ 範囲 1,086.96〜1,108.50">1,089.35</span><small class="muted">1,094.94 ± 11.81</small></td>
+<td class="current"><span title="1回目 1.891, 2回目 1.884, 3回目 1.889 ｜ 全回の平均 ± 標準偏差 1.888 ± 0.004 ｜ 範囲 1.884〜1.891">1.889</span><small class="muted">1.888 ± 0.004</small></td>
+<td class="current"><span title="1回目 41.40, 2回目 46.95, 3回目 43.00 ｜ 全回の平均 ± 標準偏差 43.78 ± 2.86 ｜ 範囲 41.40〜46.95">43.00</span><small class="muted">43.78 ± 2.86</small></td>
+<td class="group-start current"><span title="1回目 1,065.03, 2回目 1,059.37, 3回目 1,048.04 ｜ 全回の平均 ± 標準偏差 1,057.48 ± 8.65 ｜ 範囲 1,048.04〜1,065.03">1,059.37</span><small class="muted">1,057.48 ± 8.65</small></td>
+<td class="current"><span title="1回目 1.968, 2回目 1.937, 3回目 2.034 ｜ 全回の平均 ± 標準偏差 1.980 ± 0.050 ｜ 範囲 1.937〜2.034">1.968</span><small class="muted">1.980 ± 0.050</small></td>
+<td class="current"><span title="1回目 43.56, 2回目 45.35, 3回目 45.74 ｜ 全回の平均 ± 標準偏差 44.88 ± 1.16 ｜ 範囲 43.56〜45.74">45.35</span><small class="muted">44.88 ± 1.16</small></td>
+<td class="group-start">1,635.18</td>
+<td class="">—</td>
+<td class="">40.54</td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start"><span title="1回目 1,002.65, 2回目 979.92, 3回目 939.20 ｜ 全回の平均 ± 標準偏差 973.92 ± 32.15 ｜ 範囲 939.20〜1,002.65">979.92</span><small class="muted">973.92 ± 32.15</small></td>
+<td class=""><span title="1回目 2.031, 2回目 2.117, 3回目 2.180 ｜ 全回の平均 ± 標準偏差 2.109 ± 0.075 ｜ 範囲 2.031〜2.180">2.117</span><small class="muted">2.109 ± 0.075</small></td>
+<td class=""><span title="1回目 39.90, 2回目 44.45, 3回目 44.51 ｜ 全回の平均 ± 標準偏差 42.95 ± 2.65 ｜ 範囲 39.90〜44.51 ｜ 中央値から除外 1回目">44.48 †</span><small class="muted">42.95 ± 2.65</small></td>
+<td class="group-start"><span title="1回目 1,026.51, 2回目 1,014.10, 3回目 1,024.20 ｜ 全回の平均 ± 標準偏差 1,021.60 ± 6.60 ｜ 範囲 1,014.10〜1,026.51">1,024.20</span><small class="muted">1,021.60 ± 6.60</small></td>
+<td class=""><span title="1回目 1.986, 2回目 2.046, 3回目 2.000 ｜ 全回の平均 ± 標準偏差 2.011 ± 0.031 ｜ 範囲 1.986〜2.046">2.000</span><small class="muted">2.011 ± 0.031</small></td>
+<td class=""><span title="1回目 43.19, 2回目 44.42, 3回目 43.47 ｜ 全回の平均 ± 標準偏差 43.69 ± 0.64 ｜ 範囲 43.19〜44.42">43.47</span><small class="muted">43.69 ± 0.64</small></td>
+<td class="group-start"><span title="1回目 954.42, 2回目 828.66, 3回目 970.27 ｜ 全回の平均 ± 標準偏差 917.78 ± 77.59 ｜ 範囲 828.66〜970.27 ｜ 中央値から除外 2回目">962.34 †</span><small class="muted">917.78 ± 77.59</small></td>
+<td class=""><span title="1回目 2.209, 2回目 2.571, 3回目 2.184 ｜ 全回の平均 ± 標準偏差 2.322 ± 0.216 ｜ 範囲 2.184〜2.571 ｜ 中央値から除外 2回目">2.197 †</span><small class="muted">2.322 ± 0.216</small></td>
+<td class=""><span title="1回目 35.31, 2回目 37.38, 3回目 35.44 ｜ 全回の平均 ± 標準偏差 36.04 ± 1.16 ｜ 範囲 35.31〜37.38">35.44</span><small class="muted">36.04 ± 1.16</small> ‡</td>
+<td class="group-start current"><span title="1回目 1,007.80, 2回目 1,004.50, 3回目 1,004.48 ｜ 全回の平均 ± 標準偏差 1,005.59 ± 1.91 ｜ 範囲 1,004.48〜1,007.80">1,004.50</span><small class="muted">1,005.59 ± 1.91</small></td>
+<td class="current"><span title="1回目 2.020, 2回目 2.066, 3回目 2.039 ｜ 全回の平均 ± 標準偏差 2.042 ± 0.023 ｜ 範囲 2.020〜2.066">2.039</span><small class="muted">2.042 ± 0.023</small></td>
+<td class="current"><span title="1回目 39.65, 2回目 43.54, 3回目 43.97 ｜ 全回の平均 ± 標準偏差 42.39 ± 2.38 ｜ 範囲 39.65〜43.97">43.54</span><small class="muted">42.39 ± 2.38</small></td>
+<td class="group-start current"><span title="1回目 1,043.31, 2回目 1,082.78, 3回目 1,067.27 ｜ 全回の平均 ± 標準偏差 1,064.45 ± 19.89 ｜ 範囲 1,043.31〜1,082.78">1,067.27</span><small class="muted">1,064.45 ± 19.89</small></td>
+<td class="current"><span title="1回目 1.952, 2回目 1.917, 3回目 1.921 ｜ 全回の平均 ± 標準偏差 1.930 ± 0.019 ｜ 範囲 1.917〜1.952">1.921</span><small class="muted">1.930 ± 0.019</small></td>
+<td class="current"><span title="1回目 43.36, 2回目 47.10, 3回目 47.10 ｜ 全回の平均 ± 標準偏差 45.85 ± 2.16 ｜ 範囲 43.36〜47.10">47.10</span><small class="muted">45.85 ± 2.16</small></td>
+<td class="group-start current"><span title="1回目 1,032.03, 2回目 1,020.64, 3回目 1,054.65 ｜ 全回の平均 ± 標準偏差 1,035.77 ± 17.31 ｜ 範囲 1,020.64〜1,054.65">1,032.03</span><small class="muted">1,035.77 ± 17.31</small></td>
+<td class="current"><span title="1回目 1.973, 2回目 2.033, 3回目 1.943 ｜ 全回の平均 ± 標準偏差 1.983 ± 0.046 ｜ 範囲 1.943〜2.033">1.973</span><small class="muted">1.983 ± 0.046</small></td>
+<td class="current"><span title="1回目 41.20, 2回目 42.03, 3回目 41.72 ｜ 全回の平均 ± 標準偏差 41.65 ± 0.42 ｜ 範囲 41.20〜42.03">41.72</span><small class="muted">41.65 ± 0.42</small></td>
+<td class="group-start">1,618.63</td>
+<td class="">—</td>
+<td class="">39.97</td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start"><span title="1回目 954.41, 2回目 970.73, 3回目 933.07 ｜ 全回の平均 ± 標準偏差 952.74 ± 18.89 ｜ 範囲 933.07〜970.73">954.41</span><small class="muted">952.74 ± 18.89</small></td>
+<td class=""><span title="1回目 2.171, 2回目 2.124, 3回目 2.230 ｜ 全回の平均 ± 標準偏差 2.175 ± 0.053 ｜ 範囲 2.124〜2.230">2.171</span><small class="muted">2.175 ± 0.053</small></td>
+<td class=""><span title="1回目 43.40, 2回目 43.26, 3回目 39.17 ｜ 全回の平均 ± 標準偏差 41.94 ± 2.40 ｜ 範囲 39.17〜43.40">43.26</span><small class="muted">41.94 ± 2.40</small></td>
+<td class="group-start"><span title="1回目 984.54, 2回目 949.12, 3回目 1,008.86 ｜ 全回の平均 ± 標準偏差 980.84 ± 30.04 ｜ 範囲 949.12〜1,008.86">984.54</span><small class="muted">980.84 ± 30.04</small></td>
+<td class=""><span title="1回目 2.101, 2回目 2.172, 3回目 2.207 ｜ 全回の平均 ± 標準偏差 2.160 ± 0.054 ｜ 範囲 2.101〜2.207">2.172</span><small class="muted">2.160 ± 0.054</small></td>
+<td class=""><span title="1回目 41.74, 2回目 44.08, 3回目 39.11 ｜ 全回の平均 ± 標準偏差 41.64 ± 2.49 ｜ 範囲 39.11〜44.08">41.74</span><small class="muted">41.64 ± 2.49</small></td>
+<td class="group-start"><span title="1回目 916.89, 2回目 920.99, 3回目 871.40 ｜ 全回の平均 ± 標準偏差 903.09 ± 27.53 ｜ 範囲 871.40〜920.99">916.89</span><small class="muted">903.09 ± 27.53</small></td>
+<td class=""><span title="1回目 2.371, 2回目 2.351, 3回目 2.466 ｜ 全回の平均 ± 標準偏差 2.396 ± 0.061 ｜ 範囲 2.351〜2.466">2.371</span><small class="muted">2.396 ± 0.061</small></td>
+<td class=""><span title="1回目 38.07, 2回目 38.48, 3回目 38.41 ｜ 全回の平均 ± 標準偏差 38.32 ± 0.22 ｜ 範囲 38.07〜38.48">38.41</span><small class="muted">38.32 ± 0.22</small></td>
+<td class="group-start current"><span title="1回目 993.45, 2回目 1,005.49, 3回目 960.04 ｜ 全回の平均 ± 標準偏差 986.33 ± 23.55 ｜ 範囲 960.04〜1,005.49">993.45</span><small class="muted">986.33 ± 23.55</small></td>
+<td class="current"><span title="1回目 2.082, 2回目 2.050, 3回目 2.198 ｜ 全回の平均 ± 標準偏差 2.110 ± 0.078 ｜ 範囲 2.050〜2.198">2.082</span><small class="muted">2.110 ± 0.078</small></td>
+<td class="current"><span title="1回目 43.34, 2回目 42.56, 3回目 39.23 ｜ 全回の平均 ± 標準偏差 41.71 ± 2.18 ｜ 範囲 39.23〜43.34">42.56</span><small class="muted">41.71 ± 2.18</small></td>
+<td class="group-start current"><span title="1回目 1,021.91, 2回目 1,056.03, 3回目 999.72 ｜ 全回の平均 ± 標準偏差 1,025.89 ± 28.36 ｜ 範囲 999.72〜1,056.03">1,021.91</span><small class="muted">1,025.89 ± 28.36</small></td>
+<td class="current"><span title="1回目 2.051, 2回目 1.951, 3回目 2.106 ｜ 全回の平均 ± 標準偏差 2.036 ± 0.078 ｜ 範囲 1.951〜2.106">2.051</span><small class="muted">2.036 ± 0.078</small></td>
+<td class="current"><span title="1回目 42.91, 2回目 46.46, 3回目 41.23 ｜ 全回の平均 ± 標準偏差 43.53 ± 2.67 ｜ 範囲 41.23〜46.46">42.91</span><small class="muted">43.53 ± 2.67</small></td>
+<td class="group-start current"><span title="1回目 1,008.86, 2回目 1,039.22, 3回目 1,010.69 ｜ 全回の平均 ± 標準偏差 1,019.59 ± 17.02 ｜ 範囲 1,008.86〜1,039.22">1,010.69</span><small class="muted">1,019.59 ± 17.02</small></td>
+<td class="current"><span title="1回目 2.085, 2回目 1.984, 3回目 2.060 ｜ 全回の平均 ± 標準偏差 2.043 ± 0.052 ｜ 範囲 1.984〜2.085">2.060</span><small class="muted">2.043 ± 0.052</small></td>
+<td class="current"><span title="1回目 40.88, 2回目 42.53, 3回目 44.39 ｜ 全回の平均 ± 標準偏差 42.60 ± 1.76 ｜ 範囲 40.88〜44.39">42.53</span><small class="muted">42.60 ± 1.76</small></td>
+<td class="group-start">1,556.32</td>
+<td class="">—</td>
+<td class="">39.23</td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start"><span title="1回目 947.61, 2回目 886.38, 3回目 905.55 ｜ 全回の平均 ± 標準偏差 913.18 ± 31.32 ｜ 範囲 886.38〜947.61">905.55</span><small class="muted">913.18 ± 31.32</small></td>
+<td class=""><span title="1回目 2.177, 2回目 2.343, 3回目 2.280 ｜ 全回の平均 ± 標準偏差 2.266 ± 0.084 ｜ 範囲 2.177〜2.343">2.280</span><small class="muted">2.266 ± 0.084</small></td>
+<td class=""><span title="1回目 41.51, 2回目 43.37, 3回目 42.36 ｜ 全回の平均 ± 標準偏差 42.41 ± 0.93 ｜ 範囲 41.51〜43.37">42.36</span><small class="muted">42.41 ± 0.93</small></td>
+<td class="group-start"><span title="1回目 962.53, 2回目 968.20, 3回目 986.71 ｜ 全回の平均 ± 標準偏差 972.48 ± 12.65 ｜ 範囲 962.53〜986.71">968.20</span><small class="muted">972.48 ± 12.65</small></td>
+<td class=""><span title="1回目 2.296, 2回目 2.149, 3回目 2.095 ｜ 全回の平均 ± 標準偏差 2.180 ± 0.104 ｜ 範囲 2.095〜2.296">2.149</span><small class="muted">2.180 ± 0.104</small></td>
+<td class=""><span title="1回目 39.83, 2回目 40.74, 3回目 44.16 ｜ 全回の平均 ± 標準偏差 41.58 ± 2.29 ｜ 範囲 39.83〜44.16">40.74</span><small class="muted">41.58 ± 2.29</small></td>
+<td class="group-start"><span title="1回目 902.47, 2回目 833.89, 3回目 922.53 ｜ 全回の平均 ± 標準偏差 886.30 ± 46.48 ｜ 範囲 833.89〜922.53">902.47</span><small class="muted">886.30 ± 46.48</small></td>
+<td class=""><span title="1回目 2.484, 2回目 2.665, 3回目 2.317 ｜ 全回の平均 ± 標準偏差 2.488 ± 0.174 ｜ 範囲 2.317〜2.665">2.484</span><small class="muted">2.488 ± 0.174</small></td>
+<td class=""><span title="1回目 35.92, 2回目 37.67, 3回目 36.98 ｜ 全回の平均 ± 標準偏差 36.86 ± 0.88 ｜ 範囲 35.92〜37.67">36.98</span><small class="muted">36.86 ± 0.88</small> ‡</td>
+<td class="group-start current"><span title="1回目 966.98, 2回目 936.86, 3回目 922.38 ｜ 全回の平均 ± 標準偏差 942.07 ± 22.75 ｜ 範囲 922.38〜966.98">936.86</span><small class="muted">942.07 ± 22.75</small></td>
+<td class="current"><span title="1回目 2.232, 2回目 2.221, 3回目 2.235 ｜ 全回の平均 ± 標準偏差 2.229 ± 0.007 ｜ 範囲 2.221〜2.235">2.232</span><small class="muted">2.229 ± 0.007</small></td>
+<td class="current"><span title="1回目 42.76, 2回目 43.97, 3回目 43.07 ｜ 全回の平均 ± 標準偏差 43.27 ± 0.63 ｜ 範囲 42.76〜43.97">43.07</span><small class="muted">43.27 ± 0.63</small></td>
+<td class="group-start current"><span title="1回目 998.18, 2回目 944.93, 3回目 941.17 ｜ 全回の平均 ± 標準偏差 961.42 ± 31.88 ｜ 範囲 941.17〜998.18">944.93</span><small class="muted">961.42 ± 31.88</small></td>
+<td class="current"><span title="1回目 2.091, 2回目 2.206, 3回目 2.191 ｜ 全回の平均 ± 標準偏差 2.163 ± 0.062 ｜ 範囲 2.091〜2.206">2.191</span><small class="muted">2.163 ± 0.062</small></td>
+<td class="current"><span title="1回目 41.78, 2回目 38.46, 3回目 43.64 ｜ 全回の平均 ± 標準偏差 41.29 ± 2.62 ｜ 範囲 38.46〜43.64">41.78</span><small class="muted">41.29 ± 2.62</small></td>
+<td class="group-start current"><span title="1回目 1,001.66, 2回目 962.61, 3回目 952.53 ｜ 全回の平均 ± 標準偏差 972.27 ± 25.95 ｜ 範囲 952.53〜1,001.66">962.61</span><small class="muted">972.27 ± 25.95</small></td>
+<td class="current"><span title="1回目 2.300, 2回目 2.158, 3回目 2.164 ｜ 全回の平均 ± 標準偏差 2.207 ± 0.080 ｜ 範囲 2.158〜2.300">2.164</span><small class="muted">2.207 ± 0.080</small></td>
+<td class="current"><span title="1回目 46.86, 2回目 45.24, 3回目 42.98 ｜ 全回の平均 ± 標準偏差 45.02 ± 1.95 ｜ 範囲 42.98〜46.86">45.24</span><small class="muted">45.02 ± 1.95</small></td>
+<td class="group-start">1,481.19</td>
+<td class="">—</td>
+<td class="">39.87</td>
+</tr>
+</tbody></table></div>
+<h3>投機生成・反復文</h3>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">履歴（tokens）</th>
+<th colspan="3" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="3" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start"><span title="1回目 1,071.30, 2回目 1,097.92, 3回目 1,106.96 ｜ 全回の平均 ± 標準偏差 1,092.06 ± 18.53 ｜ 範囲 1,071.30〜1,106.96">1,097.92</span><small class="muted">1,092.06 ± 18.53</small></td>
+<td class=""><span title="1回目 1.930, 2回目 1.883, 3回目 1.892 ｜ 全回の平均 ± 標準偏差 1.902 ± 0.025 ｜ 範囲 1.883〜1.930">1.892</span><small class="muted">1.902 ± 0.025</small></td>
+<td class=""><span title="1回目 95.32, 2回目 105.87, 3回目 110.21 ｜ 全回の平均 ± 標準偏差 103.80 ± 7.66 ｜ 範囲 95.32〜110.21">105.87</span><small class="muted">103.80 ± 7.66</small></td>
+<td class="group-start"><span title="1回目 1,140.78, 2回目 1,168.31, 3回目 1,092.62 ｜ 全回の平均 ± 標準偏差 1,133.90 ± 38.31 ｜ 範囲 1,092.62〜1,168.31">1,140.78</span><small class="muted">1,133.90 ± 38.31</small></td>
+<td class=""><span title="1回目 1.812, 2回目 1.767, 3回目 1.909 ｜ 全回の平均 ± 標準偏差 1.829 ± 0.073 ｜ 範囲 1.767〜1.909">1.812</span><small class="muted">1.829 ± 0.073</small></td>
+<td class=""><span title="1回目 109.44, 2回目 114.80, 3回目 112.30 ｜ 全回の平均 ± 標準偏差 112.18 ± 2.68 ｜ 範囲 109.44〜114.80">112.30</span><small class="muted">112.18 ± 2.68</small></td>
+<td class="group-start"><span title="1回目 1,023.94, 2回目 1,053.99, 3回目 1,074.98 ｜ 全回の平均 ± 標準偏差 1,050.97 ± 25.65 ｜ 範囲 1,023.94〜1,074.98">1,053.99</span><small class="muted">1,050.97 ± 25.65</small></td>
+<td class=""><span title="1回目 2.162, 2回目 2.096, 3回目 2.082 ｜ 全回の平均 ± 標準偏差 2.113 ± 0.043 ｜ 範囲 2.082〜2.162">2.096</span><small class="muted">2.113 ± 0.043</small></td>
+<td class=""><span title="1回目 105.38, 2回目 110.04, 3回目 100.82 ｜ 全回の平均 ± 標準偏差 105.41 ± 4.61 ｜ 範囲 100.82〜110.04">105.38</span><small class="muted">105.41 ± 4.61</small></td>
+<td class="group-start current"><span title="1回目 1,099.64, 2回目 1,099.50, 3回目 1,120.60 ｜ 全回の平均 ± 標準偏差 1,106.58 ± 12.14 ｜ 範囲 1,099.50〜1,120.60">1,099.64</span><small class="muted">1,106.58 ± 12.14</small></td>
+<td class="current"><span title="1回目 1.881, 2回目 1.885, 3回目 1.868 ｜ 全回の平均 ± 標準偏差 1.878 ± 0.009 ｜ 範囲 1.868〜1.885">1.881</span><small class="muted">1.878 ± 0.009</small></td>
+<td class="current"><span title="1回目 99.77, 2回目 108.49, 3回目 109.49 ｜ 全回の平均 ± 標準偏差 105.92 ± 5.35 ｜ 範囲 99.77〜109.49">108.49</span><small class="muted">105.92 ± 5.35</small></td>
+<td class="group-start current"><span title="1回目 1,128.49, 2回目 1,110.46, 3回目 1,155.28 ｜ 全回の平均 ± 標準偏差 1,131.41 ± 22.55 ｜ 範囲 1,110.46〜1,155.28">1,128.49</span><small class="muted">1,131.41 ± 22.55</small></td>
+<td class="current"><span title="1回目 1.833, 2回目 1.861, 3回目 1.810 ｜ 全回の平均 ± 標準偏差 1.835 ± 0.026 ｜ 範囲 1.810〜1.861">1.833</span><small class="muted">1.835 ± 0.026</small></td>
+<td class="current"><span title="1回目 103.87, 2回目 110.50, 3回目 112.97 ｜ 全回の平均 ± 標準偏差 109.12 ± 4.71 ｜ 範囲 103.87〜112.97">110.50</span><small class="muted">109.12 ± 4.71</small></td>
+<td class="group-start current"><span title="1回目 1,063.65, 2回目 1,159.85, 3回目 1,172.63 ｜ 全回の平均 ± 標準偏差 1,132.04 ± 59.58 ｜ 範囲 1,063.65〜1,172.63">1,159.85</span><small class="muted">1,132.04 ± 59.58</small></td>
+<td class="current"><span title="1回目 1.947, 2回目 1.792, 3回目 1.791 ｜ 全回の平均 ± 標準偏差 1.843 ± 0.090 ｜ 範囲 1.791〜1.947">1.792</span><small class="muted">1.843 ± 0.090</small></td>
+<td class="current"><span title="1回目 102.89, 2回目 112.60, 3回目 105.54 ｜ 全回の平均 ± 標準偏差 107.01 ± 5.02 ｜ 範囲 102.89〜112.60">105.54</span><small class="muted">107.01 ± 5.02</small></td>
+<td class="group-start">1,734.96</td>
+<td class="">—</td>
+<td class="">116.93</td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start"><span title="1回目 1,079.30, 2回目 1,064.47, 3回目 1,073.07 ｜ 全回の平均 ± 標準偏差 1,072.28 ± 7.45 ｜ 範囲 1,064.47〜1,079.30">1,073.07</span><small class="muted">1,072.28 ± 7.45</small></td>
+<td class=""><span title="1回目 1.898, 2回目 1.928, 3回目 1.914 ｜ 全回の平均 ± 標準偏差 1.913 ± 0.015 ｜ 範囲 1.898〜1.928">1.914</span><small class="muted">1.913 ± 0.015</small></td>
+<td class=""><span title="1回目 108.96, 2回目 91.42, 3回目 104.11 ｜ 全回の平均 ± 標準偏差 101.50 ± 9.06 ｜ 範囲 91.42〜108.96">104.11</span><small class="muted">101.50 ± 9.06</small></td>
+<td class="group-start"><span title="1回目 1,167.81, 2回目 1,022.08, 3回目 1,096.69 ｜ 全回の平均 ± 標準偏差 1,095.53 ± 72.87 ｜ 範囲 1,022.08〜1,167.81">1,096.69</span><small class="muted">1,095.53 ± 72.87</small></td>
+<td class=""><span title="1回目 1.754, 2回目 2.009, 3回目 1.873 ｜ 全回の平均 ± 標準偏差 1.879 ± 0.127 ｜ 範囲 1.754〜2.009">1.873</span><small class="muted">1.879 ± 0.127</small></td>
+<td class=""><span title="1回目 104.34, 2回目 83.32, 3回目 102.07 ｜ 全回の平均 ± 標準偏差 96.57 ± 11.53 ｜ 範囲 83.32〜104.34 ｜ 中央値から除外 2回目">103.20 †</span><small class="muted">96.57 ± 11.53</small></td>
+<td class="group-start"><span title="1回目 1,063.48, 2回目 1,012.19, 3回目 830.63 ｜ 全回の平均 ± 標準偏差 968.77 ± 122.35 ｜ 範囲 830.63〜1,063.48">1,012.19</span><small class="muted">968.77 ± 122.35</small></td>
+<td class=""><span title="1回目 2.032, 2回目 2.138, 3回目 2.630 ｜ 全回の平均 ± 標準偏差 2.267 ± 0.319 ｜ 範囲 2.032〜2.630">2.138</span><small class="muted">2.267 ± 0.319</small></td>
+<td class=""><span title="1回目 94.53, 2回目 95.76, 3回目 92.49 ｜ 全回の平均 ± 標準偏差 94.26 ± 1.65 ｜ 範囲 92.49〜95.76">94.53</span><small class="muted">94.26 ± 1.65</small></td>
+<td class="group-start current"><span title="1回目 1,064.06, 2回目 1,069.83, 3回目 1,086.65 ｜ 全回の平均 ± 標準偏差 1,073.51 ± 11.74 ｜ 範囲 1,064.06〜1,086.65">1,069.83</span><small class="muted">1,073.51 ± 11.74</small></td>
+<td class="current"><span title="1回目 1.925, 2回目 1.924, 3回目 1.895 ｜ 全回の平均 ± 標準偏差 1.915 ± 0.017 ｜ 範囲 1.895〜1.925">1.924</span><small class="muted">1.915 ± 0.017</small></td>
+<td class="current"><span title="1回目 110.72, 2回目 97.78, 3回目 108.54 ｜ 全回の平均 ± 標準偏差 105.68 ± 6.93 ｜ 範囲 97.78〜110.72">108.54</span><small class="muted">105.68 ± 6.93</small></td>
+<td class="group-start current"><span title="1回目 1,104.40, 2回目 1,089.12, 3回目 1,087.54 ｜ 全回の平均 ± 標準偏差 1,093.69 ± 9.31 ｜ 範囲 1,087.54〜1,104.40">1,089.12</span><small class="muted">1,093.69 ± 9.31</small></td>
+<td class="current"><span title="1回目 1.853, 2回目 1.886, 3回目 1.897 ｜ 全回の平均 ± 標準偏差 1.879 ± 0.023 ｜ 範囲 1.853〜1.897">1.886</span><small class="muted">1.879 ± 0.023</small></td>
+<td class="current"><span title="1回目 109.65, 2回目 98.69, 3回目 104.59 ｜ 全回の平均 ± 標準偏差 104.31 ± 5.49 ｜ 範囲 98.69〜109.65">104.59</span><small class="muted">104.31 ± 5.49</small></td>
+<td class="group-start current"><span title="1回目 1,080.06, 2回目 707.14, 3回目 645.38 ｜ 全回の平均 ± 標準偏差 810.86 ± 235.17 ｜ 範囲 645.38〜1,080.06 ｜ 中央値から除外 1回目">676.26 †</span><small class="muted">810.86 ± 235.17</small></td>
+<td class="current"><span title="1回目 1.892, 2回目 2.888, 3回目 3.167 ｜ 全回の平均 ± 標準偏差 2.649 ± 0.670 ｜ 範囲 1.892〜3.167">2.888</span><small class="muted">2.649 ± 0.670</small></td>
+<td class="current"><span title="1回目 93.78, 2回目 102.93, 3回目 101.80 ｜ 全回の平均 ± 標準偏差 99.50 ± 4.99 ｜ 範囲 93.78〜102.93">101.80</span><small class="muted">99.50 ± 4.99</small></td>
+<td class="group-start">1,676.83</td>
+<td class="">—</td>
+<td class="">116.41</td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start"><span title="1回目 1,089.42, 2回目 1,074.91, 3回目 962.16 ｜ 全回の平均 ± 標準偏差 1,042.17 ± 69.66 ｜ 範囲 962.16〜1,089.42 ｜ 中央値から除外 3回目">1,082.17 †</span><small class="muted">1,042.17 ± 69.66</small></td>
+<td class=""><span title="1回目 1.893, 2回目 1.929, 3回目 2.133 ｜ 全回の平均 ± 標準偏差 1.985 ± 0.130 ｜ 範囲 1.893〜2.133 ｜ 中央値から除外 3回目">1.911 †</span><small class="muted">1.985 ± 0.130</small></td>
+<td class=""><span title="1回目 103.41, 2回目 88.15, 3回目 100.85 ｜ 全回の平均 ± 標準偏差 97.47 ± 8.17 ｜ 範囲 88.15〜103.41">100.85</span><small class="muted">97.47 ± 8.17</small></td>
+<td class="group-start"><span title="1回目 1,149.13, 2回目 1,098.82, 3回目 1,113.47 ｜ 全回の平均 ± 標準偏差 1,120.47 ± 25.87 ｜ 範囲 1,098.82〜1,149.13">1,113.47</span><small class="muted">1,120.47 ± 25.87</small></td>
+<td class=""><span title="1回目 1.792, 2回目 1.894, 3回目 1.846 ｜ 全回の平均 ± 標準偏差 1.844 ± 0.051 ｜ 範囲 1.792〜1.894">1.846</span><small class="muted">1.844 ± 0.051</small></td>
+<td class=""><span title="1回目 102.35, 2回目 98.88, 3回目 103.29 ｜ 全回の平均 ± 標準偏差 101.50 ± 2.32 ｜ 範囲 98.88〜103.29">102.35</span><small class="muted">101.50 ± 2.32</small></td>
+<td class="group-start"><span title="1回目 1,005.00, 2回目 1,024.55, 3回目 1,053.48 ｜ 全回の平均 ± 標準偏差 1,027.68 ± 24.39 ｜ 範囲 1,005.00〜1,053.48">1,024.55</span><small class="muted">1,027.68 ± 24.39</small></td>
+<td class=""><span title="1回目 2.111, 2回目 2.076, 3回目 2.007 ｜ 全回の平均 ± 標準偏差 2.065 ± 0.053 ｜ 範囲 2.007〜2.111">2.076</span><small class="muted">2.065 ± 0.053</small></td>
+<td class=""><span title="1回目 92.84, 2回目 90.55, 3回目 93.24 ｜ 全回の平均 ± 標準偏差 92.21 ± 1.45 ｜ 範囲 90.55〜93.24">92.84</span><small class="muted">92.21 ± 1.45</small></td>
+<td class="group-start current"><span title="1回目 1,122.43, 2回目 1,080.40, 3回目 1,069.22 ｜ 全回の平均 ± 標準偏差 1,090.68 ± 28.05 ｜ 範囲 1,069.22〜1,122.43">1,080.40</span><small class="muted">1,090.68 ± 28.05</small></td>
+<td class="current"><span title="1回目 1.835, 2回目 1.920, 3回目 1.931 ｜ 全回の平均 ± 標準偏差 1.895 ± 0.053 ｜ 範囲 1.835〜1.931">1.920</span><small class="muted">1.895 ± 0.053</small></td>
+<td class="current"><span title="1回目 103.83, 2回目 93.41, 3回目 101.46 ｜ 全回の平均 ± 標準偏差 99.57 ± 5.46 ｜ 範囲 93.41〜103.83">101.46</span><small class="muted">99.57 ± 5.46</small></td>
+<td class="group-start current"><span title="1回目 1,088.78, 2回目 1,089.45, 3回目 1,094.86 ｜ 全回の平均 ± 標準偏差 1,091.03 ± 3.33 ｜ 範囲 1,088.78〜1,094.86">1,089.45</span><small class="muted">1,091.03 ± 3.33</small></td>
+<td class="current"><span title="1回目 1.891, 2回目 1.897, 3回目 1.883 ｜ 全回の平均 ± 標準偏差 1.891 ± 0.007 ｜ 範囲 1.883〜1.897">1.891</span><small class="muted">1.891 ± 0.007</small></td>
+<td class="current"><span title="1回目 95.54, 2回目 93.48, 3回目 104.04 ｜ 全回の平均 ± 標準偏差 97.69 ± 5.59 ｜ 範囲 93.48〜104.04">95.54</span><small class="muted">97.69 ± 5.59</small></td>
+<td class="group-start current"><span title="1回目 1,087.81, 2回目 1,103.91, 3回目 1,121.85 ｜ 全回の平均 ± 標準偏差 1,104.52 ± 17.03 ｜ 範囲 1,087.81〜1,121.85">1,103.91</span><small class="muted">1,104.52 ± 17.03</small></td>
+<td class="current"><span title="1回目 1.892, 2回目 1.873, 3回目 1.846 ｜ 全回の平均 ± 標準偏差 1.870 ± 0.023 ｜ 範囲 1.846〜1.892">1.873</span><small class="muted">1.870 ± 0.023</small></td>
+<td class="current"><span title="1回目 104.34, 2回目 101.98, 3回目 104.90 ｜ 全回の平均 ± 標準偏差 103.74 ± 1.55 ｜ 範囲 101.98〜104.90">104.34</span><small class="muted">103.74 ± 1.55</small></td>
+<td class="group-start">1,661.58</td>
+<td class="">—</td>
+<td class="">114.08</td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start"><span title="1回目 1,021.30, 2回目 1,039.66, 3回目 1,046.32 ｜ 全回の平均 ± 標準偏差 1,035.76 ± 12.96 ｜ 範囲 1,021.30〜1,046.32">1,039.66</span><small class="muted">1,035.76 ± 12.96</small></td>
+<td class=""><span title="1回目 2.013, 2回目 1.969, 3回目 1.971 ｜ 全回の平均 ± 標準偏差 1.984 ± 0.025 ｜ 範囲 1.969〜2.013">1.971</span><small class="muted">1.984 ± 0.025</small></td>
+<td class=""><span title="1回目 99.79, 2回目 99.55, 3回目 96.80 ｜ 全回の平均 ± 標準偏差 98.71 ± 1.66 ｜ 範囲 96.80〜99.79">99.55</span><small class="muted">98.71 ± 1.66</small></td>
+<td class="group-start"><span title="1回目 1,063.18, 2回目 1,097.31, 3回目 1,118.47 ｜ 全回の平均 ± 標準偏差 1,092.99 ± 27.90 ｜ 範囲 1,063.18〜1,118.47">1,097.31</span><small class="muted">1,092.99 ± 27.90</small></td>
+<td class=""><span title="1回目 1.929, 2回目 1.865, 3回目 1.842 ｜ 全回の平均 ± 標準偏差 1.879 ± 0.045 ｜ 範囲 1.842〜1.929">1.865</span><small class="muted">1.879 ± 0.045</small></td>
+<td class=""><span title="1回目 101.24, 2回目 95.23, 3回目 97.77 ｜ 全回の平均 ± 標準偏差 98.08 ± 3.02 ｜ 範囲 95.23〜101.24">97.77</span><small class="muted">98.08 ± 3.02</small></td>
+<td class="group-start"><span title="1回目 972.28, 2回目 1,002.06, 3回目 924.22 ｜ 全回の平均 ± 標準偏差 966.19 ± 39.27 ｜ 範囲 924.22〜1,002.06">972.28</span><small class="muted">966.19 ± 39.27</small></td>
+<td class=""><span title="1回目 2.214, 2回目 2.136, 3回目 2.294 ｜ 全回の平均 ± 標準偏差 2.215 ± 0.079 ｜ 範囲 2.136〜2.294">2.214</span><small class="muted">2.215 ± 0.079</small></td>
+<td class=""><span title="1回目 91.88, 2回目 95.92, 3回目 92.98 ｜ 全回の平均 ± 標準偏差 93.59 ± 2.09 ｜ 範囲 91.88〜95.92">92.98</span><small class="muted">93.59 ± 2.09</small></td>
+<td class="group-start current"><span title="1回目 1,040.05, 2回目 1,028.33, 3回目 1,011.59 ｜ 全回の平均 ± 標準偏差 1,026.66 ± 14.30 ｜ 範囲 1,011.59〜1,040.05">1,028.33</span><small class="muted">1,026.66 ± 14.30</small></td>
+<td class="current"><span title="1回目 1.991, 2回目 1.991, 3回目 2.029 ｜ 全回の平均 ± 標準偏差 2.003 ± 0.022 ｜ 範囲 1.991〜2.029">1.991</span><small class="muted">2.003 ± 0.022</small></td>
+<td class="current"><span title="1回目 91.90, 2回目 93.51, 3回目 97.75 ｜ 全回の平均 ± 標準偏差 94.39 ± 3.02 ｜ 範囲 91.90〜97.75">93.51</span><small class="muted">94.39 ± 3.02</small></td>
+<td class="group-start current"><span title="1回目 1,100.23, 2回目 1,118.07, 3回目 1,096.39 ｜ 全回の平均 ± 標準偏差 1,104.90 ± 11.57 ｜ 範囲 1,096.39〜1,118.07">1,100.23</span><small class="muted">1,104.90 ± 11.57</small></td>
+<td class="current"><span title="1回目 1.918, 2回目 1.830, 3回目 1.870 ｜ 全回の平均 ± 標準偏差 1.873 ± 0.044 ｜ 範囲 1.830〜1.918">1.870</span><small class="muted">1.873 ± 0.044</small></td>
+<td class="current"><span title="1回目 98.42, 2回目 93.70, 3回目 88.05 ｜ 全回の平均 ± 標準偏差 93.39 ± 5.19 ｜ 範囲 88.05〜98.42">93.70</span><small class="muted">93.39 ± 5.19</small></td>
+<td class="group-start current"><span title="1回目 1,043.33, 2回目 1,114.65, 3回目 1,062.68 ｜ 全回の平均 ± 標準偏差 1,073.55 ± 36.88 ｜ 範囲 1,043.33〜1,114.65">1,062.68</span><small class="muted">1,073.55 ± 36.88</small></td>
+<td class="current"><span title="1回目 2.014, 2回目 1.836, 3回目 1.952 ｜ 全回の平均 ± 標準偏差 1.934 ± 0.090 ｜ 範囲 1.836〜2.014">1.952</span><small class="muted">1.934 ± 0.090</small></td>
+<td class="current"><span title="1回目 102.44, 2回目 97.07, 3回目 100.54 ｜ 全回の平均 ± 標準偏差 100.02 ± 2.72 ｜ 範囲 97.07〜102.44">100.54</span><small class="muted">100.02 ± 2.72</small></td>
+<td class="group-start">1,660.54</td>
+<td class="">—</td>
+<td class="">105.48</td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start"><span title="1回目 984.12, 2回目 1,065.90, 3回目 1,030.99 ｜ 全回の平均 ± 標準偏差 1,027.00 ± 41.04 ｜ 範囲 984.12〜1,065.90">1,030.99</span><small class="muted">1,027.00 ± 41.04</small></td>
+<td class=""><span title="1回目 2.146, 2回目 1.921, 3回目 1.990 ｜ 全回の平均 ± 標準偏差 2.019 ± 0.115 ｜ 範囲 1.921〜2.146">1.990</span><small class="muted">2.019 ± 0.115</small></td>
+<td class=""><span title="1回目 95.44, 2回目 98.29, 3回目 94.28 ｜ 全回の平均 ± 標準偏差 96.01 ± 2.07 ｜ 範囲 94.28〜98.29">95.44</span><small class="muted">96.01 ± 2.07</small></td>
+<td class="group-start"><span title="1回目 1,072.26, 2回目 1,019.55, 3回目 1,076.97 ｜ 全回の平均 ± 標準偏差 1,056.26 ± 31.88 ｜ 範囲 1,019.55〜1,076.97">1,072.26</span><small class="muted">1,056.26 ± 31.88</small></td>
+<td class=""><span title="1回目 1.916, 2回目 2.007, 3回目 1.903 ｜ 全回の平均 ± 標準偏差 1.942 ± 0.057 ｜ 範囲 1.903〜2.007">1.916</span><small class="muted">1.942 ± 0.057</small></td>
+<td class=""><span title="1回目 102.02, 2回目 104.07, 3回目 96.49 ｜ 全回の平均 ± 標準偏差 100.86 ± 3.92 ｜ 範囲 96.49〜104.07">102.02</span><small class="muted">100.86 ± 3.92</small></td>
+<td class="group-start"><span title="1回目 773.08, 2回目 718.52, 3回目 1,010.60 ｜ 全回の平均 ± 標準偏差 834.07 ± 155.30 ｜ 範囲 718.52〜1,010.60">773.08</span><small class="muted">834.07 ± 155.30</small></td>
+<td class=""><span title="1回目 2.724, 2回目 2.919, 3回目 2.095 ｜ 全回の平均 ± 標準偏差 2.580 ± 0.431 ｜ 範囲 2.095〜2.919">2.724</span><small class="muted">2.580 ± 0.431</small></td>
+<td class=""><span title="1回目 94.47, 2回目 92.24, 3回目 91.24 ｜ 全回の平均 ± 標準偏差 92.65 ± 1.66 ｜ 範囲 91.24〜94.47">92.24</span><small class="muted">92.65 ± 1.66</small></td>
+<td class="group-start current"><span title="1回目 999.89, 2回目 1,009.21, 3回目 932.64 ｜ 全回の平均 ± 標準偏差 980.58 ± 41.78 ｜ 範囲 932.64〜1,009.21">999.89</span><small class="muted">980.58 ± 41.78</small></td>
+<td class="current"><span title="1回目 2.077, 2回目 2.029, 3回目 2.195 ｜ 全回の平均 ± 標準偏差 2.100 ± 0.086 ｜ 範囲 2.029〜2.195">2.077</span><small class="muted">2.100 ± 0.086</small></td>
+<td class="current"><span title="1回目 99.00, 2回目 97.81, 3回目 95.72 ｜ 全回の平均 ± 標準偏差 97.51 ± 1.66 ｜ 範囲 95.72〜99.00">97.81</span><small class="muted">97.51 ± 1.66</small></td>
+<td class="group-start current"><span title="1回目 1,068.48, 2回目 1,002.36, 3回目 1,073.93 ｜ 全回の平均 ± 標準偏差 1,048.26 ± 39.84 ｜ 範囲 1,002.36〜1,073.93">1,068.48</span><small class="muted">1,048.26 ± 39.84</small></td>
+<td class="current"><span title="1回目 1.922, 2回目 2.043, 3回目 1.907 ｜ 全回の平均 ± 標準偏差 1.957 ± 0.075 ｜ 範囲 1.907〜2.043">1.922</span><small class="muted">1.957 ± 0.075</small></td>
+<td class="current"><span title="1回目 100.03, 2回目 100.59, 3回目 98.93 ｜ 全回の平均 ± 標準偏差 99.85 ± 0.85 ｜ 範囲 98.93〜100.59">100.03</span><small class="muted">99.85 ± 0.85</small></td>
+<td class="group-start current"><span title="1回目 1,073.45, 2回目 1,053.11, 3回目 1,056.33 ｜ 全回の平均 ± 標準偏差 1,060.96 ± 10.93 ｜ 範囲 1,053.11〜1,073.45">1,056.33</span><small class="muted">1,060.96 ± 10.93</small></td>
+<td class="current"><span title="1回目 1.955, 2回目 1.944, 3回目 1.984 ｜ 全回の平均 ± 標準偏差 1.961 ± 0.021 ｜ 範囲 1.944〜1.984">1.955</span><small class="muted">1.961 ± 0.021</small></td>
+<td class="current"><span title="1回目 101.08, 2回目 99.50, 3回目 100.70 ｜ 全回の平均 ± 標準偏差 100.43 ± 0.82 ｜ 範囲 99.50〜101.08">100.70</span><small class="muted">100.43 ± 0.82</small></td>
+<td class="group-start">1,609.90</td>
+<td class="">—</td>
+<td class="">113.32</td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start"><span title="1回目 1,039.00, 2回目 1,049.55, 3回目 1,042.74 ｜ 全回の平均 ± 標準偏差 1,043.76 ± 5.35 ｜ 範囲 1,039.00〜1,049.55">1,042.74</span><small class="muted">1,043.76 ± 5.35</small></td>
+<td class=""><span title="1回目 1.958, 2回目 1.974, 3回目 1.967 ｜ 全回の平均 ± 標準偏差 1.967 ± 0.008 ｜ 範囲 1.958〜1.974">1.967</span><small class="muted">1.967 ± 0.008</small></td>
+<td class=""><span title="1回目 94.57, 2回目 89.66, 3回目 85.87 ｜ 全回の平均 ± 標準偏差 90.04 ± 4.36 ｜ 範囲 85.87〜94.57">89.66</span><small class="muted">90.04 ± 4.36</small></td>
+<td class="group-start"><span title="1回目 1,109.52, 2回目 1,098.04, 3回目 1,097.70 ｜ 全回の平均 ± 標準偏差 1,101.75 ± 6.73 ｜ 範囲 1,097.70〜1,109.52">1,098.04</span><small class="muted">1,101.75 ± 6.73</small></td>
+<td class=""><span title="1回目 1.833, 2回目 1.886, 3回目 1.905 ｜ 全回の平均 ± 標準偏差 1.875 ± 0.037 ｜ 範囲 1.833〜1.905">1.886</span><small class="muted">1.875 ± 0.037</small></td>
+<td class=""><span title="1回目 83.43, 2回目 90.34, 3回目 89.02 ｜ 全回の平均 ± 標準偏差 87.60 ± 3.67 ｜ 範囲 83.43〜90.34">89.02</span><small class="muted">87.60 ± 3.67</small></td>
+<td class="group-start"><span title="1回目 944.34, 2回目 896.96, 3回目 888.28 ｜ 全回の平均 ± 標準偏差 909.86 ± 30.17 ｜ 範囲 888.28〜944.34">896.96</span><small class="muted">909.86 ± 30.17</small></td>
+<td class=""><span title="1回目 2.221, 2回目 2.382, 3回目 2.369 ｜ 全回の平均 ± 標準偏差 2.324 ± 0.089 ｜ 範囲 2.221〜2.382">2.369</span><small class="muted">2.324 ± 0.089</small></td>
+<td class=""><span title="1回目 96.09, 2回目 90.53, 3回目 89.47 ｜ 全回の平均 ± 標準偏差 92.03 ± 3.56 ｜ 範囲 89.47〜96.09">90.53</span><small class="muted">92.03 ± 3.56</small></td>
+<td class="group-start current"><span title="1回目 997.79, 2回目 1,008.09, 3回目 962.01 ｜ 全回の平均 ± 標準偏差 989.30 ± 24.19 ｜ 範囲 962.01〜1,008.09">997.79</span><small class="muted">989.30 ± 24.19</small></td>
+<td class="current"><span title="1回目 2.036, 2回目 2.054, 3回目 2.124 ｜ 全回の平均 ± 標準偏差 2.071 ± 0.047 ｜ 範囲 2.036〜2.124">2.054</span><small class="muted">2.071 ± 0.047</small></td>
+<td class="current"><span title="1回目 97.02, 2回目 93.79, 3回目 89.32 ｜ 全回の平均 ± 標準偏差 93.38 ± 3.87 ｜ 範囲 89.32〜97.02">93.79</span><small class="muted">93.38 ± 3.87</small></td>
+<td class="group-start current"><span title="1回目 929.51, 2回目 1,040.28, 3回目 991.75 ｜ 全回の平均 ± 標準偏差 987.18 ± 55.53 ｜ 範囲 929.51〜1,040.28">991.75</span><small class="muted">987.18 ± 55.53</small></td>
+<td class="current"><span title="1回目 2.187, 2回目 1.991, 3回目 2.062 ｜ 全回の平均 ± 標準偏差 2.080 ± 0.099 ｜ 範囲 1.991〜2.187">2.062</span><small class="muted">2.080 ± 0.099</small></td>
+<td class="current"><span title="1回目 95.99, 2回目 79.90, 3回目 91.37 ｜ 全回の平均 ± 標準偏差 89.09 ± 8.29 ｜ 範囲 79.90〜95.99">91.37</span><small class="muted">89.09 ± 8.29</small></td>
+<td class="group-start current"><span title="1回目 1,054.06, 2回目 1,043.08, 3回目 1,037.80 ｜ 全回の平均 ± 標準偏差 1,044.98 ± 8.30 ｜ 範囲 1,037.80〜1,054.06">1,043.08</span><small class="muted">1,044.98 ± 8.30</small></td>
+<td class="current"><span title="1回目 1.927, 2回目 1.985, 3回目 1.974 ｜ 全回の平均 ± 標準偏差 1.962 ± 0.031 ｜ 範囲 1.927〜1.985">1.974</span><small class="muted">1.962 ± 0.031</small></td>
+<td class="current"><span title="1回目 101.17, 2回目 92.84, 3回目 98.64 ｜ 全回の平均 ± 標準偏差 97.55 ± 4.27 ｜ 範囲 92.84〜101.17">98.64</span><small class="muted">97.55 ± 4.27</small></td>
+<td class="group-start">1,582.22</td>
+<td class="">—</td>
+<td class="">105.38</td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start"><span title="1回目 1,003.26, 2回目 1,032.71, 3回目 981.20 ｜ 全回の平均 ± 標準偏差 1,005.72 ± 25.84 ｜ 範囲 981.20〜1,032.71">1,003.26</span><small class="muted">1,005.72 ± 25.84</small></td>
+<td class=""><span title="1回目 2.057, 2回目 1.993, 3回目 2.114 ｜ 全回の平均 ± 標準偏差 2.055 ± 0.061 ｜ 範囲 1.993〜2.114">2.057</span><small class="muted">2.055 ± 0.061</small></td>
+<td class=""><span title="1回目 91.36, 2回目 92.40, 3回目 93.91 ｜ 全回の平均 ± 標準偏差 92.56 ± 1.28 ｜ 範囲 91.36〜93.91">92.40</span><small class="muted">92.56 ± 1.28</small></td>
+<td class="group-start"><span title="1回目 1,006.96, 2回目 1,031.21, 3回目 964.78 ｜ 全回の平均 ± 標準偏差 1,000.98 ± 33.61 ｜ 範囲 964.78〜1,031.21">1,006.96</span><small class="muted">1,000.98 ± 33.61</small></td>
+<td class=""><span title="1回目 2.059, 2回目 1.998, 3回目 2.155 ｜ 全回の平均 ± 標準偏差 2.071 ± 0.079 ｜ 範囲 1.998〜2.155">2.059</span><small class="muted">2.071 ± 0.079</small></td>
+<td class=""><span title="1回目 89.19, 2回目 91.85, 3回目 90.00 ｜ 全回の平均 ± 標準偏差 90.34 ± 1.36 ｜ 範囲 89.19〜91.85">90.00</span><small class="muted">90.34 ± 1.36</small></td>
+<td class="group-start"><span title="1回目 840.96, 2回目 962.96, 3回目 839.75 ｜ 全回の平均 ± 標準偏差 881.22 ± 70.79 ｜ 範囲 839.75〜962.96 ｜ 中央値から除外 2回目">840.36 †</span><small class="muted">881.22 ± 70.79</small></td>
+<td class=""><span title="1回目 2.566, 2回目 2.255, 3回目 2.561 ｜ 全回の平均 ± 標準偏差 2.460 ± 0.178 ｜ 範囲 2.255〜2.566 ｜ 中央値から除外 2回目">2.563 †</span><small class="muted">2.460 ± 0.178</small></td>
+<td class=""><span title="1回目 80.45, 2回目 96.75, 3回目 86.90 ｜ 全回の平均 ± 標準偏差 88.04 ± 8.21 ｜ 範囲 80.45〜96.75">86.90</span><small class="muted">88.04 ± 8.21</small></td>
+<td class="group-start current"><span title="1回目 996.55, 2回目 1,014.69, 3回目 975.74 ｜ 全回の平均 ± 標準偏差 995.66 ± 19.49 ｜ 範囲 975.74〜1,014.69">996.55</span><small class="muted">995.66 ± 19.49</small></td>
+<td class="current"><span title="1回目 2.071, 2回目 2.029, 3回目 2.126 ｜ 全回の平均 ± 標準偏差 2.075 ± 0.049 ｜ 範囲 2.029〜2.126">2.071</span><small class="muted">2.075 ± 0.049</small></td>
+<td class="current"><span title="1回目 96.16, 2回目 94.54, 3回目 94.77 ｜ 全回の平均 ± 標準偏差 95.16 ± 0.88 ｜ 範囲 94.54〜96.16">94.77</span><small class="muted">95.16 ± 0.88</small></td>
+<td class="group-start current"><span title="1回目 930.45, 2回目 990.56, 3回目 965.50 ｜ 全回の平均 ± 標準偏差 962.17 ± 30.20 ｜ 範囲 930.45〜990.56">965.50</span><small class="muted">962.17 ± 30.20</small></td>
+<td class="current"><span title="1回目 2.235, 2回目 2.078, 3回目 2.171 ｜ 全回の平均 ± 標準偏差 2.161 ± 0.079 ｜ 範囲 2.078〜2.235">2.171</span><small class="muted">2.161 ± 0.079</small></td>
+<td class="current"><span title="1回目 96.27, 2回目 93.89, 3回目 91.29 ｜ 全回の平均 ± 標準偏差 93.82 ± 2.49 ｜ 範囲 91.29〜96.27">93.89</span><small class="muted">93.82 ± 2.49</small></td>
+<td class="group-start current"><span title="1回目 1,030.01, 2回目 1,029.75, 3回目 1,007.53 ｜ 全回の平均 ± 標準偏差 1,022.43 ± 12.90 ｜ 範囲 1,007.53〜1,030.01">1,029.75</span><small class="muted">1,022.43 ± 12.90</small></td>
+<td class="current"><span title="1回目 2.066, 2回目 1.999, 3回目 2.081 ｜ 全回の平均 ± 標準偏差 2.049 ± 0.043 ｜ 範囲 1.999〜2.081">2.066</span><small class="muted">2.049 ± 0.043</small></td>
+<td class="current"><span title="1回目 98.28, 2回目 98.54, 3回目 88.34 ｜ 全回の平均 ± 標準偏差 95.05 ± 5.82 ｜ 範囲 88.34〜98.54 ｜ 中央値から除外 3回目">98.41 †</span><small class="muted">95.05 ± 5.82</small></td>
+<td class="group-start">1,518.16</td>
+<td class="">—</td>
+<td class="">104.78</td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start"><span title="1回目 997.55, 2回目 995.16, 3回目 980.64 ｜ 全回の平均 ± 標準偏差 991.11 ± 9.15 ｜ 範囲 980.64〜997.55">995.16</span><small class="muted">991.11 ± 9.15</small></td>
+<td class=""><span title="1回目 2.177, 2回目 2.086, 3回目 2.102 ｜ 全回の平均 ± 標準偏差 2.122 ± 0.049 ｜ 範囲 2.086〜2.177">2.102</span><small class="muted">2.122 ± 0.049</small></td>
+<td class=""><span title="1回目 96.32, 2回目 78.64, 3回目 90.25 ｜ 全回の平均 ± 標準偏差 88.40 ± 8.98 ｜ 範囲 78.64〜96.32">90.25</span><small class="muted">88.40 ± 8.98</small></td>
+<td class="group-start"><span title="1回目 998.64, 2回目 992.82, 3回目 967.74 ｜ 全回の平均 ± 標準偏差 986.40 ± 16.42 ｜ 範囲 967.74〜998.64">992.82</span><small class="muted">986.40 ± 16.42</small></td>
+<td class=""><span title="1回目 2.221, 2回目 2.091, 3回目 2.128 ｜ 全回の平均 ± 標準偏差 2.147 ± 0.067 ｜ 範囲 2.091〜2.221">2.128</span><small class="muted">2.147 ± 0.067</small></td>
+<td class=""><span title="1回目 96.62, 2回目 88.07, 3回目 91.73 ｜ 全回の平均 ± 標準偏差 92.14 ± 4.29 ｜ 範囲 88.07〜96.62">91.73</span><small class="muted">92.14 ± 4.29</small></td>
+<td class="group-start"><span title="1回目 842.55, 2回目 868.75, 3回目 902.02 ｜ 全回の平均 ± 標準偏差 871.11 ± 29.80 ｜ 範囲 842.55〜902.02">868.75</span><small class="muted">871.11 ± 29.80</small></td>
+<td class=""><span title="1回目 2.557, 2回目 2.569, 3回目 2.440 ｜ 全回の平均 ± 標準偏差 2.522 ± 0.071 ｜ 範囲 2.440〜2.569">2.557</span><small class="muted">2.522 ± 0.071</small></td>
+<td class=""><span title="1回目 91.11, 2回目 80.73, 3回目 91.33 ｜ 全回の平均 ± 標準偏差 87.72 ± 6.06 ｜ 範囲 80.73〜91.33 ｜ 中央値から除外 2回目">91.22 †</span><small class="muted">87.72 ± 6.06</small></td>
+<td class="group-start current"><span title="1回目 961.90, 2回目 947.73, 3回目 939.36 ｜ 全回の平均 ± 標準偏差 949.66 ± 11.39 ｜ 範囲 939.36〜961.90">947.73</span><small class="muted">949.66 ± 11.39</small></td>
+<td class="current"><span title="1回目 2.170, 2回目 2.192, 3回目 2.188 ｜ 全回の平均 ± 標準偏差 2.184 ± 0.012 ｜ 範囲 2.170〜2.192">2.188</span><small class="muted">2.184 ± 0.012</small></td>
+<td class="current"><span title="1回目 97.95, 2回目 90.77, 3回目 90.44 ｜ 全回の平均 ± 標準偏差 93.05 ± 4.24 ｜ 範囲 90.44〜97.95">90.77</span><small class="muted">93.05 ± 4.24</small></td>
+<td class="group-start current"><span title="1回目 929.54, 2回目 924.43, 3回目 942.26 ｜ 全回の平均 ± 標準偏差 932.08 ± 9.18 ｜ 範囲 924.43〜942.26">929.54</span><small class="muted">932.08 ± 9.18</small></td>
+<td class="current"><span title="1回目 2.240, 2回目 2.244, 3回目 2.183 ｜ 全回の平均 ± 標準偏差 2.223 ± 0.034 ｜ 範囲 2.183〜2.244">2.240</span><small class="muted">2.223 ± 0.034</small></td>
+<td class="current"><span title="1回目 90.78, 2回目 93.10, 3回目 90.70 ｜ 全回の平均 ± 標準偏差 91.53 ± 1.36 ｜ 範囲 90.70〜93.10">90.78</span><small class="muted">91.53 ± 1.36</small></td>
+<td class="group-start current"><span title="1回目 994.45, 2回目 993.73, 3回目 980.85 ｜ 全回の平均 ± 標準偏差 989.68 ± 7.65 ｜ 範囲 980.85〜994.45">993.73</span><small class="muted">989.68 ± 7.65</small></td>
+<td class="current"><span title="1回目 2.171, 2回目 2.085, 3回目 2.099 ｜ 全回の平均 ± 標準偏差 2.119 ± 0.046 ｜ 範囲 2.085〜2.171">2.099</span><small class="muted">2.119 ± 0.046</small></td>
+<td class="current"><span title="1回目 95.62, 2回目 90.58, 3回目 93.96 ｜ 全回の平均 ± 標準偏差 93.39 ± 2.57 ｜ 範囲 90.58〜95.62">93.96</span><small class="muted">93.39 ± 2.57</small></td>
+<td class="group-start">1,437.91</td>
+<td class="">—</td>
+<td class="">108.37</td>
+</tr>
+</tbody></table></div>
+<h2>同時利用：1・2・4・6・8要求</h2>
+<p>事前処理した入力を使用。各回のTTFTは要求ごとのHTTP値の中央値。全体スループットは、全要求の出力トークン数を最初の要求開始から最後の要求完了までの時間で割った値。</p>
+<h3>AR・通常文</h3>
+<div class="scroll"><table class="perf" data-mode="ar"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start">内蔵PLE AR<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start">外部PLE Q8_0 AR<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start current">内蔵PLE AR<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">外部PLE Q8_0 AR / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 0.130, 2回目 0.053, 3回目 0.072 ｜ 全回の平均 ± 標準偏差 0.085 ± 0.040 ｜ 範囲 0.053〜0.130">0.072</span><small class="muted">0.085 ± 0.040</small></td>
+<td class=""><span title="1回目 29.74, 2回目 30.64, 3回目 30.79 ｜ 全回の平均 ± 標準偏差 30.39 ± 0.57 ｜ 範囲 29.74〜30.79">30.64</span><small class="muted">30.39 ± 0.57</small></td>
+<td class="group-start"><span title="1回目 0.118, 2回目 0.056, 3回目 0.076 ｜ 全回の平均 ± 標準偏差 0.083 ± 0.032 ｜ 範囲 0.056〜0.118">0.076</span><small class="muted">0.083 ± 0.032</small></td>
+<td class=""><span title="1回目 29.72, 2回目 30.07, 3回目 29.94 ｜ 全回の平均 ± 標準偏差 29.91 ± 0.18 ｜ 範囲 29.72〜30.07">29.94</span><small class="muted">29.91 ± 0.18</small></td>
+<td class="group-start current"><span title="1回目 0.126, 2回目 0.062, 3回目 0.082 ｜ 全回の平均 ± 標準偏差 0.090 ± 0.033 ｜ 範囲 0.062〜0.126">0.082</span><small class="muted">0.090 ± 0.033</small></td>
+<td class="current"><span title="1回目 28.94, 2回目 29.80, 3回目 29.81 ｜ 全回の平均 ± 標準偏差 29.52 ± 0.50 ｜ 範囲 28.94〜29.81">29.80</span><small class="muted">29.52 ± 0.50</small></td>
+<td class="group-start current"><span title="1回目 0.114, 2回目 0.055, 3回目 0.096 ｜ 全回の平均 ± 標準偏差 0.088 ± 0.030 ｜ 範囲 0.055〜0.114">0.096</span><small class="muted">0.088 ± 0.030</small></td>
+<td class="current"><span title="1回目 29.21, 2回目 29.94, 3回目 28.89 ｜ 全回の平均 ± 標準偏差 29.35 ± 0.54 ｜ 範囲 28.89〜29.94">29.21</span><small class="muted">29.35 ± 0.54</small></td>
+<td class="group-start">0.001</td>
+<td class="">28.23</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 0.127, 2回目 0.118, 3回目 0.118 ｜ 全回の平均 ± 標準偏差 0.121 ± 0.006 ｜ 範囲 0.118〜0.127">0.118</span><small class="muted">0.121 ± 0.006</small></td>
+<td class=""><span title="1回目 50.74, 2回目 51.08, 3回目 50.62 ｜ 全回の平均 ± 標準偏差 50.81 ± 0.24 ｜ 範囲 50.62〜51.08">50.74</span><small class="muted">50.81 ± 0.24</small></td>
+<td class="group-start"><span title="1回目 0.129, 2回目 0.114, 3回目 0.112 ｜ 全回の平均 ± 標準偏差 0.118 ± 0.009 ｜ 範囲 0.112〜0.129 ｜ 中央値から除外 1回目">0.113 †</span><small class="muted">0.118 ± 0.009</small></td>
+<td class=""><span title="1回目 50.53, 2回目 51.18, 3回目 51.44 ｜ 全回の平均 ± 標準偏差 51.05 ± 0.47 ｜ 範囲 50.53〜51.44">51.18</span><small class="muted">51.05 ± 0.47</small></td>
+<td class="group-start current"><span title="1回目 0.144, 2回目 0.127, 3回目 0.128 ｜ 全回の平均 ± 標準偏差 0.133 ± 0.010 ｜ 範囲 0.127〜0.144 ｜ 中央値から除外 1回目">0.128 †</span><small class="muted">0.133 ± 0.010</small></td>
+<td class="current"><span title="1回目 49.15, 2回目 50.04, 3回目 49.68 ｜ 全回の平均 ± 標準偏差 49.62 ± 0.45 ｜ 範囲 49.15〜50.04">49.68</span><small class="muted">49.62 ± 0.45</small></td>
+<td class="group-start current"><span title="1回目 0.146, 2回目 0.119, 3回目 0.143 ｜ 全回の平均 ± 標準偏差 0.136 ± 0.015 ｜ 範囲 0.119〜0.146 ｜ 中央値から除外 2回目">0.145 †</span><small class="muted">0.136 ± 0.015</small></td>
+<td class="current"><span title="1回目 48.82, 2回目 48.61, 3回目 46.80 ｜ 全回の平均 ± 標準偏差 48.08 ± 1.11 ｜ 範囲 46.80〜48.82">48.61</span><small class="muted">48.08 ± 1.11</small></td>
+<td class="group-start">0.002</td>
+<td class="">50.62</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 0.216, 2回目 0.213, 3回目 0.204 ｜ 全回の平均 ± 標準偏差 0.211 ± 0.007 ｜ 範囲 0.204〜0.216">0.213</span><small class="muted">0.211 ± 0.007</small></td>
+<td class=""><span title="1回目 74.26, 2回目 74.08, 3回目 75.23 ｜ 全回の平均 ± 標準偏差 74.52 ± 0.62 ｜ 範囲 74.08〜75.23">74.26</span><small class="muted">74.52 ± 0.62</small></td>
+<td class="group-start"><span title="1回目 0.227, 2回目 0.203, 3回目 0.208 ｜ 全回の平均 ± 標準偏差 0.213 ± 0.013 ｜ 範囲 0.203〜0.227">0.208</span><small class="muted">0.213 ± 0.013</small></td>
+<td class=""><span title="1回目 75.44, 2回目 77.08, 3回目 76.18 ｜ 全回の平均 ± 標準偏差 76.23 ± 0.82 ｜ 範囲 75.44〜77.08">76.18</span><small class="muted">76.23 ± 0.82</small></td>
+<td class="group-start current"><span title="1回目 0.247, 2回目 0.199, 3回目 0.224 ｜ 全回の平均 ± 標準偏差 0.223 ± 0.024 ｜ 範囲 0.199〜0.247">0.224</span><small class="muted">0.223 ± 0.024</small></td>
+<td class="current"><span title="1回目 73.47, 2回目 75.52, 3回目 73.23 ｜ 全回の平均 ± 標準偏差 74.07 ± 1.26 ｜ 範囲 73.23〜75.52">73.47</span><small class="muted">74.07 ± 1.26</small></td>
+<td class="group-start current"><span title="1回目 0.224, 2回目 0.203, 3回目 0.213 ｜ 全回の平均 ± 標準偏差 0.213 ± 0.010 ｜ 範囲 0.203〜0.224">0.213</span><small class="muted">0.213 ± 0.010</small></td>
+<td class="current"><span title="1回目 74.84, 2回目 73.82, 3回目 71.71 ｜ 全回の平均 ± 標準偏差 73.46 ± 1.60 ｜ 範囲 71.71〜74.84">73.82</span><small class="muted">73.46 ± 1.60</small></td>
+<td class="group-start">0.002</td>
+<td class="">85.88</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 0.298, 2回目 0.283, 3回目 0.293 ｜ 全回の平均 ± 標準偏差 0.291 ± 0.008 ｜ 範囲 0.283〜0.298">0.293</span><small class="muted">0.291 ± 0.008</small></td>
+<td class=""><span title="1回目 89.48, 2回目 87.57, 3回目 88.17 ｜ 全回の平均 ± 標準偏差 88.41 ± 0.98 ｜ 範囲 87.57〜89.48">88.17</span><small class="muted">88.41 ± 0.98</small></td>
+<td class="group-start"><span title="1回目 0.305, 2回目 0.291, 3回目 0.293 ｜ 全回の平均 ± 標準偏差 0.296 ± 0.008 ｜ 範囲 0.291〜0.305">0.293</span><small class="muted">0.296 ± 0.008</small></td>
+<td class=""><span title="1回目 89.75, 2回目 89.43, 3回目 87.92 ｜ 全回の平均 ± 標準偏差 89.03 ± 0.98 ｜ 範囲 87.92〜89.75">89.43</span><small class="muted">89.03 ± 0.98</small></td>
+<td class="group-start current"><span title="1回目 0.328, 2回目 0.321, 3回目 0.325 ｜ 全回の平均 ± 標準偏差 0.325 ± 0.004 ｜ 範囲 0.321〜0.328">0.325</span><small class="muted">0.325 ± 0.004</small></td>
+<td class="current"><span title="1回目 88.29, 2回目 86.52, 3回目 86.41 ｜ 全回の平均 ± 標準偏差 87.08 ± 1.06 ｜ 範囲 86.41〜88.29">86.52</span><small class="muted">87.08 ± 1.06</small></td>
+<td class="group-start current"><span title="1回目 0.391, 2回目 0.338, 3回目 0.329 ｜ 全回の平均 ± 標準偏差 0.353 ± 0.034 ｜ 範囲 0.329〜0.391 ｜ 中央値から除外 1回目">0.333 †</span><small class="muted">0.353 ± 0.034</small></td>
+<td class="current"><span title="1回目 80.54, 2回目 82.77, 3回目 81.95 ｜ 全回の平均 ± 標準偏差 81.75 ± 1.13 ｜ 範囲 80.54〜82.77">81.95</span><small class="muted">81.75 ± 1.13</small></td>
+<td class="group-start">0.002</td>
+<td class="">108.12</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 0.394, 2回目 0.321, 3回目 0.376 ｜ 全回の平均 ± 標準偏差 0.363 ± 0.038 ｜ 範囲 0.321〜0.394">0.376</span><small class="muted">0.363 ± 0.038</small></td>
+<td class=""><span title="1回目 97.64, 2回目 95.97, 3回目 95.82 ｜ 全回の平均 ± 標準偏差 96.48 ± 1.01 ｜ 範囲 95.82〜97.64">95.97</span><small class="muted">96.48 ± 1.01</small></td>
+<td class="group-start"><span title="1回目 0.398, 2回目 0.364, 3回目 0.381 ｜ 全回の平均 ± 標準偏差 0.381 ± 0.017 ｜ 範囲 0.364〜0.398">0.381</span><small class="muted">0.381 ± 0.017</small></td>
+<td class=""><span title="1回目 96.77, 2回目 96.85, 3回目 96.76 ｜ 全回の平均 ± 標準偏差 96.80 ± 0.05 ｜ 範囲 96.76〜96.85">96.77</span><small class="muted">96.80 ± 0.05</small></td>
+<td class="group-start current"><span title="1回目 0.437, 2回目 0.428, 3回目 0.415 ｜ 全回の平均 ± 標準偏差 0.427 ± 0.011 ｜ 範囲 0.415〜0.437">0.428</span><small class="muted">0.427 ± 0.011</small></td>
+<td class="current"><span title="1回目 97.64, 2回目 93.94, 3回目 93.93 ｜ 全回の平均 ± 標準偏差 95.17 ± 2.14 ｜ 範囲 93.93〜97.64">93.94</span><small class="muted">95.17 ± 2.14</small></td>
+<td class="group-start current"><span title="1回目 0.416, 2回目 0.409, 3回目 0.373 ｜ 全回の平均 ± 標準偏差 0.399 ± 0.023 ｜ 範囲 0.373〜0.416">0.409</span><small class="muted">0.399 ± 0.023</small></td>
+<td class="current"><span title="1回目 95.61, 2回目 93.71, 3回目 95.56 ｜ 全回の平均 ± 標準偏差 94.96 ± 1.08 ｜ 範囲 93.71〜95.61">95.56</span><small class="muted">94.96 ± 1.08</small></td>
+<td class="group-start">0.002</td>
+<td class="">125.17</td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="ar"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start">内蔵PLE AR<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start">外部PLE Q8_0 AR<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start current">内蔵PLE AR<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">外部PLE Q8_0 AR / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 30.69, 2回目 31.06, 3回目 31.36 ｜ 全回の平均 ± 標準偏差 31.04 ± 0.34 ｜ 範囲 30.69〜31.36">31.06</span><small class="muted">31.04 ± 0.34</small></td>
+<td class="group-start"><span title="1回目 30.58, 2回目 30.50, 3回目 30.51 ｜ 全回の平均 ± 標準偏差 30.53 ± 0.04 ｜ 範囲 30.50〜30.58">30.51</span><small class="muted">30.53 ± 0.04</small></td>
+<td class="group-start current"><span title="1回目 29.82, 2回目 30.28, 3回目 30.41 ｜ 全回の平均 ± 標準偏差 30.17 ± 0.31 ｜ 範囲 29.82〜30.41">30.28</span><small class="muted">30.17 ± 0.31</small></td>
+<td class="group-start current"><span title="1回目 30.02, 2回目 30.37, 3回目 29.56 ｜ 全回の平均 ± 標準偏差 29.99 ± 0.41 ｜ 範囲 29.56〜30.37">30.02</span><small class="muted">29.99 ± 0.41</small></td>
+<td class="group-start">28.24</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 52.31, 2回目 52.55, 3回目 52.09 ｜ 全回の平均 ± 標準偏差 52.31 ± 0.23 ｜ 範囲 52.09〜52.55">52.31</span><small class="muted">52.31 ± 0.23</small></td>
+<td class="group-start"><span title="1回目 52.10, 2回目 52.66, 3回目 52.88 ｜ 全回の平均 ± 標準偏差 52.55 ± 0.40 ｜ 範囲 52.10〜52.88">52.66</span><small class="muted">52.55 ± 0.40</small></td>
+<td class="group-start current"><span title="1回目 50.81, 2回目 51.60, 3回目 51.23 ｜ 全回の平均 ± 標準偏差 51.21 ± 0.39 ｜ 範囲 50.81〜51.60">51.23</span><small class="muted">51.21 ± 0.39</small></td>
+<td class="group-start current"><span title="1回目 50.48, 2回目 50.03, 3回目 48.32 ｜ 全回の平均 ± 標準偏差 49.61 ± 1.14 ｜ 範囲 48.32〜50.48">50.03</span><small class="muted">49.61 ± 1.14</small></td>
+<td class="group-start">50.66</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 77.46, 2回目 77.23, 3回目 78.36 ｜ 全回の平均 ± 標準偏差 77.68 ± 0.60 ｜ 範囲 77.23〜78.36">77.46</span><small class="muted">77.68 ± 0.60</small></td>
+<td class="group-start"><span title="1回目 78.89, 2回目 80.39, 3回目 79.48 ｜ 全回の平均 ± 標準偏差 79.59 ± 0.76 ｜ 範囲 78.89〜80.39">79.48</span><small class="muted">79.59 ± 0.76</small></td>
+<td class="group-start current"><span title="1回目 77.03, 2回目 78.60, 3回目 76.54 ｜ 全回の平均 ± 標準偏差 77.39 ± 1.08 ｜ 範囲 76.54〜78.60">77.03</span><small class="muted">77.39 ± 1.08</small></td>
+<td class="group-start current"><span title="1回目 78.22, 2回目 76.96, 3回目 74.83 ｜ 全回の平均 ± 標準偏差 76.67 ± 1.71 ｜ 範囲 74.83〜78.22">76.96</span><small class="muted">76.67 ± 1.71</small></td>
+<td class="group-start">86.01</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 93.98, 2回目 91.80, 3回目 92.52 ｜ 全回の平均 ± 標準偏差 92.76 ± 1.11 ｜ 範囲 91.80〜93.98">92.52</span><small class="muted">92.76 ± 1.11</small></td>
+<td class="group-start"><span title="1回目 94.28, 2回目 93.83, 3回目 92.17 ｜ 全回の平均 ± 標準偏差 93.43 ± 1.11 ｜ 範囲 92.17〜94.28">93.83</span><small class="muted">93.43 ± 1.11</small></td>
+<td class="group-start current"><span title="1回目 93.06, 2回目 91.08, 3回目 91.09 ｜ 全回の平均 ± 標準偏差 91.75 ± 1.14 ｜ 範囲 91.08〜93.06">91.09</span><small class="muted">91.75 ± 1.14</small></td>
+<td class="group-start current"><span title="1回目 85.17, 2回目 87.11, 3回目 86.13 ｜ 全回の平均 ± 標準偏差 86.14 ± 0.97 ｜ 範囲 85.17〜87.11">86.13</span><small class="muted">86.14 ± 0.97</small></td>
+<td class="group-start">108.34</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 102.95, 2回目 100.74, 3回目 100.89 ｜ 全回の平均 ± 標準偏差 101.53 ± 1.24 ｜ 範囲 100.74〜102.95">100.89</span><small class="muted">101.53 ± 1.24</small></td>
+<td class="group-start"><span title="1回目 103.00, 2回目 102.02, 3回目 102.04 ｜ 全回の平均 ± 標準偏差 102.35 ± 0.56 ｜ 範囲 102.02〜103.00">102.04</span><small class="muted">102.35 ± 0.56</small></td>
+<td class="group-start current"><span title="1回目 103.67, 2回目 99.50, 3回目 99.37 ｜ 全回の平均 ± 標準偏差 100.85 ± 2.45 ｜ 範囲 99.37〜103.67">99.50</span><small class="muted">100.85 ± 2.45</small></td>
+<td class="group-start current"><span title="1回目 101.19, 2回目 98.99, 3回目 100.69 ｜ 全回の平均 ± 標準偏差 100.29 ± 1.16 ｜ 範囲 98.99〜101.19">100.69</span><small class="muted">100.29 ± 1.16</small></td>
+<td class="group-start">125.48</td>
+</tr>
+</tbody></table></div>
+</details>
+<h3>投機生成・通常文</h3>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 0.093, 2回目 0.051, 3回目 0.080 ｜ 全回の平均 ± 標準偏差 0.075 ± 0.022 ｜ 範囲 0.051〜0.093">0.080</span><small class="muted">0.075 ± 0.022</small></td>
+<td class=""><span title="1回目 30.98, 2回目 33.25, 3回目 33.13 ｜ 全回の平均 ± 標準偏差 32.45 ± 1.28 ｜ 範囲 30.98〜33.25">33.13</span><small class="muted">32.45 ± 1.28</small></td>
+<td class="group-start"><span title="1回目 0.090, 2回目 0.053, 3回目 0.077 ｜ 全回の平均 ± 標準偏差 0.073 ± 0.019 ｜ 範囲 0.053〜0.090">0.077</span><small class="muted">0.073 ± 0.019</small></td>
+<td class=""><span title="1回目 31.89, 2回目 34.99, 3回目 34.35 ｜ 全回の平均 ± 標準偏差 33.74 ± 1.63 ｜ 範囲 31.89〜34.99">34.35</span><small class="muted">33.74 ± 1.63</small></td>
+<td class="group-start"><span title="1回目 0.181, 2回目 0.138, 3回目 0.157 ｜ 全回の平均 ± 標準偏差 0.159 ± 0.021 ｜ 範囲 0.138〜0.181">0.157</span><small class="muted">0.159 ± 0.021</small></td>
+<td class=""><span title="1回目 36.00, 2回目 37.61, 3回目 37.08 ｜ 全回の平均 ± 標準偏差 36.90 ± 0.82 ｜ 範囲 36.00〜37.61">37.08</span><small class="muted">36.90 ± 0.82</small></td>
+<td class="group-start current"><span title="1回目 0.101, 2回目 0.059, 3回目 0.085 ｜ 全回の平均 ± 標準偏差 0.082 ± 0.021 ｜ 範囲 0.059〜0.101">0.085</span><small class="muted">0.082 ± 0.021</small></td>
+<td class="current"><span title="1回目 30.14, 2回目 32.85, 3回目 32.82 ｜ 全回の平均 ± 標準偏差 31.94 ± 1.56 ｜ 範囲 30.14〜32.85">32.82</span><small class="muted">31.94 ± 1.56</small></td>
+<td class="group-start current"><span title="1回目 0.095, 2回目 0.069, 3回目 0.080 ｜ 全回の平均 ± 標準偏差 0.082 ± 0.013 ｜ 範囲 0.069〜0.095">0.080</span><small class="muted">0.082 ± 0.013</small></td>
+<td class="current"><span title="1回目 30.13, 2回目 32.36, 3回目 32.07 ｜ 全回の平均 ± 標準偏差 31.52 ± 1.21 ｜ 範囲 30.13〜32.36">32.07</span><small class="muted">31.52 ± 1.21</small></td>
+<td class="group-start current"><span title="1回目 0.084, 2回目 0.061, 3回目 0.105 ｜ 全回の平均 ± 標準偏差 0.083 ± 0.022 ｜ 範囲 0.061〜0.105">0.084</span><small class="muted">0.083 ± 0.022</small></td>
+<td class="current"><span title="1回目 38.96, 2回目 43.15, 3回目 42.95 ｜ 全回の平均 ± 標準偏差 41.69 ± 2.37 ｜ 範囲 38.96〜43.15">42.95</span><small class="muted">41.69 ± 2.37</small></td>
+<td class="group-start">0.005</td>
+<td class="">35.70</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 0.138, 2回目 0.124, 3回目 0.123 ｜ 全回の平均 ± 標準偏差 0.128 ± 0.008 ｜ 範囲 0.123〜0.138 ｜ 中央値から除外 1回目">0.123 †</span><small class="muted">0.128 ± 0.008</small></td>
+<td class=""><span title="1回目 55.70, 2回目 58.10, 3回目 55.11 ｜ 全回の平均 ± 標準偏差 56.30 ± 1.59 ｜ 範囲 55.11〜58.10">55.70</span><small class="muted">56.30 ± 1.59</small></td>
+<td class="group-start"><span title="1回目 0.303, 2回目 0.118, 3回目 0.123 ｜ 全回の平均 ± 標準偏差 0.181 ± 0.105 ｜ 範囲 0.118〜0.303 ｜ 中央値から除外 1回目">0.120 †</span><small class="muted">0.181 ± 0.105</small></td>
+<td class=""><span title="1回目 53.04, 2回目 57.17, 3回目 57.65 ｜ 全回の平均 ± 標準偏差 55.95 ± 2.54 ｜ 範囲 53.04〜57.65">57.17</span><small class="muted">55.95 ± 2.54</small></td>
+<td class="group-start"><span title="1回目 0.245, 2回目 0.228, 3回目 0.246 ｜ 全回の平均 ± 標準偏差 0.240 ± 0.010 ｜ 範囲 0.228〜0.246">0.245</span><small class="muted">0.240 ± 0.010</small></td>
+<td class=""><span title="1回目 49.44, 2回目 50.59, 3回目 50.58 ｜ 全回の平均 ± 標準偏差 50.21 ± 0.66 ｜ 範囲 49.44〜50.59">50.58</span><small class="muted">50.21 ± 0.66</small></td>
+<td class="group-start current"><span title="1回目 0.318, 2回目 0.147, 3回目 0.119 ｜ 全回の平均 ± 標準偏差 0.195 ± 0.108 ｜ 範囲 0.119〜0.318 ｜ 中央値から除外 1回目">0.133 †</span><small class="muted">0.195 ± 0.108</small></td>
+<td class="current"><span title="1回目 52.26, 2回目 56.83, 3回目 53.09 ｜ 全回の平均 ± 標準偏差 54.06 ± 2.43 ｜ 範囲 52.26〜56.83">53.09</span><small class="muted">54.06 ± 2.43</small></td>
+<td class="group-start current"><span title="1回目 0.330, 2回目 0.148, 3回目 0.139 ｜ 全回の平均 ± 標準偏差 0.206 ± 0.108 ｜ 範囲 0.139〜0.330 ｜ 中央値から除外 1回目">0.144 †</span><small class="muted">0.206 ± 0.108</small></td>
+<td class="current"><span title="1回目 50.37, 2回目 54.86, 3回目 51.03 ｜ 全回の平均 ± 標準偏差 52.09 ± 2.42 ｜ 範囲 50.37〜54.86">51.03</span><small class="muted">52.09 ± 2.42</small></td>
+<td class="group-start current"><span title="1回目 0.136, 2回目 0.114, 3回目 0.118 ｜ 全回の平均 ± 標準偏差 0.123 ± 0.012 ｜ 範囲 0.114〜0.136 ｜ 中央値から除外 1回目">0.116 †</span><small class="muted">0.123 ± 0.012</small></td>
+<td class="current"><span title="1回目 60.78, 2回目 65.59, 3回目 66.36 ｜ 全回の平均 ± 標準偏差 64.25 ± 3.02 ｜ 範囲 60.78〜66.36">65.59</span><small class="muted">64.25 ± 3.02</small></td>
+<td class="group-start">0.008</td>
+<td class="">61.17</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 0.206, 2回目 0.228, 3回目 0.230 ｜ 全回の平均 ± 標準偏差 0.221 ± 0.014 ｜ 範囲 0.206〜0.230">0.228</span><small class="muted">0.221 ± 0.014</small></td>
+<td class=""><span title="1回目 74.53, 2回目 74.38, 3回目 72.59 ｜ 全回の平均 ± 標準偏差 73.83 ± 1.08 ｜ 範囲 72.59〜74.53">74.38</span><small class="muted">73.83 ± 1.08</small></td>
+<td class="group-start"><span title="1回目 0.234, 2回目 0.220, 3回目 0.215 ｜ 全回の平均 ± 標準偏差 0.223 ± 0.010 ｜ 範囲 0.215〜0.234">0.220</span><small class="muted">0.223 ± 0.010</small></td>
+<td class=""><span title="1回目 71.87, 2回目 71.93, 3回目 72.32 ｜ 全回の平均 ± 標準偏差 72.04 ± 0.25 ｜ 範囲 71.87〜72.32">71.93</span><small class="muted">72.04 ± 0.25</small></td>
+<td class="group-start"><span title="1回目 0.446, 2回目 0.425, 3回目 0.419 ｜ 全回の平均 ± 標準偏差 0.430 ± 0.014 ｜ 範囲 0.419〜0.446">0.425</span><small class="muted">0.430 ± 0.014</small></td>
+<td class=""><span title="1回目 49.49, 2回目 49.72, 3回目 49.04 ｜ 全回の平均 ± 標準偏差 49.42 ± 0.35 ｜ 範囲 49.04〜49.72">49.49</span><small class="muted">49.42 ± 0.35</small></td>
+<td class="group-start current"><span title="1回目 0.262, 2回目 0.235, 3回目 0.222 ｜ 全回の平均 ± 標準偏差 0.239 ± 0.021 ｜ 範囲 0.222〜0.262">0.235</span><small class="muted">0.239 ± 0.021</small></td>
+<td class="current"><span title="1回目 71.29, 2回目 71.73, 3回目 75.38 ｜ 全回の平均 ± 標準偏差 72.80 ± 2.24 ｜ 範囲 71.29〜75.38">71.73</span><small class="muted">72.80 ± 2.24</small></td>
+<td class="group-start current"><span title="1回目 0.280, 2回目 0.237, 3回目 0.233 ｜ 全回の平均 ± 標準偏差 0.250 ± 0.026 ｜ 範囲 0.233〜0.280 ｜ 中央値から除外 1回目">0.235 †</span><small class="muted">0.250 ± 0.026</small></td>
+<td class="current"><span title="1回目 69.45, 2回目 71.02, 3回目 69.15 ｜ 全回の平均 ± 標準偏差 69.87 ± 1.00 ｜ 範囲 69.15〜71.02">69.45</span><small class="muted">69.87 ± 1.00</small></td>
+<td class="group-start current"><span title="1回目 0.221, 2回目 0.212, 3回目 0.212 ｜ 全回の平均 ± 標準偏差 0.215 ± 0.005 ｜ 範囲 0.212〜0.221">0.212</span><small class="muted">0.215 ± 0.005</small></td>
+<td class="current"><span title="1回目 80.39, 2回目 82.37, 3回目 81.62 ｜ 全回の平均 ± 標準偏差 81.46 ± 1.00 ｜ 範囲 80.39〜82.37">81.62</span><small class="muted">81.46 ± 1.00</small></td>
+<td class="group-start">0.013</td>
+<td class="">88.55</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 0.325, 2回目 0.310, 3回目 0.294 ｜ 全回の平均 ± 標準偏差 0.310 ± 0.015 ｜ 範囲 0.294〜0.325">0.310</span><small class="muted">0.310 ± 0.015</small></td>
+<td class=""><span title="1回目 80.00, 2回目 79.35, 3回目 77.22 ｜ 全回の平均 ± 標準偏差 78.86 ± 1.46 ｜ 範囲 77.22〜80.00">79.35</span><small class="muted">78.86 ± 1.46</small></td>
+<td class="group-start"><span title="1回目 0.330, 2回目 0.309, 3回目 0.311 ｜ 全回の平均 ± 標準偏差 0.316 ± 0.012 ｜ 範囲 0.309〜0.330">0.311</span><small class="muted">0.316 ± 0.012</small></td>
+<td class=""><span title="1回目 79.30, 2回目 76.77, 3回目 81.01 ｜ 全回の平均 ± 標準偏差 79.03 ± 2.13 ｜ 範囲 76.77〜81.01">79.30</span><small class="muted">79.03 ± 2.13</small></td>
+<td class="group-start"><span title="1回目 0.681, 2回目 0.666, 3回目 0.572 ｜ 全回の平均 ± 標準偏差 0.640 ± 0.059 ｜ 範囲 0.572〜0.681 ｜ 中央値から除外 3回目">0.674 †</span><small class="muted">0.640 ± 0.059</small></td>
+<td class=""><span title="1回目 48.25, 2回目 47.56, 3回目 48.91 ｜ 全回の平均 ± 標準偏差 48.24 ± 0.68 ｜ 範囲 47.56〜48.91">48.25</span><small class="muted">48.24 ± 0.68</small></td>
+<td class="group-start current"><span title="1回目 0.352, 2回目 0.357, 3回目 0.334 ｜ 全回の平均 ± 標準偏差 0.348 ± 0.012 ｜ 範囲 0.334〜0.357">0.352</span><small class="muted">0.348 ± 0.012</small></td>
+<td class="current"><span title="1回目 75.58, 2回目 76.07, 3回目 77.22 ｜ 全回の平均 ± 標準偏差 76.29 ± 0.84 ｜ 範囲 75.58〜77.22">76.07</span><small class="muted">76.29 ± 0.84</small></td>
+<td class="group-start current"><span title="1回目 0.327, 2回目 0.308, 3回目 0.384 ｜ 全回の平均 ± 標準偏差 0.340 ± 0.040 ｜ 範囲 0.308〜0.384">0.327</span><small class="muted">0.340 ± 0.040</small></td>
+<td class="current"><span title="1回目 77.02, 2回目 72.67, 3回目 71.68 ｜ 全回の平均 ± 標準偏差 73.79 ± 2.84 ｜ 範囲 71.68〜77.02">72.67</span><small class="muted">73.79 ± 2.84</small></td>
+<td class="group-start current"><span title="1回目 0.277, 2回目 0.342, 3回目 0.299 ｜ 全回の平均 ± 標準偏差 0.306 ± 0.033 ｜ 範囲 0.277〜0.342">0.299</span><small class="muted">0.306 ± 0.033</small></td>
+<td class="current"><span title="1回目 90.19, 2回目 88.03, 3回目 86.64 ｜ 全回の平均 ± 標準偏差 88.29 ± 1.79 ｜ 範囲 86.64〜90.19">88.03</span><small class="muted">88.29 ± 1.79</small></td>
+<td class="group-start">0.019</td>
+<td class="">109.41</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 0.382, 2回目 0.421, 3回目 0.401 ｜ 全回の平均 ± 標準偏差 0.401 ± 0.019 ｜ 範囲 0.382〜0.421">0.401</span><small class="muted">0.401 ± 0.019</small></td>
+<td class=""><span title="1回目 81.60, 2回目 86.86, 3回目 87.57 ｜ 全回の平均 ± 標準偏差 85.34 ± 3.26 ｜ 範囲 81.60〜87.57">86.86</span><small class="muted">85.34 ± 3.26</small></td>
+<td class="group-start"><span title="1回目 0.416, 2回目 0.399, 3回目 0.404 ｜ 全回の平均 ± 標準偏差 0.406 ± 0.009 ｜ 範囲 0.399〜0.416">0.404</span><small class="muted">0.406 ± 0.009</small></td>
+<td class=""><span title="1回目 84.83, 2回目 87.65, 3回目 83.25 ｜ 全回の平均 ± 標準偏差 85.24 ± 2.23 ｜ 範囲 83.25〜87.65">84.83</span><small class="muted">85.24 ± 2.23</small></td>
+<td class="group-start"><span title="1回目 0.835, 2回目 0.917, 3回目 0.892 ｜ 全回の平均 ± 標準偏差 0.881 ± 0.042 ｜ 範囲 0.835〜0.917">0.892</span><small class="muted">0.881 ± 0.042</small></td>
+<td class=""><span title="1回目 46.26, 2回目 46.08, 3回目 46.75 ｜ 全回の平均 ± 標準偏差 46.36 ± 0.34 ｜ 範囲 46.08〜46.75">46.26</span><small class="muted">46.36 ± 0.34</small></td>
+<td class="group-start current"><span title="1回目 0.434, 2回目 0.368, 3回目 0.424 ｜ 全回の平均 ± 標準偏差 0.409 ± 0.035 ｜ 範囲 0.368〜0.434 ｜ 中央値から除外 2回目">0.429 †</span><small class="muted">0.409 ± 0.035</small></td>
+<td class="current"><span title="1回目 85.36, 2回目 87.88, 3回目 87.09 ｜ 全回の平均 ± 標準偏差 86.78 ± 1.29 ｜ 範囲 85.36〜87.88">87.09</span><small class="muted">86.78 ± 1.29</small></td>
+<td class="group-start current"><span title="1回目 0.443, 2回目 0.388, 3回目 0.405 ｜ 全回の平均 ± 標準偏差 0.412 ± 0.028 ｜ 範囲 0.388〜0.443">0.405</span><small class="muted">0.412 ± 0.028</small></td>
+<td class="current"><span title="1回目 84.99, 2回目 91.29, 3回目 86.54 ｜ 全回の平均 ± 標準偏差 87.61 ± 3.28 ｜ 範囲 84.99〜91.29">86.54</span><small class="muted">87.61 ± 3.28</small></td>
+<td class="group-start current"><span title="1回目 0.415, 2回目 0.355, 3回目 0.386 ｜ 全回の平均 ± 標準偏差 0.385 ± 0.030 ｜ 範囲 0.355〜0.415">0.386</span><small class="muted">0.385 ± 0.030</small></td>
+<td class="current"><span title="1回目 99.95, 2回目 99.47, 3回目 98.21 ｜ 全回の平均 ± 標準偏差 99.21 ± 0.90 ｜ 範囲 98.21〜99.95">99.47</span><small class="muted">99.21 ± 0.90</small></td>
+<td class="group-start">0.025</td>
+<td class="">126.56</td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 31.72, 2回目 33.73, 3回目 33.86 ｜ 全回の平均 ± 標準偏差 33.10 ± 1.20 ｜ 範囲 31.72〜33.86">33.73</span><small class="muted">33.10 ± 1.20</small></td>
+<td class="group-start"><span title="1回目 32.66, 2回目 35.54, 3回目 35.11 ｜ 全回の平均 ± 標準偏差 34.44 ± 1.56 ｜ 範囲 32.66〜35.54">35.11</span><small class="muted">34.44 ± 1.56</small></td>
+<td class="group-start"><span title="1回目 37.97, 2回目 39.23, 3回目 38.87 ｜ 全回の平均 ± 標準偏差 38.69 ± 0.65 ｜ 範囲 37.97〜39.23">38.87</span><small class="muted">38.69 ± 0.65</small></td>
+<td class="group-start current"><span title="1回目 30.91, 2回目 33.39, 3回目 33.58 ｜ 全回の平均 ± 標準偏差 32.63 ± 1.49 ｜ 範囲 30.91〜33.58">33.39</span><small class="muted">32.63 ± 1.49</small></td>
+<td class="group-start current"><span title="1回目 30.85, 2回目 32.97, 3回目 32.76 ｜ 全回の平均 ± 標準偏差 32.19 ± 1.17 ｜ 範囲 30.85〜32.97">32.76</span><small class="muted">32.19 ± 1.17</small></td>
+<td class="group-start current"><span title="1回目 40.03, 2回目 44.12, 3回目 44.58 ｜ 全回の平均 ± 標準偏差 42.91 ± 2.51 ｜ 範囲 40.03〜44.58">44.12</span><small class="muted">42.91 ± 2.51</small></td>
+<td class="group-start">35.74</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 57.71, 2回目 60.10, 3回目 56.89 ｜ 全回の平均 ± 標準偏差 58.23 ± 1.67 ｜ 範囲 56.89〜60.10">57.71</span><small class="muted">58.23 ± 1.67</small></td>
+<td class="group-start"><span title="1回目 56.87, 2回目 59.01, 3回目 59.61 ｜ 全回の平均 ± 標準偏差 58.50 ± 1.44 ｜ 範囲 56.87〜59.61">59.01</span><small class="muted">58.50 ± 1.44</small></td>
+<td class="group-start"><span title="1回目 52.44, 2回目 53.53, 3回目 53.72 ｜ 全回の平均 ± 標準偏差 53.23 ± 0.69 ｜ 範囲 52.44〜53.72">53.53</span><small class="muted">53.23 ± 0.69</small></td>
+<td class="group-start current"><span title="1回目 56.21, 2回目 59.04, 3回目 54.73 ｜ 全回の平均 ± 標準偏差 56.66 ± 2.19 ｜ 範囲 54.73〜59.04">56.21</span><small class="muted">56.66 ± 2.19</small></td>
+<td class="group-start current"><span title="1回目 54.15, 2回目 56.96, 3回目 52.78 ｜ 全回の平均 ± 標準偏差 54.63 ± 2.13 ｜ 範囲 52.78〜56.96">54.15</span><small class="muted">54.63 ± 2.13</small></td>
+<td class="group-start current"><span title="1回目 63.14, 2回目 67.95, 3回目 68.84 ｜ 全回の平均 ± 標準偏差 66.65 ± 3.06 ｜ 範囲 63.14〜68.84">67.95</span><small class="muted">66.65 ± 3.06</small></td>
+<td class="group-start">61.30</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 77.65, 2回目 77.80, 3回目 75.73 ｜ 全回の平均 ± 標準偏差 77.06 ± 1.16 ｜ 範囲 75.73〜77.80">77.65</span><small class="muted">77.06 ± 1.16</small></td>
+<td class="group-start"><span title="1回目 75.03, 2回目 74.90, 3回目 75.34 ｜ 全回の平均 ± 標準偏差 75.09 ± 0.22 ｜ 範囲 74.90〜75.34">75.03</span><small class="muted">75.09 ± 0.22</small></td>
+<td class="group-start"><span title="1回目 104.81, 2回目 105.38, 3回目 103.79 ｜ 全回の平均 ± 標準偏差 104.66 ± 0.81 ｜ 範囲 103.79〜105.38">104.81</span><small class="muted">104.66 ± 0.81</small></td>
+<td class="group-start current"><span title="1回目 74.70, 2回目 74.80, 3回目 78.76 ｜ 全回の平均 ± 標準偏差 76.09 ± 2.31 ｜ 範囲 74.70〜78.76">74.80</span><small class="muted">76.09 ± 2.31</small></td>
+<td class="group-start current"><span title="1回目 72.96, 2回目 74.15, 3回目 72.12 ｜ 全回の平均 ± 標準偏差 73.08 ± 1.02 ｜ 範囲 72.12〜74.15">72.96</span><small class="muted">73.08 ± 1.02</small></td>
+<td class="group-start current"><span title="1回目 84.12, 2回目 86.11, 3回目 85.30 ｜ 全回の平均 ± 標準偏差 85.18 ± 1.00 ｜ 範囲 84.12〜86.11">85.30</span><small class="muted">85.18 ± 1.00</small></td>
+<td class="group-start">88.77</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 83.75, 2回目 84.79, 3回目 80.53 ｜ 全回の平均 ± 標準偏差 83.02 ± 2.22 ｜ 範囲 80.53〜84.79">83.75</span><small class="muted">83.02 ± 2.22</small></td>
+<td class="group-start"><span title="1回目 83.05, 2回目 81.92, 3回目 84.74 ｜ 全回の平均 ± 標準偏差 83.24 ± 1.42 ｜ 範囲 81.92〜84.74">83.05</span><small class="muted">83.24 ± 1.42</small></td>
+<td class="group-start"><span title="1回目 155.45, 2回目 152.34, 3回目 155.04 ｜ 全回の平均 ± 標準偏差 154.28 ± 1.69 ｜ 範囲 152.34〜155.45">155.04</span><small class="muted">154.28 ± 1.69</small></td>
+<td class="group-start current"><span title="1回目 79.21, 2回目 79.83, 3回目 80.86 ｜ 全回の平均 ± 標準偏差 79.97 ± 0.83 ｜ 範囲 79.21〜80.86">79.83</span><small class="muted">79.97 ± 0.83</small></td>
+<td class="group-start current"><span title="1回目 80.55, 2回目 75.67, 3回目 75.18 ｜ 全回の平均 ± 標準偏差 77.13 ± 2.97 ｜ 範囲 75.18〜80.55">75.67</span><small class="muted">77.13 ± 2.97</small></td>
+<td class="group-start current"><span title="1回目 94.33, 2回目 92.67, 3回目 90.68 ｜ 全回の平均 ± 標準偏差 92.56 ± 1.83 ｜ 範囲 90.68〜94.33">92.67</span><small class="muted">92.56 ± 1.83</small></td>
+<td class="group-start">109.74</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 85.22, 2回目 91.25, 3回目 91.79 ｜ 全回の平均 ± 標準偏差 89.42 ± 3.65 ｜ 範囲 85.22〜91.79">91.25</span><small class="muted">89.42 ± 3.65</small></td>
+<td class="group-start"><span title="1回目 89.05, 2回目 91.97, 3回目 87.21 ｜ 全回の平均 ± 標準偏差 89.41 ± 2.40 ｜ 範囲 87.21〜91.97">89.05</span><small class="muted">89.41 ± 2.40</small></td>
+<td class="group-start"><span title="1回目 197.60, 2回目 197.49, 3回目 200.23 ｜ 全回の平均 ± 標準偏差 198.44 ± 1.55 ｜ 範囲 197.49〜200.23">197.60</span><small class="muted">198.44 ± 1.55</small></td>
+<td class="group-start current"><span title="1回目 89.79, 2回目 92.04, 3回目 91.56 ｜ 全回の平均 ± 標準偏差 91.13 ± 1.19 ｜ 範囲 89.79〜92.04">91.56</span><small class="muted">91.13 ± 1.19</small></td>
+<td class="group-start current"><span title="1回目 89.42, 2回目 95.89, 3回目 90.90 ｜ 全回の平均 ± 標準偏差 92.07 ± 3.39 ｜ 範囲 89.42〜95.89">90.90</span><small class="muted">92.07 ± 3.39</small></td>
+<td class="group-start current"><span title="1回目 105.59, 2回目 104.49, 3回目 103.38 ｜ 全回の平均 ± 標準偏差 104.49 ± 1.10 ｜ 範囲 103.38〜105.59">104.49</span><small class="muted">104.49 ± 1.10</small></td>
+<td class="group-start">127.02</td>
+</tr>
+</tbody></table></div>
+</details>
+<h3>投機生成・反復文</h3>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="2" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 0.094, 2回目 0.073, 3回目 0.076 ｜ 全回の平均 ± 標準偏差 0.081 ± 0.012 ｜ 範囲 0.073〜0.094 ｜ 中央値から除外 1回目">0.074 †</span><small class="muted">0.081 ± 0.012</small></td>
+<td class=""><span title="1回目 87.31, 2回目 106.26, 3回目 107.82 ｜ 全回の平均 ± 標準偏差 100.46 ± 11.42 ｜ 範囲 87.31〜107.82 ｜ 中央値から除外 1回目">107.04 †</span><small class="muted">100.46 ± 11.42</small></td>
+<td class="group-start"><span title="1回目 0.089, 2回目 0.052, 3回目 0.077 ｜ 全回の平均 ± 標準偏差 0.072 ± 0.019 ｜ 範囲 0.052〜0.089">0.077</span><small class="muted">0.072 ± 0.019</small></td>
+<td class=""><span title="1回目 98.26, 2回目 109.73, 3回目 107.34 ｜ 全回の平均 ± 標準偏差 105.11 ± 6.05 ｜ 範囲 98.26〜109.73">107.34</span><small class="muted">105.11 ± 6.05</small></td>
+<td class="group-start"><span title="1回目 0.193, 2回目 0.155, 3回目 0.189 ｜ 全回の平均 ± 標準偏差 0.179 ± 0.021 ｜ 範囲 0.155〜0.193 ｜ 中央値から除外 2回目">0.191 †</span><small class="muted">0.179 ± 0.021</small></td>
+<td class=""><span title="1回目 91.09, 2回目 92.10, 3回目 92.08 ｜ 全回の平均 ± 標準偏差 91.76 ± 0.58 ｜ 範囲 91.09〜92.10">92.08</span><small class="muted">91.76 ± 0.58</small></td>
+<td class="group-start current"><span title="1回目 0.099, 2回目 0.054, 3回目 0.084 ｜ 全回の平均 ± 標準偏差 0.079 ± 0.023 ｜ 範囲 0.054〜0.099">0.084</span><small class="muted">0.079 ± 0.023</small></td>
+<td class="current"><span title="1回目 88.09, 2回目 109.03, 3回目 106.44 ｜ 全回の平均 ± 標準偏差 101.18 ± 11.42 ｜ 範囲 88.09〜109.03 ｜ 中央値から除外 1回目">107.73 †</span><small class="muted">101.18 ± 11.42</small></td>
+<td class="group-start current"><span title="1回目 0.101, 2回目 0.060, 3回目 0.080 ｜ 全回の平均 ± 標準偏差 0.080 ± 0.020 ｜ 範囲 0.060〜0.101">0.080</span><small class="muted">0.080 ± 0.020</small></td>
+<td class="current"><span title="1回目 85.53, 2回目 105.23, 3回目 107.50 ｜ 全回の平均 ± 標準偏差 99.42 ± 12.09 ｜ 範囲 85.53〜107.50 ｜ 中央値から除外 1回目">106.37 †</span><small class="muted">99.42 ± 12.09</small></td>
+<td class="group-start current"><span title="1回目 0.084, 2回目 0.065, 3回目 0.079 ｜ 全回の平均 ± 標準偏差 0.076 ± 0.010 ｜ 範囲 0.065〜0.084">0.079</span><small class="muted">0.076 ± 0.010</small></td>
+<td class="current"><span title="1回目 93.61, 2回目 101.37, 3回目 101.32 ｜ 全回の平均 ± 標準偏差 98.77 ± 4.47 ｜ 範囲 93.61〜101.37">101.32</span><small class="muted">98.77 ± 4.47</small></td>
+<td class="group-start">0.005</td>
+<td class="">115.98</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 0.135, 2回目 0.130, 3回目 0.128 ｜ 全回の平均 ± 標準偏差 0.131 ± 0.004 ｜ 範囲 0.128〜0.135">0.130</span><small class="muted">0.131 ± 0.004</small></td>
+<td class=""><span title="1回目 117.71, 2回目 123.54, 3回目 121.86 ｜ 全回の平均 ± 標準偏差 121.04 ± 3.00 ｜ 範囲 117.71〜123.54">121.86</span><small class="muted">121.04 ± 3.00</small></td>
+<td class="group-start"><span title="1回目 0.144, 2回目 0.128, 3回目 0.140 ｜ 全回の平均 ± 標準偏差 0.138 ± 0.008 ｜ 範囲 0.128〜0.144">0.140</span><small class="muted">0.138 ± 0.008</small></td>
+<td class=""><span title="1回目 117.38, 2回目 121.73, 3回目 119.29 ｜ 全回の平均 ± 標準偏差 119.47 ± 2.18 ｜ 範囲 117.38〜121.73">119.29</span><small class="muted">119.47 ± 2.18</small></td>
+<td class="group-start"><span title="1回目 0.245, 2回目 0.235, 3回目 0.252 ｜ 全回の平均 ± 標準偏差 0.244 ± 0.008 ｜ 範囲 0.235〜0.252">0.245</span><small class="muted">0.244 ± 0.008</small></td>
+<td class=""><span title="1回目 100.67, 2回目 103.17, 3回目 102.26 ｜ 全回の平均 ± 標準偏差 102.03 ± 1.26 ｜ 範囲 100.67〜103.17">102.26</span><small class="muted">102.03 ± 1.26</small></td>
+<td class="group-start current"><span title="1回目 0.147, 2回目 0.139, 3回目 0.133 ｜ 全回の平均 ± 標準偏差 0.140 ± 0.007 ｜ 範囲 0.133〜0.147">0.139</span><small class="muted">0.140 ± 0.007</small></td>
+<td class="current"><span title="1回目 117.01, 2回目 120.64, 3回目 124.02 ｜ 全回の平均 ± 標準偏差 120.55 ± 3.50 ｜ 範囲 117.01〜124.02">120.64</span><small class="muted">120.55 ± 3.50</small></td>
+<td class="group-start current"><span title="1回目 0.191, 2回目 0.138, 3回目 0.103 ｜ 全回の平均 ± 標準偏差 0.144 ± 0.044 ｜ 範囲 0.103〜0.191">0.138</span><small class="muted">0.144 ± 0.044</small></td>
+<td class="current"><span title="1回目 112.44, 2回目 121.53, 3回目 127.15 ｜ 全回の平均 ± 標準偏差 120.38 ± 7.42 ｜ 範囲 112.44〜127.15">121.53</span><small class="muted">120.38 ± 7.42</small></td>
+<td class="group-start current"><span title="1回目 0.134, 2回目 0.117, 3回目 0.116 ｜ 全回の平均 ± 標準偏差 0.122 ± 0.010 ｜ 範囲 0.116〜0.134 ｜ 中央値から除外 1回目">0.116 †</span><small class="muted">0.122 ± 0.010</small></td>
+<td class="current"><span title="1回目 113.31, 2回目 116.79, 3回目 120.28 ｜ 全回の平均 ± 標準偏差 116.79 ± 3.48 ｜ 範囲 113.31〜120.28">116.79</span><small class="muted">116.79 ± 3.48</small></td>
+<td class="group-start">0.009</td>
+<td class="">164.44</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 0.227, 2回目 0.211, 3回目 0.242 ｜ 全回の平均 ± 標準偏差 0.227 ± 0.016 ｜ 範囲 0.211〜0.242">0.227</span><small class="muted">0.227 ± 0.016</small></td>
+<td class=""><span title="1回目 138.48, 2回目 141.24, 3回目 143.54 ｜ 全回の平均 ± 標準偏差 141.09 ± 2.53 ｜ 範囲 138.48〜143.54">141.24</span><small class="muted">141.09 ± 2.53</small></td>
+<td class="group-start"><span title="1回目 0.234, 2回目 0.221, 3回目 0.214 ｜ 全回の平均 ± 標準偏差 0.223 ± 0.010 ｜ 範囲 0.214〜0.234">0.221</span><small class="muted">0.223 ± 0.010</small></td>
+<td class=""><span title="1回目 138.07, 2回目 139.42, 3回目 144.71 ｜ 全回の平均 ± 標準偏差 140.73 ± 3.51 ｜ 範囲 138.07〜144.71">139.42</span><small class="muted">140.73 ± 3.51</small></td>
+<td class="group-start"><span title="1回目 0.496, 2回目 0.456, 3回目 0.462 ｜ 全回の平均 ± 標準偏差 0.471 ± 0.022 ｜ 範囲 0.456〜0.496">0.462</span><small class="muted">0.471 ± 0.022</small></td>
+<td class=""><span title="1回目 100.84, 2回目 102.47, 3回目 101.23 ｜ 全回の平均 ± 標準偏差 101.51 ± 0.85 ｜ 範囲 100.84〜102.47">101.23</span><small class="muted">101.51 ± 0.85</small></td>
+<td class="group-start current"><span title="1回目 0.253, 2回目 0.247, 3回目 0.208 ｜ 全回の平均 ± 標準偏差 0.236 ± 0.024 ｜ 範囲 0.208〜0.253 ｜ 中央値から除外 3回目">0.250 †</span><small class="muted">0.236 ± 0.024</small></td>
+<td class="current"><span title="1回目 140.09, 2回目 144.28, 3回目 147.80 ｜ 全回の平均 ± 標準偏差 144.06 ± 3.86 ｜ 範囲 140.09〜147.80">144.28</span><small class="muted">144.06 ± 3.86</small></td>
+<td class="group-start current"><span title="1回目 0.269, 2回目 0.250, 3回目 0.218 ｜ 全回の平均 ± 標準偏差 0.246 ± 0.025 ｜ 範囲 0.218〜0.269">0.250</span><small class="muted">0.246 ± 0.025</small></td>
+<td class="current"><span title="1回目 133.69, 2回目 142.80, 3回目 145.30 ｜ 全回の平均 ± 標準偏差 140.59 ± 6.11 ｜ 範囲 133.69〜145.30">142.80</span><small class="muted">140.59 ± 6.11</small></td>
+<td class="group-start current"><span title="1回目 0.348, 2回目 0.196, 3回目 0.211 ｜ 全回の平均 ± 標準偏差 0.252 ± 0.084 ｜ 範囲 0.196〜0.348 ｜ 中央値から除外 1回目">0.203 †</span><small class="muted">0.252 ± 0.084</small></td>
+<td class="current"><span title="1回目 137.25, 2回目 143.12, 3回目 143.92 ｜ 全回の平均 ± 標準偏差 141.43 ± 3.65 ｜ 範囲 137.25〜143.92">143.12</span><small class="muted">141.43 ± 3.65</small></td>
+<td class="group-start">0.014</td>
+<td class="">216.72</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 0.318, 2回目 0.330, 3回目 0.367 ｜ 全回の平均 ± 標準偏差 0.339 ± 0.026 ｜ 範囲 0.318〜0.367">0.330</span><small class="muted">0.339 ± 0.026</small></td>
+<td class=""><span title="1回目 136.47, 2回目 141.67, 3回目 136.65 ｜ 全回の平均 ± 標準偏差 138.27 ± 2.95 ｜ 範囲 136.47〜141.67">136.65</span><small class="muted">138.27 ± 2.95</small></td>
+<td class="group-start"><span title="1回目 0.361, 2回目 0.315, 3回目 0.300 ｜ 全回の平均 ± 標準偏差 0.325 ± 0.032 ｜ 範囲 0.300〜0.361">0.315</span><small class="muted">0.325 ± 0.032</small></td>
+<td class=""><span title="1回目 138.48, 2回目 146.55, 3回目 141.43 ｜ 全回の平均 ± 標準偏差 142.15 ± 4.08 ｜ 範囲 138.48〜146.55">141.43</span><small class="muted">142.15 ± 4.08</small></td>
+<td class="group-start"><span title="1回目 0.725, 2回目 0.715, 3回目 0.674 ｜ 全回の平均 ± 標準偏差 0.705 ± 0.027 ｜ 範囲 0.674〜0.725">0.715</span><small class="muted">0.705 ± 0.027</small></td>
+<td class=""><span title="1回目 103.54, 2回目 102.10, 3回目 103.48 ｜ 全回の平均 ± 標準偏差 103.04 ± 0.82 ｜ 範囲 102.10〜103.54">103.48</span><small class="muted">103.04 ± 0.82</small></td>
+<td class="group-start current"><span title="1回目 0.344, 2回目 0.332, 3回目 0.342 ｜ 全回の平均 ± 標準偏差 0.340 ± 0.006 ｜ 範囲 0.332〜0.344">0.342</span><small class="muted">0.340 ± 0.006</small></td>
+<td class="current"><span title="1回目 146.36, 2回目 150.38, 3回目 149.37 ｜ 全回の平均 ± 標準偏差 148.70 ± 2.09 ｜ 範囲 146.36〜150.38">149.37</span><small class="muted">148.70 ± 2.09</small></td>
+<td class="group-start current"><span title="1回目 0.361, 2回目 0.339, 3回目 0.309 ｜ 全回の平均 ± 標準偏差 0.337 ± 0.026 ｜ 範囲 0.309〜0.361">0.339</span><small class="muted">0.337 ± 0.026</small></td>
+<td class="current"><span title="1回目 140.40, 2回目 147.52, 3回目 149.41 ｜ 全回の平均 ± 標準偏差 145.78 ± 4.75 ｜ 範囲 140.40〜149.41">147.52</span><small class="muted">145.78 ± 4.75</small></td>
+<td class="group-start current"><span title="1回目 0.314, 2回目 0.297, 3回目 0.289 ｜ 全回の平均 ± 標準偏差 0.300 ± 0.013 ｜ 範囲 0.289〜0.314">0.297</span><small class="muted">0.300 ± 0.013</small></td>
+<td class="current"><span title="1回目 148.79, 2回目 149.51, 3回目 151.34 ｜ 全回の平均 ± 標準偏差 149.88 ± 1.31 ｜ 範囲 148.79〜151.34">149.51</span><small class="muted">149.88 ± 1.31</small></td>
+<td class="group-start">0.019</td>
+<td class="">230.34</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 0.420, 2回目 0.481, 3回目 0.407 ｜ 全回の平均 ± 標準偏差 0.436 ± 0.039 ｜ 範囲 0.407〜0.481">0.420</span><small class="muted">0.436 ± 0.039</small></td>
+<td class=""><span title="1回目 143.17, 2回目 148.78, 3回目 145.02 ｜ 全回の平均 ± 標準偏差 145.66 ± 2.86 ｜ 範囲 143.17〜148.78">145.02</span><small class="muted">145.66 ± 2.86</small></td>
+<td class="group-start"><span title="1回目 0.426, 2回目 0.384, 3回目 0.387 ｜ 全回の平均 ± 標準偏差 0.399 ± 0.023 ｜ 範囲 0.384〜0.426 ｜ 中央値から除外 1回目">0.385 †</span><small class="muted">0.399 ± 0.023</small></td>
+<td class=""><span title="1回目 147.05, 2回目 155.29, 3回目 151.56 ｜ 全回の平均 ± 標準偏差 151.30 ± 4.12 ｜ 範囲 147.05〜155.29">151.56</span><small class="muted">151.30 ± 4.12</small></td>
+<td class="group-start"><span title="1回目 0.975, 2回目 0.962, 3回目 0.904 ｜ 全回の平均 ± 標準偏差 0.947 ± 0.038 ｜ 範囲 0.904〜0.975">0.962</span><small class="muted">0.947 ± 0.038</small></td>
+<td class=""><span title="1回目 93.05, 2回目 96.24, 3回目 97.63 ｜ 全回の平均 ± 標準偏差 95.64 ± 2.35 ｜ 範囲 93.05〜97.63">96.24</span><small class="muted">95.64 ± 2.35</small></td>
+<td class="group-start current"><span title="1回目 0.452, 2回目 0.494, 3回目 0.421 ｜ 全回の平均 ± 標準偏差 0.456 ± 0.037 ｜ 範囲 0.421〜0.494">0.452</span><small class="muted">0.456 ± 0.037</small></td>
+<td class="current"><span title="1回目 149.32, 2回目 152.25, 3回目 151.96 ｜ 全回の平均 ± 標準偏差 151.18 ± 1.62 ｜ 範囲 149.32〜152.25">151.96</span><small class="muted">151.18 ± 1.62</small></td>
+<td class="group-start current"><span title="1回目 0.461, 2回目 0.396, 3回目 0.401 ｜ 全回の平均 ± 標準偏差 0.419 ± 0.036 ｜ 範囲 0.396〜0.461 ｜ 中央値から除外 1回目">0.398 †</span><small class="muted">0.419 ± 0.036</small></td>
+<td class="current"><span title="1回目 136.81, 2回目 158.00, 3回目 154.45 ｜ 全回の平均 ± 標準偏差 149.75 ± 11.35 ｜ 範囲 136.81〜158.00">154.45</span><small class="muted">149.75 ± 11.35</small></td>
+<td class="group-start current"><span title="1回目 0.405, 2回目 0.355, 3回目 0.385 ｜ 全回の平均 ± 標準偏差 0.382 ± 0.025 ｜ 範囲 0.355〜0.405">0.385</span><small class="muted">0.382 ± 0.025</small></td>
+<td class="current"><span title="1回目 151.76, 2回目 151.06, 3回目 152.94 ｜ 全回の平均 ± 標準偏差 151.92 ± 0.95 ｜ 範囲 151.06〜152.94">151.76</span><small class="muted">151.92 ± 0.95</small></td>
+<td class="group-start">0.025</td>
+<td class="">244.14</td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="speculative"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start">内蔵PLE＋MTP<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start">外部PLE Q8_0＋MTP<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start">内蔵PLE＋DFlash2 Q8_0<br>v0.39.0</th>
+<th colspan="1" scope="colgroup" class="group-start current">内蔵PLE＋MTP<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">外部PLE Q8_0＋MTP / 0b7c70ce<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">内蔵PLE＋DFlash2 Q8_0<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">本家参考・Q4_K_XL</th>
+</tr><tr>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start"><span title="1回目 93.44, 2回目 113.23, 3回目 115.36 ｜ 全回の平均 ± 標準偏差 107.34 ± 12.09 ｜ 範囲 93.44〜115.36 ｜ 中央値から除外 1回目">114.30 †</span><small class="muted">107.34 ± 12.09</small></td>
+<td class="group-start"><span title="1回目 105.62, 2回目 114.95, 3回目 114.83 ｜ 全回の平均 ± 標準偏差 111.80 ± 5.35 ｜ 範囲 105.62〜114.95">114.83</span><small class="muted">111.80 ± 5.35</small></td>
+<td class="group-start"><span title="1回目 105.74, 2回目 103.79, 3回目 106.79 ｜ 全回の平均 ± 標準偏差 105.44 ± 1.52 ｜ 範囲 103.79〜106.79">105.74</span><small class="muted">105.44 ± 1.52</small></td>
+<td class="group-start current"><span title="1回目 94.61, 2回目 114.43, 3回目 114.58 ｜ 全回の平均 ± 標準偏差 107.87 ± 11.49 ｜ 範囲 94.61〜114.58 ｜ 中央値から除外 1回目">114.50 †</span><small class="muted">107.87 ± 11.49</small></td>
+<td class="group-start current"><span title="1回目 91.78, 2回目 110.80, 3回目 115.40 ｜ 全回の平均 ± 標準偏差 105.99 ± 12.52 ｜ 範囲 91.78〜115.40">110.80</span><small class="muted">105.99 ± 12.52</small></td>
+<td class="group-start current"><span title="1回目 99.84, 2回目 107.03, 3回目 108.14 ｜ 全回の平均 ± 標準偏差 105.00 ± 4.51 ｜ 範囲 99.84〜108.14">107.03</span><small class="muted">105.00 ± 4.51</small></td>
+<td class="group-start">116.50</td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start"><span title="1回目 126.82, 2回目 133.33, 3回目 131.32 ｜ 全回の平均 ± 標準偏差 130.49 ± 3.33 ｜ 範囲 126.82〜133.33">131.32</span><small class="muted">130.49 ± 3.33</small></td>
+<td class="group-start"><span title="1回目 127.02, 2回目 131.16, 3回目 129.19 ｜ 全回の平均 ± 標準偏差 129.12 ± 2.07 ｜ 範囲 127.02〜131.16">129.19</span><small class="muted">129.12 ± 2.07</small></td>
+<td class="group-start"><span title="1回目 113.76, 2回目 116.50, 3回目 116.36 ｜ 全回の平均 ± 標準偏差 115.54 ± 1.54 ｜ 範囲 113.76〜116.50">116.36</span><small class="muted">115.54 ± 1.54</small></td>
+<td class="group-start current"><span title="1回目 127.09, 2回目 130.77, 3回目 134.37 ｜ 全回の平均 ± 標準偏差 130.74 ± 3.64 ｜ 範囲 127.09〜134.37">130.77</span><small class="muted">130.74 ± 3.64</small></td>
+<td class="group-start current"><span title="1回目 124.24, 2回目 131.61, 3回目 135.73 ｜ 全回の平均 ± 標準偏差 130.53 ± 5.82 ｜ 範囲 124.24〜135.73">131.61</span><small class="muted">130.53 ± 5.82</small></td>
+<td class="group-start current"><span title="1回目 121.77, 2回目 124.76, 3回目 128.63 ｜ 全回の平均 ± 標準偏差 125.05 ± 3.44 ｜ 範囲 121.77〜128.63">124.76</span><small class="muted">125.05 ± 3.44</small></td>
+<td class="group-start">165.50</td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start"><span title="1回目 150.24, 2回目 156.48, 3回目 157.11 ｜ 全回の平均 ± 標準偏差 154.61 ± 3.80 ｜ 範囲 150.24〜157.11">156.48</span><small class="muted">154.61 ± 3.80</small></td>
+<td class="group-start"><span title="1回目 150.10, 2回目 154.56, 3回目 156.96 ｜ 全回の平均 ± 標準偏差 153.87 ± 3.48 ｜ 範囲 150.10〜156.96">154.56</span><small class="muted">153.87 ± 3.48</small></td>
+<td class="group-start"><span title="1回目 230.92, 2回目 232.31, 3回目 228.54 ｜ 全回の平均 ± 標準偏差 230.59 ± 1.91 ｜ 範囲 228.54〜232.31">230.92</span><small class="muted">230.59 ± 1.91</small></td>
+<td class="group-start current"><span title="1回目 153.79, 2回目 158.54, 3回目 160.78 ｜ 全回の平均 ± 標準偏差 157.70 ± 3.57 ｜ 範囲 153.79〜160.78">158.54</span><small class="muted">157.70 ± 3.57</small></td>
+<td class="group-start current"><span title="1回目 146.96, 2回目 156.70, 3回目 158.18 ｜ 全回の平均 ± 標準偏差 153.95 ± 6.10 ｜ 範囲 146.96〜158.18">156.70</span><small class="muted">153.95 ± 6.10</small></td>
+<td class="group-start current"><span title="1回目 154.35, 2回目 154.29, 3回目 156.10 ｜ 全回の平均 ± 標準偏差 154.91 ± 1.03 ｜ 範囲 154.29〜156.10">154.35</span><small class="muted">154.91 ± 1.03</small></td>
+<td class="group-start">218.12</td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start"><span title="1回目 150.65, 2回目 154.08, 3回目 149.10 ｜ 全回の平均 ± 標準偏差 151.28 ± 2.55 ｜ 範囲 149.10〜154.08">150.65</span><small class="muted">151.28 ± 2.55</small></td>
+<td class="group-start"><span title="1回目 154.21, 2回目 159.04, 3回目 152.78 ｜ 全回の平均 ± 標準偏差 155.35 ± 3.28 ｜ 範囲 152.78〜159.04">154.21</span><small class="muted">155.35 ± 3.28</small></td>
+<td class="group-start"><span title="1回目 351.94, 2回目 347.00, 3回目 350.81 ｜ 全回の平均 ± 標準偏差 349.92 ± 2.59 ｜ 範囲 347.00〜351.94">350.81</span><small class="muted">349.92 ± 2.59</small></td>
+<td class="group-start current"><span title="1回目 160.41, 2回目 164.83, 3回目 164.12 ｜ 全回の平均 ± 標準偏差 163.12 ± 2.38 ｜ 範囲 160.41〜164.83">164.12</span><small class="muted">163.12 ± 2.38</small></td>
+<td class="group-start current"><span title="1回目 153.82, 2回目 161.57, 3回目 163.05 ｜ 全回の平均 ± 標準偏差 159.48 ± 4.96 ｜ 範囲 153.82〜163.05">161.57</span><small class="muted">159.48 ± 4.96</small></td>
+<td class="group-start current"><span title="1回目 161.86, 2回目 162.13, 3回目 164.03 ｜ 全回の平均 ± 標準偏差 162.67 ± 1.18 ｜ 範囲 161.86〜164.03">162.13</span><small class="muted">162.67 ± 1.18</small></td>
+<td class="group-start">231.85</td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start"><span title="1回目 155.52, 2回目 163.69, 3回目 157.35 ｜ 全回の平均 ± 標準偏差 158.85 ± 4.29 ｜ 範囲 155.52〜163.69">157.35</span><small class="muted">158.85 ± 4.29</small></td>
+<td class="group-start"><span title="1回目 159.97, 2回目 168.77, 3回目 164.56 ｜ 全回の平均 ± 標準偏差 164.43 ± 4.40 ｜ 範囲 159.97〜168.77">164.56</span><small class="muted">164.43 ± 4.40</small></td>
+<td class="group-start"><span title="1回目 425.73, 2回目 442.33, 3回目 445.96 ｜ 全回の平均 ± 標準偏差 438.01 ± 10.78 ｜ 範囲 425.73〜445.96">442.33</span><small class="muted">438.01 ± 10.78</small></td>
+<td class="group-start current"><span title="1回目 164.30, 2回目 168.83, 3回目 166.36 ｜ 全回の平均 ± 標準偏差 166.50 ± 2.27 ｜ 範囲 164.30〜168.83">166.36</span><small class="muted">166.50 ± 2.27</small></td>
+<td class="group-start current"><span title="1回目 149.13, 2回目 172.41, 3回目 168.40 ｜ 全回の平均 ± 標準偏差 163.31 ± 12.45 ｜ 範囲 149.13〜172.41">168.40</span><small class="muted">163.31 ± 12.45</small></td>
+<td class="group-start current"><span title="1回目 165.24, 2回目 165.83, 3回目 165.67 ｜ 全回の平均 ± 標準偏差 165.58 ± 0.31 ｜ 範囲 165.24〜165.83">165.67</span><small class="muted">165.58 ± 0.31</small></td>
+<td class="group-start">245.81</td>
+</tr>
+</tbody></table></div>
+</details>
+<h2>投機生成構成の読み込み時間</h2>
+<p>1セッション、コンテキスト262,144。Gufoプロセス起動からHTTP /readyまで。対象ファイルのWSLページキャッシュを解放し、mincoreで0ページを確認した。Windows側のストレージキャッシュは維持した。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>項目</th><th>内蔵PLE＋MTP（v0.39.0）</th><th>外部PLE Q8_0＋MTP（v0.39.0）</th><th>内蔵PLE＋DFlash2 Q8_0（v0.39.0）</th><th class="current">内蔵PLE＋MTP（v0.40.0）（今回実測）</th><th class="current">外部PLE Q8_0＋MTP / 0b7c70ce（v0.40.0）（今回実測）</th><th class="current">内蔵PLE＋DFlash2 Q8_0（v0.40.0）（今回実測）</th><th>本家参考・Q4_K_XL</th></tr></thead><tbody>
+<tr><td>読み込み（秒）</td><td><span title="1回目 49.26, 2回目 29.21, 3回目 28.92 ｜ 全回の平均 ± 標準偏差 35.80 ± 11.66 ｜ 範囲 28.92〜49.26 ｜ 中央値から除外 1回目">29.06 †</span><small class="muted">35.80 ± 11.66</small></td><td><span title="1回目 40.07, 2回目 40.21, 3回目 40.14 ｜ 全回の平均 ± 標準偏差 40.14 ± 0.07 ｜ 範囲 40.07〜40.21">40.14</span><small class="muted">40.14 ± 0.07</small></td><td><span title="1回目 29.73, 2回目 40.63, 3回目 26.87 ｜ 全回の平均 ± 標準偏差 32.41 ± 7.26 ｜ 範囲 26.87〜40.63">29.73</span><small class="muted">32.41 ± 7.26</small></td><td class="current"><span title="1回目 31.05, 2回目 29.20, 3回目 30.34 ｜ 全回の平均 ± 標準偏差 30.20 ± 0.94 ｜ 範囲 29.20〜31.05">30.34</span><small class="muted">30.20 ± 0.94</small></td><td class="current"><span title="1回目 34.33, 2回目 29.14, 3回目 28.54 ｜ 全回の平均 ± 標準偏差 30.67 ± 3.18 ｜ 範囲 28.54〜34.33 ｜ 中央値から除外 1回目">28.84 †</span><small class="muted">30.67 ± 3.18</small></td><td class="current"><span title="1回目 28.21, 2回目 27.91, 3回目 27.99 ｜ 全回の平均 ± 標準偏差 28.04 ± 0.16 ｜ 範囲 27.91〜28.21">27.99</span><small class="muted">28.04 ± 0.16</small></td><td>16.42</td></tr>
+</tbody></table></div>
+<h2>投機生成の固定負荷メモリ</h2>
+<p>1セッション、コンテキスト容量133,121。各3回、HIPが報告するGPU全体の使用量の観測ピーク。本家のメモリ公表値はARであり、モードが異なるためこの表では並べない。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>項目</th><th>内蔵PLE＋MTP（v0.39.0）</th><th>外部PLE Q8_0＋MTP（v0.39.0）</th><th>内蔵PLE＋DFlash2 Q8_0（v0.39.0）</th><th class="current">内蔵PLE＋MTP（v0.40.0）（今回実測）</th><th class="current">外部PLE Q8_0＋MTP / 0b7c70ce（v0.40.0）（今回実測）</th><th class="current">内蔵PLE＋DFlash2 Q8_0（v0.40.0）（今回実測）</th></tr></thead><tbody>
+<tr><td>pp2048 + tg128 / 使用ピーク（GiB）</td><td><span title="1回目 70.23, 2回目 70.21, 3回目 70.23 ｜ 全回の平均 ± 標準偏差 70.22 ± 0.01 ｜ 範囲 70.21〜70.23">70.23</span><small class="muted">70.22 ± 0.01</small></td><td><span title="1回目 70.23, 2回目 70.23, 3回目 70.23 ｜ 全回の平均 ± 標準偏差 70.23 ± 0.00 ｜ 範囲 70.23〜70.23">70.23</span><small class="muted">70.23 ± 0.00</small></td><td><span title="1回目 67.39, 2回目 67.43, 3回目 67.41 ｜ 全回の平均 ± 標準偏差 67.41 ± 0.02 ｜ 範囲 67.39〜67.43">67.41</span><small class="muted">67.41 ± 0.02</small></td><td class="current"><span title="1回目 70.26, 2回目 70.27, 3回目 70.24 ｜ 全回の平均 ± 標準偏差 70.26 ± 0.02 ｜ 範囲 70.24〜70.27">70.26</span><small class="muted">70.26 ± 0.02</small></td><td class="current"><span title="1回目 70.40, 2回目 70.32, 3回目 70.34 ｜ 全回の平均 ± 標準偏差 70.35 ± 0.04 ｜ 範囲 70.32〜70.40">70.34</span><small class="muted">70.35 ± 0.04</small></td><td class="current"><span title="1回目 68.63, 2回目 68.60, 3回目 68.63 ｜ 全回の平均 ± 標準偏差 68.62 ± 0.02 ｜ 範囲 68.60〜68.63">68.63</span><small class="muted">68.62 ± 0.02</small></td></tr>
+<tr><td>pp2048 + tg128 / 起動前使用（GiB）</td><td><span title="1回目 1.38, 2回目 1.37, 3回目 1.37 ｜ 全回の平均 ± 標準偏差 1.37 ± 0.01 ｜ 範囲 1.37〜1.38">1.37</span><small class="muted">1.37 ± 0.01</small></td><td><span title="1回目 1.35, 2回目 1.35, 3回目 1.35 ｜ 全回の平均 ± 標準偏差 1.35 ± 0.00 ｜ 範囲 1.35〜1.35">1.35</span><small class="muted">1.35 ± 0.00</small></td><td><span title="1回目 1.35, 2回目 1.38, 3回目 1.38 ｜ 全回の平均 ± 標準偏差 1.37 ± 0.02 ｜ 範囲 1.35〜1.38">1.38</span><small class="muted">1.37 ± 0.02</small></td><td class="current"><span title="1回目 1.38, 2回目 1.38, 3回目 1.38 ｜ 全回の平均 ± 標準偏差 1.38 ± 0.00 ｜ 範囲 1.38〜1.38">1.38</span><small class="muted">1.38 ± 0.00</small></td><td class="current"><span title="1回目 1.54, 2回目 1.53, 3回目 1.46 ｜ 全回の平均 ± 標準偏差 1.51 ± 0.04 ｜ 範囲 1.46〜1.54">1.53</span><small class="muted">1.51 ± 0.04</small></td><td class="current"><span title="1回目 1.35, 2回目 1.35, 3回目 1.35 ｜ 全回の平均 ± 標準偏差 1.35 ± 0.00 ｜ 範囲 1.35〜1.35">1.35</span><small class="muted">1.35 ± 0.00</small></td></tr>
+<tr><td>pp2048 + tg128 / 起動前からの増加（GiB）</td><td><span title="1回目 68.85, 2回目 68.84, 3回目 68.86 ｜ 全回の平均 ± 標準偏差 68.85 ± 0.01 ｜ 範囲 68.84〜68.86">68.85</span><small class="muted">68.85 ± 0.01</small></td><td><span title="1回目 68.88, 2回目 68.88, 3回目 68.88 ｜ 全回の平均 ± 標準偏差 68.88 ± 0.00 ｜ 範囲 68.88〜68.88">68.88</span><small class="muted">68.88 ± 0.00</small></td><td><span title="1回目 66.04, 2回目 66.05, 3回目 66.03 ｜ 全回の平均 ± 標準偏差 66.04 ± 0.01 ｜ 範囲 66.03〜66.05">66.04</span><small class="muted">66.04 ± 0.01</small></td><td class="current"><span title="1回目 68.88, 2回目 68.89, 3回目 68.86 ｜ 全回の平均 ± 標準偏差 68.88 ± 0.02 ｜ 範囲 68.86〜68.89">68.88</span><small class="muted">68.88 ± 0.02</small></td><td class="current"><span title="1回目 68.86, 2回目 68.79, 3回目 68.88 ｜ 全回の平均 ± 標準偏差 68.84 ± 0.05 ｜ 範囲 68.79〜68.88">68.86</span><small class="muted">68.84 ± 0.05</small></td><td class="current"><span title="1回目 67.28, 2回目 67.25, 3回目 67.28 ｜ 全回の平均 ± 標準偏差 67.27 ± 0.02 ｜ 範囲 67.25〜67.28">67.28</span><small class="muted">67.27 ± 0.02</small></td></tr>
+<tr><td>16K prefix, pp4096 + tg128 / 使用ピーク（GiB）</td><td><span title="1回目 72.08, 2回目 72.06, 3回目 72.09 ｜ 全回の平均 ± 標準偏差 72.08 ± 0.02 ｜ 範囲 72.06〜72.09">72.08</span><small class="muted">72.08 ± 0.02</small></td><td><span title="1回目 72.10, 2回目 72.09, 3回目 72.10 ｜ 全回の平均 ± 標準偏差 72.10 ± 0.01 ｜ 範囲 72.09〜72.10">72.10</span><small class="muted">72.10 ± 0.01</small></td><td><span title="1回目 69.72, 2回目 69.75, 3回目 69.81 ｜ 全回の平均 ± 標準偏差 69.76 ± 0.05 ｜ 範囲 69.72〜69.81">69.75</span><small class="muted">69.76 ± 0.05</small></td><td class="current"><span title="1回目 76.23, 2回目 76.25, 3回目 72.10 ｜ 全回の平均 ± 標準偏差 74.86 ± 2.39 ｜ 範囲 72.10〜76.25">76.23</span><small class="muted">74.86 ± 2.39</small></td><td class="current"><span title="1回目 76.37, 2回目 76.29, 3回目 72.19 ｜ 全回の平均 ± 標準偏差 74.95 ± 2.39 ｜ 範囲 72.19〜76.37">76.29</span><small class="muted">74.95 ± 2.39</small></td><td class="current"><span title="1回目 74.44, 2回目 74.52, 3回目 74.43 ｜ 全回の平均 ± 標準偏差 74.46 ± 0.05 ｜ 範囲 74.43〜74.52">74.44</span><small class="muted">74.46 ± 0.05</small></td></tr>
+<tr><td>16K prefix, pp4096 + tg128 / 起動前使用（GiB）</td><td><span title="1回目 1.38, 2回目 1.37, 3回目 1.37 ｜ 全回の平均 ± 標準偏差 1.37 ± 0.01 ｜ 範囲 1.37〜1.38">1.37</span><small class="muted">1.37 ± 0.01</small></td><td><span title="1回目 1.35, 2回目 1.35, 3回目 1.35 ｜ 全回の平均 ± 標準偏差 1.35 ± 0.00 ｜ 範囲 1.35〜1.35">1.35</span><small class="muted">1.35 ± 0.00</small></td><td><span title="1回目 1.35, 2回目 1.38, 3回目 1.38 ｜ 全回の平均 ± 標準偏差 1.37 ± 0.02 ｜ 範囲 1.35〜1.38">1.38</span><small class="muted">1.37 ± 0.02</small></td><td class="current"><span title="1回目 1.38, 2回目 1.38, 3回目 1.38 ｜ 全回の平均 ± 標準偏差 1.38 ± 0.00 ｜ 範囲 1.38〜1.38">1.38</span><small class="muted">1.38 ± 0.00</small></td><td class="current"><span title="1回目 1.54, 2回目 1.53, 3回目 1.46 ｜ 全回の平均 ± 標準偏差 1.51 ± 0.04 ｜ 範囲 1.46〜1.54">1.53</span><small class="muted">1.51 ± 0.04</small></td><td class="current"><span title="1回目 1.35, 2回目 1.35, 3回目 1.35 ｜ 全回の平均 ± 標準偏差 1.35 ± 0.00 ｜ 範囲 1.35〜1.35">1.35</span><small class="muted">1.35 ± 0.00</small></td></tr>
+<tr><td>16K prefix, pp4096 + tg128 / 起動前からの増加（GiB）</td><td><span title="1回目 70.70, 2回目 70.69, 3回目 70.72 ｜ 全回の平均 ± 標準偏差 70.70 ± 0.02 ｜ 範囲 70.69〜70.72">70.70</span><small class="muted">70.70 ± 0.02</small></td><td><span title="1回目 70.75, 2回目 70.74, 3回目 70.75 ｜ 全回の平均 ± 標準偏差 70.75 ± 0.01 ｜ 範囲 70.74〜70.75">70.75</span><small class="muted">70.75 ± 0.01</small></td><td><span title="1回目 68.37, 2回目 68.37, 3回目 68.43 ｜ 全回の平均 ± 標準偏差 68.39 ± 0.03 ｜ 範囲 68.37〜68.43">68.37</span><small class="muted">68.39 ± 0.03</small></td><td class="current"><span title="1回目 74.85, 2回目 74.87, 3回目 70.72 ｜ 全回の平均 ± 標準偏差 73.48 ± 2.39 ｜ 範囲 70.72〜74.87">74.85</span><small class="muted">73.48 ± 2.39</small></td><td class="current"><span title="1回目 74.83, 2回目 74.76, 3回目 70.73 ｜ 全回の平均 ± 標準偏差 73.44 ± 2.35 ｜ 範囲 70.73〜74.83">74.76</span><small class="muted">73.44 ± 2.35</small></td><td class="current"><span title="1回目 73.09, 2回目 73.17, 3回目 73.08 ｜ 全回の平均 ± 標準偏差 73.11 ± 0.05 ｜ 範囲 73.08〜73.17">73.09</span><small class="muted">73.11 ± 0.05</small></td></tr>
+</tbody></table></div>
+<h2>実行期間のメモリ観測</h2><p>Windows・WSLはOS全体の使用量と空き容量。追加測定の並列試験中にホストでHTML確認用のChromiumも短時間実行した。固定負荷メモリは別区間のHIP実測値。各指標の観測範囲は重複する。</p>
+<p>内蔵PLEとDFlash2は当初の各測定区間、外部PLEは今回の追加測定区間でWindowsとWSLを継続観測した。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>項目</th><th>内蔵PLE＋MTP（v0.39.0）</th><th>外部PLE Q8_0＋MTP（v0.39.0）</th><th>内蔵PLE＋DFlash2 Q8_0（v0.39.0）</th><th class="current">内蔵PLE＋MTP（v0.40.0）（今回実測）</th><th class="current">外部PLE Q8_0＋MTP / 0b7c70ce（v0.40.0）（今回実測）</th><th class="current">内蔵PLE＋DFlash2 Q8_0（v0.40.0）（今回実測）</th></tr></thead><tbody>
+<tr><td>Windows使用 最大（GiB）</td><td>52.60</td><td>51.36</td><td>47.24</td><td class="current">62.10</td><td class="current">61.14</td><td class="current">60.72</td></tr>
+<tr><td>Windows空き 最小（GiB）</td><td>11.05</td><td>12.31</td><td>16.38</td><td class="current">1.55</td><td class="current">2.46</td><td class="current">2.85</td></tr>
+<tr><td>WSL空き 最小（GiB）</td><td>9.87</td><td>10.29</td><td>9.96</td><td class="current">10.96</td><td class="current">11.03</td><td class="current">11.33</td></tr>
+<tr><td>HIP使用 最大（GiB）</td><td>77.52</td><td>77.76</td><td>73.76</td><td class="current">77.83</td><td class="current">78.46</td><td class="current">76.46</td></tr>
+<tr><td>HIP空き 最小（GiB）</td><td>33.95</td><td>33.72</td><td>37.71</td><td class="current">33.65</td><td class="current">33.02</td><td class="current">35.01</td></tr>
+<tr><td>WSL swap使用 最大（GiB）</td><td>1.68</td><td>1.66</td><td>1.72</td><td class="current">3.13</td><td class="current">3.04</td><td class="current">3.10</td></tr>
+<tr><td>Gufo RSS 最大（GiB）</td><td>6.34</td><td>6.13</td><td>6.98</td><td class="current">6.44</td><td class="current">6.69</td><td class="current">6.88</td></tr>
+<tr><td>Docker cgroup使用 最大（GiB）</td><td>6.29</td><td>6.10</td><td>6.93</td><td class="current">6.36</td><td class="current">7.12</td><td class="current">6.84</td></tr>
+<tr><td>Windows AMD GPU専用使用 最大（GiB）</td><td>63.82</td><td>63.82</td><td>63.82</td><td class="current">63.82</td><td class="current">63.82</td><td class="current">63.82</td></tr>
+<tr><td>Windows AMD GPU共有使用 最大（GiB）</td><td>13.70</td><td>13.96</td><td>9.94</td><td class="current">14.01</td><td class="current">14.64</td><td class="current">12.64</td></tr>
+</tbody></table></div>
+<h2>出力と測定の確認</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>比較</th><th class="current">出力一致 / 同一入力</th></tr></thead><tbody>
+<tr><td>内蔵PLE AR・MTP 通常文</td><td class="current">24 / 24</td></tr>
+<tr><td>外部PLE AR・MTP 通常文</td><td class="current">24 / 24</td></tr>
+<tr><td>内蔵PLE AR・DFlash2 通常文</td><td class="current">24 / 24</td></tr>
+<tr><td>内蔵PLE（MTP / DFlash2）通常文</td><td class="current">24 / 24</td></tr>
+<tr><td>内蔵PLE（MTP / DFlash2）反復</td><td class="current">24 / 24</td></tr>
+</tbody></table></div>
+<p>v0.39ではDFlash2通常文の履歴32,768トークンの2回目、履歴131,072トークンの2回目で単独ARと回答が異なった。今回はこの条件を含む24件すべてで、入力と回答がARと一致した。</p>
+<p>版間の入力照合は全フィールドを読み、キーの並びを正規化して実施した。各版で保存した元の要求・回答も生ログに残した。</p>
+<h2>同じ版での測定期間中のぶれ</h2>
+<p>内蔵PLE構成のARと、後半のDFlash2構成で実施した対照ARを照合。同じバイナリ・起動条件・入力・処理量での対照。回答一致数は対照記録に保存した。下表は履歴別の3回中央値の変化幅。既存の測定を使った対照で、追加のベンチ実行ではない。数％の版間差は、このぶれも踏まえて評価する。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>指標</th><th class="current">前半→後半の変化幅</th></tr></thead><tbody>
+<tr><td>Prefill</td><td class="current">-0.24% ～ +5.10%</td></tr>
+<tr><td>Decode</td><td class="current">-1.72% ～ +3.66%</td></tr>
+</tbody></table></div>
+<h2>ばらつきと除外</h2><p>各セル3回。中央値を主値とし、全3回の平均・標準偏差・範囲を併記。modified Z &gt; 3.5かつ中央値から10%超離れる1点だけを中央値の計算から除外する。失敗や出力差は除外しない。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>セル</th><th>回</th><th class="current">除外値</th></tr></thead><tbody>
+<tr><td>builtin/prose/d0/decode_tok_s</td><td>1</td><td class="current">31.9122</td></tr>
+<tr><td>builtin/prose/d0/wall_ms</td><td>1</td><td class="current">5,916.3708</td></tr>
+<tr><td>builtin/multi-ar/c2/ttft_ms</td><td>1</td><td class="current">144.1598</td></tr>
+<tr><td>builtin/multi-mixed/c2/ttft_ms</td><td>1</td><td class="current">318.0715</td></tr>
+<tr><td>builtin/multi-mixed/c8/ttft_ms</td><td>2</td><td class="current">368.2873</td></tr>
+<tr><td>builtin/multi-repetition/c1/decode_tok_s</td><td>1</td><td class="current">94.6065</td></tr>
+<tr><td>builtin/multi-repetition/c1/output_tok_s</td><td>1</td><td class="current">88.0861</td></tr>
+<tr><td>builtin/multi-repetition/c4/ttft_ms</td><td>3</td><td class="current">207.8737</td></tr>
+<tr><td>external-q8/prose/d0/wall_ms</td><td>1</td><td class="current">5,522.7391</td></tr>
+<tr><td>external-q8/prose/d8192/prefill_tok_s</td><td>3</td><td class="current">775.2878</td></tr>
+<tr><td>external-q8/prose/d8192/ttft_ms</td><td>3</td><td class="current">2,648.5814</td></tr>
+<tr><td>external-q8/prose/d8192/wall_ms</td><td>3</td><td class="current">5,806.7792</td></tr>
+<tr><td>external-q8/prose/d12288/prefill_tok_s</td><td>1</td><td class="current">738.1983</td></tr>
+<tr><td>external-q8/prose/d12288/ttft_ms</td><td>1</td><td class="current">2,778.4920</td></tr>
+<tr><td>external-q8/prose/d12288/wall_ms</td><td>1</td><td class="current">5,795.0980</td></tr>
+<tr><td>external-q8/multi-ar/c2/ttft_ms</td><td>2</td><td class="current">119.1629</td></tr>
+<tr><td>external-q8/multi-ar/c6/ttft_ms</td><td>1</td><td class="current">391.0278</td></tr>
+<tr><td>external-q8/multi-mixed/c2/ttft_ms</td><td>1</td><td class="current">330.1311</td></tr>
+<tr><td>external-q8/multi-mixed/c4/ttft_ms</td><td>1</td><td class="current">279.8165</td></tr>
+<tr><td>external-q8/multi-repetition/c1/output_tok_s</td><td>1</td><td class="current">85.5261</td></tr>
+<tr><td>external-q8/multi-repetition/c8/ttft_ms</td><td>1</td><td class="current">461.1999</td></tr>
+<tr><td>external-q8/cold_load_s</td><td>1</td><td class="current">34.3252</td></tr>
+<tr><td>dflash2/ar/d0/ttft_ms</td><td>3</td><td class="current">1,917.9955</td></tr>
+<tr><td>dflash2/ar/d0/wall_ms</td><td>3</td><td class="current">6,742.6346</td></tr>
+<tr><td>dflash2/repetition/d4096/prefill_tok_s</td><td>1</td><td class="current">1,080.0610</td></tr>
+<tr><td>dflash2/repetition/d65536/decode_tok_s</td><td>3</td><td class="current">88.3371</td></tr>
+<tr><td>dflash2/multi-ar/c2/ttft_ms</td><td>1</td><td class="current">129.9571</td></tr>
+<tr><td>dflash2/multi-mixed/c2/ttft_ms</td><td>1</td><td class="current">136.0124</td></tr>
+<tr><td>dflash2/multi-repetition/c2/ttft_ms</td><td>1</td><td class="current">133.8113</td></tr>
+<tr><td>dflash2/multi-repetition/c4/ttft_ms</td><td>1</td><td class="current">348.0578</td></tr>
+</tbody></table></div>
+<h2>測定環境と証跡</h2>
+<p>v0.40のNix製品を専用Dockerイメージに収め、外部PLEは <code>0b7c70ce</code>、内蔵PLEとDFlash2は <code>daf9a908</code> を使用した。<a href="../../runs/v0400-review-20261205/source.json">構成別の製品とSHA-256</a> · <a href="../../runs/v0400-review-20261205/model-identities.json">モデルの識別情報</a> · <a href="../../runs/v0400-review-20261205/telemetry-coverage.json">監視の間隔と網羅性</a> · <a href="../../runs/v0400-review-20261205/external-ple-update.json">修正版の追加測定・再利用の内訳</a></p>
+<p>システムメモリは連続サンプリングで観測。測定間隔・欠測は監視網羅性の記録に保存し、サンプル間のピークを保証しない。</p>
+<h2>未解決事項・検証指摘</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>対象</th><th>内容</th></tr></thead><tbody>
+</tbody></table></div>
+<h2>所要時間と通常復帰</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>項目</th><th class="current">所要時間</th></tr></thead><tbody>
+<tr><td>初回の3構成</td><td class="current">127.2 分</td></tr>
+<tr><td>外部PLEの追加測定</td><td class="current">34.8 分</td></tr>
+<tr><td>初回の通常版停止から復帰まで</td><td class="current">128.4 分</td></tr>
+</tbody></table></div>
+<p>通常起動確認：gufo version 0.39.0 (e454b3c)。内蔵PLE＋DFlash2、2セッション、コンテキスト131072。測定前と同じコンテナ・起動引数で準備完了と短いHTTP生成を確認した。</p>
+<p><a href="../../runs/v0400-review-20261205/summary.json">全集計JSON</a> / <a href="../../runs/v0400-review-20261205/README.ja.md">測定の実行記録</a></p>
+</main></body>
+</html>

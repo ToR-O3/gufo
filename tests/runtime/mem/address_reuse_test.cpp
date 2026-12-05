@@ -1,5 +1,5 @@
 // GPU checks of device address ranges mapped by hand
-// (src/core/hip/address_space.*): the driver may hand a range given back to
+// (src/runtime/hip/address_space.*): the driver may hand a range given back to
 // the next reservation, and the device reaches the pages last unmapped there
 // until a remap barrier. The stamp of ranges given back only rises, and a
 // region, a scratch arena or a lendable range that gave back pages raises

@@ -1,6 +1,6 @@
 // Process-local submission/completion failures; never resets or loses the GPU.
-// Linked only into the model-local adapter test, not the model or serving
-// library.
+// Linked only into the
+// model-local adapter test, not the model or serving library.
 #include <dlfcn.h>
 #include <hip/hip_runtime.h>
 
@@ -16,7 +16,6 @@ void FailNextResetSubmission() {
 void FailNextTransferWait() {
   fail_next_wait = true;
 }
-
 extern "C" hipError_t hipMemsetAsync(void* pointer, int value,
                                      std::size_t bytes, hipStream_t stream) {
   if (fail_next.exchange(false))

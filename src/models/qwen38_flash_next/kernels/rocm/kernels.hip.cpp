@@ -1729,6 +1729,38 @@ __global__ void GdnKernel(const float* conv_out, const float* qn,
   for (std::uint32_t i = 0; i < slice; ++i) {
     row[i] = S[i];
   }
+  // A chained request (GdnBatchItem::ring): GdnDecodeFusedKernel's replay.
+  float* ring = nullptr;
+  std::uint32_t chain_slot = 0;
+  if constexpr (kBatch) {
+    ring = batch[blockIdx.z].ring;
+    if (ring != nullptr) {
+      const GdnChainWords chain = batch[blockIdx.z].chain;
+      const std::size_t row_floats =
+          std::size_t{k_heads} * d + v_heads * (d + 2);
+      for (std::uint32_t t = 0; t < chain.rows; ++t) {
+        const float* update =
+            ring + (chain.start + t) % kGdnChainSlots * row_floats;
+        const float decay = update[k_heads * d + h];
+        const float beta = update[k_heads * d + v_heads + h];
+        const float error = update[k_heads * d + 2 * v_heads + h * d + j];
+#pragma unroll
+        for (std::uint32_t i = 0; i < slice; ++i) {
+          const float key = update[kh * d + i0 + i];
+          const float correction = __fmul_rn(error, key);
+          row[i] = i + 1 == slice
+                       ? GdnLastUpdate(row[i], decay, error, key, beta)
+                       : __fmaf_rn(beta, correction, __fmul_rn(row[i], decay));
+        }
+      }
+      if (chain.flush != 0) {
+#pragma unroll
+        for (std::uint32_t i = 0; i < slice; ++i)
+          __builtin_nontemporal_store(row[i], S + i);
+      }
+      chain_slot = chain.start + chain.rows;
+    }
+  }
   const float q_scale = rsqrtf(static_cast<float>(d));
   for (std::uint32_t t = 0; t < n_tokens; ++t) {
     const float* q = qn + (static_cast<std::size_t>(t) * k_heads + kh) * d + i0;
@@ -1781,9 +1813,25 @@ __global__ void GdnKernel(const float* conv_out, const float* qn,
           target[i] = row[i];
       }
     }
-    if ((kBatch ? batch[blockIdx.z].state_snapshots.rows[0]
-                : snapshots.rows[0]) != nullptr &&
-        t + 1 < n_tokens) {
+    if (ring != nullptr) {
+      // GdnKernel's rollback row layout, in the next ring slot.
+      float* update = ring + (chain_slot + t) % kGdnChainSlots *
+                                 (std::size_t{k_heads} * d + v_heads * (d + 2));
+      if (j == 0 && h < k_heads) {
+#pragma unroll
+        for (std::uint32_t i = 0; i < slice; ++i)
+          update[h * d + i0 + i] = kr[i];
+      }
+      if (lane == 0) {
+        if (j == 0) {
+          update[k_heads * d + h] = decay;
+          update[k_heads * d + v_heads + h] = b;
+        }
+        update[k_heads * d + 2 * v_heads + h * d + j] = error;
+      }
+    } else if ((kBatch ? batch[blockIdx.z].state_snapshots.rows[0]
+                       : snapshots.rows[0]) != nullptr &&
+               t + 1 < n_tokens) {
       float* snap = kBatch ? batch[blockIdx.z].state_snapshots.rows[t]
                            : snapshots.rows[t];
       if (t == 0) {
@@ -1807,6 +1855,8 @@ __global__ void GdnKernel(const float* conv_out, const float* qn,
       }
     }
   }
+  if (ring != nullptr)
+    return;  // the chain keeps this pass's state as update rows
 #pragma unroll
   for (std::uint32_t i = 0; i < slice; ++i) {
     S[i] = row[i];
@@ -2501,6 +2551,13 @@ __global__ void SsmConv4Kernel(const float* qkv, std::uint32_t qkv_stride,
   if (c >= channels) {
     return;
   }
+  // A chained rollback's kept history; each channel reads its own before
+  // this pass overwrites the snapshot rows.
+  const float* history = conv_state;
+  if constexpr (kBatch) {
+    if (batch[blockIdx.z].conv_history != nullptr)
+      history = batch[blockIdx.z].conv_history;
+  }
   const std::uint32_t t0 = blockIdx.y * kSsmConvTokensPerThread;
   const float4 taps = *reinterpret_cast<const float4*>(w + c * kSsmConvTaps);
   // window[i] holds token t0 - 3 + i.
@@ -2512,9 +2569,9 @@ __global__ void SsmConv4Kernel(const float* qkv, std::uint32_t qkv_stride,
     window[i] =
         src_t >= 0
             ? qkv[static_cast<std::size_t>(src_t) * qkv_stride + c]
-            : conv_state[static_cast<std::size_t>(kSsmConvTaps - 1 + src_t) *
-                             channels +
-                         c];
+            : history[static_cast<std::size_t>(kSsmConvTaps - 1 + src_t) *
+                          channels +
+                      c];
   }
 #pragma unroll
   for (std::uint32_t i = 0; i < kSsmConvTokensPerThread; ++i) {
@@ -10484,35 +10541,6 @@ void MoeEpilogueVec4F16(const __half* expert_out, const float* weights,
                      dim3(n_tokens, Blocks(dim / 4)), dim3(kThreads), 0, stream,
                      expert_out, weights, shared, gate, gate_stride, out, k,
                      dim);
-}
-
-namespace {
-__global__ void DFlashMeanStreamsKernel(const float* source, float* destination,
-                                        std::size_t size, std::uint32_t hidden,
-                                        std::uint32_t streams,
-                                        std::size_t stride) {
-  const std::size_t index = blockIdx.x * blockDim.x + threadIdx.x;
-  if (index >= size)
-    return;
-  const std::size_t row = index / hidden;
-  const std::size_t column = index % hidden;
-  float sum = 0;
-  for (std::uint32_t stream = 0; stream < streams; ++stream)
-    sum += source[(row * streams + stream) * hidden + column];
-  destination[row * stride + column] = sum / streams;
-}
-}  // namespace
-
-void DFlashMeanStreams(const float* source, float* destination,
-                       std::uint32_t rows, std::uint32_t hidden,
-                       std::uint32_t streams, std::size_t stride,
-                       hipStream_t stream) {
-  constexpr std::uint32_t threads = 256;
-  const std::size_t size = std::size_t{rows} * hidden;
-  hipLaunchKernelGGL(DFlashMeanStreamsKernel,
-                     dim3((size + threads - 1) / threads), dim3(threads), 0,
-                     stream, source, destination, size, hidden, streams,
-                     stride);
 }
 
 void MtpHidden(const float* base, const float* alt, const std::int32_t* row,

@@ -5,14 +5,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <gufo/ext/experimental/snapshot_transfer.hpp>
 #include <gufo/ext/families/qwen/draft_vocab/draft_vocab.hpp>
 #include <gufo/ext/gguf_reader.hpp>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <type_traits>
 
-#include "src/families/qwen/dflash/dflash.hpp"
-#include "src/families/qwen/draft_vocab/draft_vocab.hpp"
 #include "src/models/qwen38_flash_next/continuation_hooks.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/device_model.hpp"
 #include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
@@ -82,6 +82,29 @@ std::uint64_t SessionSnapshotHostBytes(std::uint32_t token_count,
          std::uint64_t{vocab_size} * sizeof(float);
 }
 
+/// The request's grammar for FitDflash2Block.
+struct SamplerGrammar {
+  sampling::SamplerState state;
+  [[nodiscard]] bool Allows(std::int32_t token) const {
+    return token >= 0 &&
+           state.AllowsToken(static_cast<sampling::TokenId>(token));
+  }
+  void Accept(std::int32_t token) {
+    state.Accept(static_cast<sampling::TokenId>(token));
+  }
+};
+
+/// FitDflash2Block for a request with a grammar (tool calls, JSON);
+/// `sampler` has not yet accepted the anchor.
+void ConstrainDflash2Drafts(Dflash2::Request& rq,
+                            const sampling::SamplerState& sampler) {
+  if (!rq.constrained || rq.n == 0)
+    return;
+  SamplerGrammar grammar{sampler};
+  grammar.Accept(rq.anchor);
+  FitDflash2Block(rq, grammar);
+}
+
 }  // namespace
 
 Model::~Model() = default;
@@ -106,17 +129,14 @@ std::shared_ptr<Model> Model::Load(
     AssignError(error_msg, "draft token limit must be positive");
     return nullptr;
   }
-  if (!options.mtp_model_path.empty() &&
+  if (!options.mtp_model_path.empty() && !options.dflash_model_path.empty()) {
+    AssignError(error_msg, "MTP and DFlash2 drafters are exclusive");
+    return nullptr;
+  }
+  if ((!options.mtp_model_path.empty() || !options.dflash_model_path.empty()) &&
       options.max_draft_tokens > kMaxMtpDraftTokens) {
     AssignError(error_msg,
                 "Flash-Next MTP supports at most seven draft tokens");
-    return nullptr;
-  }
-  if (!options.dflash_model_path.empty() &&
-      (!options.mtp_model_path.empty() || options.max_draft_tokens > 7)) {
-    AssignError(
-        error_msg,
-        "Flash-Next DFlash2 requires one drafter and at most seven proposals");
     return nullptr;
   }
   if (weights && !options.dflash_model_path.empty()) {
@@ -203,7 +223,7 @@ std::shared_ptr<Model> Model::Load(
          !m->device_->UseDraftSource(rocm::FromTensor(head), error_msg)))
       return nullptr;
   }
-  if (m->mtp_weights_ &&
+  if ((m->mtp_weights_ || !options.dflash_model_path.empty()) &&
       m->device_->output().rows > speculative::kDraftVocabPrefix) {
     std::vector<std::int32_t> specials;
     for (std::uint32_t id = speculative::kDraftVocabPrefix;
@@ -212,7 +232,13 @@ std::shared_ptr<Model> Model::Load(
         specials.push_back(static_cast<std::int32_t>(id));
     // A vocabulary with more special tokens than table rows drafts over the
     // full head.
-    if (specials.size() < speculative::kDraftVocabExtraRows) {
+    if (specials.size() < speculative::kDraftVocabExtraRows &&
+        !m->mtp_weights_) {
+      // DFlash2 (Dflash2::Target::prefix): the drafter keeps the tables.
+      m->draft_specials_ = static_cast<std::uint32_t>(specials.size());
+      m->d2_specials_ = std::move(specials);
+      m->d2_subset_ = true;
+    } else if (specials.size() < speculative::kDraftVocabExtraRows) {
       m->draft_specials_ = static_cast<std::uint32_t>(specials.size());
       if (!m->device_->SetDraftVocab(speculative::kDraftVocabPrefix,
                                      std::move(specials), error_msg))
@@ -221,43 +247,47 @@ std::shared_ptr<Model> Model::Load(
     }
   }
   if (!options.dflash_model_path.empty()) {
-    auto draft =
-        core::GgufReader::OpenFile(options.dflash_model_path, error_msg);
-    if (!draft)
-      return nullptr;
-    const auto tensor = [](const rocm::DeviceTensor& t) {
-      return QwenTensorRef{t.data, t.type, std::size_t{t.rows} * t.cols};
-    };
-    m->dflash_model_ = hip::QwenDFlashGpuModel::Create(
-        std::move(draft),
-        {m->tokenizer_, tensor(m->device_->token_embd()),
-         tensor(m->device_->output()), c.hidden_size, c.vocab_size,
-         c.num_layers},
-        error_msg);
-    if (!m->dflash_model_)
-      return nullptr;
-    if (options.max_context > m->dflash_model_->GetConfig().context_length ||
-        c.rope_scaling.Enabled()) {
+    const auto& embd = m->device_->token_embd();
+    const auto& head = m->device_->output();
+    if ((embd.type != core::GgmlType::kQ8_0 &&
+         embd.type != core::GgmlType::kIQ4_XS) ||
+        (head.type != core::GgmlType::kQ8_0 &&
+         head.type != core::GgmlType::kQ6_K) ||
+        embd.format_state != nullptr || head.format_state != nullptr ||
+        embd.cols != 2560 || head.cols != 2560) {
       AssignError(error_msg,
-                  "Flash-Next DFlash2 requires a context within the draft's "
-                  "native limit");
+                  "DFlash2 needs a Q8_0 or IQ4_XS embedding and a Q8_0 or Q6_K "
+                  "output head");
       return nullptr;
     }
+    m->dflash_ = Dflash2::Open(
+        options.dflash_model_path,
+        {.token_embd = embd.data,
+         .output = head.data,
+         .vocab = static_cast<int>(c.vocab_size),
+         .embedding_type = static_cast<int>(embd.type),
+         .output_type = static_cast<int>(head.type),
+         .prefix = m->d2_subset_
+                       ? static_cast<int>(speculative::kDraftVocabPrefix)
+                       : 0},
+        error_msg);
+    if (!m->dflash_)
+      return nullptr;
   }
   rocm::Executor::Options exec;
-  if (m->dflash_model_)
-    exec.dflash_layers = m->dflash_model_->GetDFlashConfig().target_layer_ids;
   exec.max_batch = std::min(kWidePrefillChunkTokens + kPrefillTailTokens,
                             options.max_context);
   exec.narrow_batch = m->PrefillThroughCapacity();
   exec.max_logit_rows =
-      (m->mtp_weights_ || m->dflash_model_)
+      m->mtp_weights_ || m->dflash_
           ? static_cast<std::uint32_t>(std::min<std::uint64_t>(
                 exec.max_batch, std::uint64_t{options.max_draft_tokens} + 1))
           : 1;
   exec.max_speculative = exec.max_logit_rows;
   exec.max_context = options.max_context;
   exec.stages = m->stages_.get();
+  if (m->dflash_)
+    exec.dflash2_layers = Dflash2::TargetLayers();
   m->executor_ =
       rocm::Executor::Create(*m->device_, m->ngram_.get(), exec, error_msg);
   if (!m->executor_) {
@@ -273,10 +303,7 @@ std::unique_ptr<Session> Model::CreateSession(core::SessionMode mode,
     AssignError(error_msg, "session context is outside the model limits");
     return nullptr;
   }
-  const bool dflash = HasDFlash() && mode == core::SessionMode::kSpeculative;
-  auto native = executor_->CreateSession(
-      dflash ? core::SessionMode::kAutoregressive : mode, max_context,
-      error_msg);
+  auto native = executor_->CreateSession(mode, max_context, error_msg);
   if (!native) {
     return nullptr;
   }
@@ -291,20 +318,12 @@ std::unique_ptr<Session> Model::CreateSession(core::SessionMode mode,
       return nullptr;
     }
   }
-  auto result = std::unique_ptr<Session>(
+  std::unique_ptr<Session> session(
       new Session(shared_from_this(), std::move(native)));
-  if (dflash) {
-    result->dflash_ = hip::QwenDFlashGpuDraftBackend::Create(
-        dflash_model_,
-        {.max_context = max_context,
-         .max_draft_tokens = options_.max_draft_tokens,
-         .policy = options_.dflash_policy,
-         .greedy_confidence_cutoff = 0.7F},
-        error_msg);
-    if (!result->dflash_)
-      return nullptr;
-  }
-  return result;
+  if (mode == core::SessionMode::kSpeculative && dflash_ &&
+      !dflash_->NewState(&session->d2_, error_msg))
+    return nullptr;
+  return session;
 }
 
 std::vector<std::int32_t> Model::Tokenize(std::string_view text) const {
@@ -337,14 +356,10 @@ std::uint32_t Model::VocabSize() const noexcept {
 }
 
 std::uint32_t Model::PrefillCapacity() const noexcept {
-  return std::min(HasDFlash() ? dflash_model_->GetDFlashConfig().sliding_window
-                              : prefill_chunk_,
-                  options_.max_context);
+  return std::min(prefill_chunk_, options_.max_context);
 }
 
 std::uint32_t Model::PrefillThroughCapacity() const noexcept {
-  if (HasDFlash())
-    return PrefillCapacity();
   return std::min(prefill_chunk_ + kPrefillTailTokens, options_.max_context);
 }
 
@@ -425,23 +440,7 @@ const Config& Model::config() const noexcept {
 }
 
 std::size_t Model::ResidentBytes() const noexcept {
-  return device_->resident_bytes() + (vision_ ? vision_->ResidentBytes() : 0) +
-         (HasDFlash() ? dflash_model_->GetPackedWeightBytes() : 0);
-}
-
-std::size_t Model::DFlashStateBytes(std::uint32_t context) const {
-  return HasDFlash() ? hip::QwenDFlashGpuExecutor::EstimateMemoryUsage(
-                           *dflash_model_, context)
-                           .TotalBytes()
-                     : 0;
-}
-
-std::size_t Model::DFlashCacheBytes(std::uint32_t context) const {
-  return HasDFlash()
-             ? sizeof(std::uint64_t) +
-                   hip::QwenDFlashGpuDraftBackend::CommittedSnapshotCapacity(
-                       *dflash_model_, context)
-             : 0;
+  return device_->resident_bytes() + (vision_ ? vision_->ResidentBytes() : 0);
 }
 
 std::size_t Model::SessionBytes(core::SessionMode mode,
@@ -451,36 +450,23 @@ std::size_t Model::SessionBytes(core::SessionMode mode,
                                         3 * sizeof(std::int32_t)) +
                     64
               : 0;
-  const bool dflash = HasDFlash() && mode == core::SessionMode::kSpeculative;
-  return executor_->SessionBytes(
-             dflash ? core::SessionMode::kAutoregressive : mode, context,
-             mode == core::SessionMode::kSpeculative
-                 ? executor_->max_speculative() - 1
-                 : 0) +
-         vision + (dflash ? DFlashStateBytes(context) : 0);
+  return executor_->SessionBytes(mode, context,
+                                 mode == core::SessionMode::kSpeculative
+                                     ? executor_->max_speculative() - 1
+                                     : 0) +
+         vision +
+         (mode == core::SessionMode::kSpeculative && dflash_
+              ? Dflash2::StateBytes()
+              : 0);
 }
 
 std::size_t Model::DemandMappedBytes(core::SessionMode mode,
                                      std::uint32_t context) const {
-  return executor_->DemandMappedBytes(
-      HasDFlash() && mode == core::SessionMode::kSpeculative
-          ? core::SessionMode::kAutoregressive
-          : mode,
-      context);
+  return executor_->DemandMappedBytes(mode, context);
 }
 
 std::size_t Model::DeferredScratchBytes() const {
-  auto bytes = executor_->DeferredScratchBytes();
-  if (HasDFlash() && DecodeConcurrency() >= 2) {
-    const auto one = hip::QwenDFlashGpuExecutor::EstimateMemoryUsage(
-        *dflash_model_, MaxContext(), 1);
-    const auto two = hip::QwenDFlashGpuExecutor::EstimateMemoryUsage(
-        *dflash_model_, MaxContext(), 2);
-    // The model may coordinate a width-two cycle on either live executor.
-    bytes += DecodeConcurrency() *
-             (two.temporary_scratch_bytes - one.temporary_scratch_bytes);
-  }
-  return bytes;
+  return executor_->DeferredScratchBytes();
 }
 
 void Model::LimitCopyRows(std::uint32_t rows) noexcept {
@@ -489,8 +475,7 @@ void Model::LimitCopyRows(std::uint32_t rows) noexcept {
 
 void Model::SetPrefillYield(std::size_t groups,
                             std::function<void()> yield) const {
-  // DFlash2 reads the shared feature taps after the pass completes.
-  if (groups < 2 || !yield || HasDFlash()) {
+  if (groups < 2 || !yield) {
     executor_->SetLayerHook({}, {});
     return;
   }
@@ -503,8 +488,7 @@ std::shared_ptr<mem::StateAccount> Session::StateAccount() const {
 }
 
 std::size_t Session::AllocatedBytes() const noexcept {
-  return session_->AllocatedBytes() +
-         (dflash_ ? dflash_->GetMemoryUsage().TotalBytes() : 0);
+  return session_->AllocatedBytes();
 }
 
 NgramTotals Session::NgramRowTotals() const noexcept {
@@ -546,19 +530,23 @@ bool Session::SyncDraftVocab(std::string* error_msg) {
                               error_msg);
 }
 
-Session::~Session() = default;
+Session::~Session() {
+  Dflash2::FreeState(d2_);
+}
 
 void Session::ResetDraftPolicy() {
   if (continuation_hooks_)
     continuation_hooks_->BeforeExecution();
   draft_length_.Reset();
-  if (dflash_)
-    dflash_->BeginRequest();
   // A fully reused prompt can start decoding without SyncImpl. It still
   // starts a new request: do not inherit a copy cursor or widen its first step.
   lookup_.BeginRequest();
   copy_rows_ = 0;
   copy_streak_ = 0;
+  copy_trust_ = 1.0F;
+  // Sampled widths learn within the request only: a seeded request replays
+  // the same widths, and so the same text, whatever ran before it.
+  d2_cal_sampled_ = Dflash2Calibration{true};
 }
 
 std::uint32_t Session::Position() const noexcept {
@@ -577,13 +565,12 @@ void Session::ResetImpl(bool reuse_mtp) {
     continuation_hooks_->BeforeReset();
   valid_ = false;
   session_->Reset(reuse_mtp);
-  if (dflash_)
-    dflash_->Reset();
   tokens_.clear();
   ForgetDraftVocab();
   lookup_.Clear();
   hidden_base_ = 0;
   draft_length_.Reset();
+  d2_.first = d2_.valid = d2_.pending = 0;
   model_->executor_->MtpRewind(*session_, 0);
   if (continuation_hooks_)
     continuation_hooks_->AfterReset();
@@ -630,17 +617,21 @@ std::uint64_t Session::SnapshotBytes() const {
                                   model_->VocabSize(),
                                   ImageIdentity(tokens_.size()).size()) +
          model_->executor_->SnapshotBytes(*session_, KeptHiddenRows()) +
-         (dflash_ && !tokens_.empty()
-              ? hip::QwenDFlashGpuDraftBackend::CommittedSnapshotCapacity(
-                    *model_->dflash_model_, Position())
-              : 0);
+         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
+                            Dflash2::LiveWindow(d2_).header.rows *
+                                Dflash2::kWindowRowBytes
+                      : 0);
 }
 
 std::uint64_t Session::PrefillCheckpointBytes(std::uint32_t position) const {
-  if (dflash_ || !session_->VisionLayout().images.empty())
+  if (!session_->VisionLayout().images.empty())
     return 0;
   return SessionSnapshotHostBytes(position, model_->VocabSize(), 0) +
-         model_->executor_->PrefillCheckpointBytes(*session_, position);
+         model_->executor_->PrefillCheckpointBytes(*session_, position) +
+         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
+                            std::min<std::size_t>(position, Dflash2::kWindow) *
+                                Dflash2::kWindowRowBytes
+                      : 0);
 }
 
 std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
@@ -659,22 +650,31 @@ std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
 std::unique_ptr<SessionSnapshot> Session::SaveSnapshotImpl(
     const rocm::Session& state, std::span<const std::int32_t> tokens,
     std::span<const float> logits, std::uint32_t hidden_rows,
-    std::string* error_msg, SnapshotMode mode) const {
+    std::string* error_msg, SnapshotMode mode,
+    const rocm::PrefillCheckpoint* checkpoint) const {
   const auto token_count = static_cast<std::uint32_t>(tokens.size());
   const auto identity = ImageIdentity(token_count);
   const std::uint64_t executor_bytes =
       model_->executor_->SnapshotBytes(state, hidden_rows);
   const std::uint64_t host_bytes = SessionSnapshotHostBytes(
       token_count, model_->VocabSize(), identity.size());
-  std::unique_ptr<speculative::IDraftBackendSnapshot> draft_snapshot;
+  Dflash2::Window window;
   std::size_t draft_bytes = 0;
-  if (dflash_) {
-    if (dflash_->GetInjectedContextLength() != token_count) {
-      AssignError(error_msg, "DFlash2 snapshot needs a synced draft frontier");
+  if (D2Enabled()) {
+    if (checkpoint) {
+      window.header.end = token_count;
+      window.header.rows = checkpoint->dflash_rows;
+      window.data[0] = checkpoint->dflash_window;
+      window.bytes[0] = window.header.rows * Dflash2::kWindowRowBytes;
+    } else {
+      window = Dflash2::LiveWindow(d2_);
+    }
+    if (window.header.end != token_count) {
+      AssignError(error_msg,
+                  "DFlash2 snapshot frontier does not match the target");
       return nullptr;
     }
-    draft_snapshot = dflash_->Snapshot();
-    draft_bytes = draft_snapshot->PersistentPayloadBytes();
+    draft_bytes = sizeof(window.header) + window.bytes[0] + window.bytes[1];
   }
   std::unique_ptr<SessionSnapshot> snapshot(
       new SessionSnapshot(host_bytes + executor_bytes + draft_bytes));
@@ -710,9 +710,26 @@ std::unique_ptr<SessionSnapshot> Session::SaveSnapshotImpl(
           snapshot->data_)) {
     return nullptr;
   }
-  if (draft_snapshot)
-    (void)draft_snapshot->SerializePersistent(
-        std::span(out + executor_bytes, draft_bytes));
+  if (draft_bytes != 0) {
+    auto* dest = out + executor_bytes;
+    std::memcpy(dest, &window.header, sizeof(window.header));
+    dest += sizeof(window.header);
+    try {
+      if (!checkpoint)
+        Dflash2::AwaitStored(d2_);
+      gufo::hip::SnapshotTransfer transfer;
+      for (std::size_t i = 0; i < window.bytes.size(); ++i) {
+        if (window.bytes[i] != 0) {
+          transfer.Enqueue(dest, window.data[i], window.bytes[i]);
+          dest += window.bytes[i];
+        }
+      }
+      transfer.Finish();
+    } catch (const std::exception& error) {
+      AssignError(error_msg, error.what());
+      return nullptr;
+    }
+  }
   return snapshot;
 }
 
@@ -760,11 +777,27 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
       header.token_count > ContextSize() ||
       (header.image_identity_bytes != 0 && header.image_identity_bytes != 32) ||
       host_bytes > payload.size() ||
-      header.executor_bytes > payload.size() - host_bytes ||
-      (dflash_ == nullptr) !=
-          (payload.size() - host_bytes == header.executor_bytes)) {
+      header.executor_bytes > payload.size() - host_bytes) {
     AssignError(error_msg, "session snapshot does not fit this session");
     return false;
+  }
+  const auto draft = payload.subspan(host_bytes + header.executor_bytes);
+  Dflash2::WindowHeader window{};
+  if (!draft.empty()) {
+    if (!D2Enabled() || draft.size() < sizeof(window)) {
+      AssignError(error_msg, "invalid DFlash2 snapshot trailer");
+      return false;
+    }
+    std::memcpy(&window, draft.data(), sizeof(window));
+    if (window.magic != Dflash2::kWindowMagic ||
+        window.end != header.token_count ||
+        window.rows >
+            std::min<std::size_t>(header.token_count, Dflash2::kWindow) ||
+        draft.size() !=
+            sizeof(window) + window.rows * Dflash2::kWindowRowBytes) {
+      AssignError(error_msg, "invalid DFlash2 snapshot window");
+      return false;
+    }
   }
   auto restored_policy = draft_length_;
   if (!restored_policy.Restore(header.draft_policy)) {
@@ -822,24 +855,26 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
     AssignError(error_msg, "session snapshot positions are inconsistent");
     return false;
   }
-  if (dflash_) {
-    try {
-      dflash_->RestorePersistentSnapshot(
-          payload.subspan(host_bytes + header.executor_bytes));
-      if (dflash_->GetInjectedContextLength() != info.position)
-        throw std::invalid_argument(
-            "DFlash2 snapshot positions are inconsistent");
-    } catch (const std::exception& e) {
-      Reset();
-      AssignError(error_msg, e.what());
-      return false;
-    }
-  }
   tokens_ = std::move(tokens);
   ForgetDraftVocab();
   lookup_.Restore(header.lookup);
   logits_ = std::move(logits);
   hidden_base_ = info.position - info.hidden_rows;
+  d2_.first = d2_.valid = info.position;
+  d2_.pending = 0;
+  if (window.rows != 0) {
+    try {
+      gufo::hip::SnapshotTransfer transfer;
+      transfer.Copy(d2_.restore, draft.data() + sizeof(window),
+                    draft.size() - sizeof(window), hipMemcpyHostToDevice);
+    } catch (const std::exception& error) {
+      Reset();
+      AssignError(error_msg, error.what());
+      return false;
+    }
+    d2_.pending = window.rows;
+    d2_.pending_end = info.position;
+  }
   draft_token_ = 0;
   draft_length_ = restored_policy;
   stats_ = {};
@@ -1014,7 +1049,7 @@ bool Session::Feed(std::span<const std::int32_t> tokens, std::string* error_msg,
       // first boundary and capture the live session there instead:
       // split-pass rows are the same as in-pass rows.
       if (last_boundary > next_boundary &&
-          (dflash_ || !exec.ReservePrefillCheckpoint(*session_))) {
+          !exec.ReservePrefillCheckpoint(*session_)) {
         n = boundaries[next_boundary] - tokens_.size();
         last_boundary = next_boundary + 1;
         live = true;
@@ -1062,12 +1097,22 @@ bool Session::Feed(std::span<const std::int32_t> tokens, std::string* error_msg,
         rest.size() <= exec.pass_rows() ? std::size_t{exec.pass_rows()}
                                         : model_->PassChunk(),
         rest.size()));
+    if (D2Enabled())
+      exec.ClearDflashFeatures(prefill);
     if (!exec.Forward(*session_, chunk_rows, 1, logits_.data(), mode, error_msg,
                       views, next)) {
       return false;
     }
-    if (!CommitDFlash(static_cast<std::uint32_t>(tokens_.size()), n, error_msg))
+    for (auto* view : views)
+      D2CheckpointWindow(*view, tokens_.size());
+    // The checkpoints' consumers read (and release) their storage beside
+    // this stream: their windows must be written first.
+    if (D2Enabled() && !views.empty() &&
+        hipStreamSynchronize(exec.stream()) != hipSuccess) {
+      AssignError(error_msg, "DFlash2 checkpoint window failed");
       return false;
+    }
+    D2Commit(prefill, tokens_.size(), static_cast<std::uint32_t>(n));
     const auto kept = !views.empty() && views.back()->tokens < n
                           ? n - views.back()->tokens
                           : n;
@@ -1088,7 +1133,7 @@ bool Session::Feed(std::span<const std::int32_t> tokens, std::string* error_msg,
             capture ? std::span<const float>(capture->logits)
                     : std::span<const float>(logits_),
             capture ? capture->hidden_rows : KeptHiddenRows(), error_msg,
-            SnapshotMode::kBorrowed);
+            SnapshotMode::kBorrowed, capture);
         if (capture_ms)
           *capture_ms += std::chrono::duration<double, std::milli>(
                              std::chrono::steady_clock::now() - started)
@@ -1197,6 +1242,8 @@ bool Session::SyncImpl(
   lookup_.BeginRequest();
   copy_rows_ = 0;
   copy_streak_ = 0;
+  copy_trust_ = 1.0F;
+  d2_cal_sampled_ = Dflash2Calibration{true};
   if (!valid_)
     Reset();
   // Recurrent state cannot be rewound, so any divergence restarts the
@@ -1240,8 +1287,6 @@ bool Session::Evaluate(std::int32_t token, std::string* error_msg) {
 }
 
 struct Session::PendingDecode {
-  std::uint32_t feature_offset{};
-  bool dflash{false};
   std::vector<std::int32_t> chain;
   std::vector<MtpProposal> proposals;
   std::uint32_t base{0};
@@ -1272,6 +1317,13 @@ struct Session::PendingDecode {
   std::uint32_t policy_concurrency{0};
   /// A copy-only cycle here may verify more than max_speculative() rows.
   bool wide{false};
+  /// DFlash2 proposes this cycle's drafts (D2Append); their positions'
+  /// top-candidate probabilities feed the acceptance calibration.
+  bool d2{false};
+  std::uint32_t d2_drafts{0};
+  std::array<float, Dflash2::kMaxDraft> d2_top{};
+  /// The session's first row in a batched pass (DecodeBatchImpl).
+  std::uint32_t batch_offset{0};
 };
 
 bool Session::GateStops(const PendingDecode& pending) {
@@ -1293,7 +1345,8 @@ void Session::AppendDraft(PendingDecode& pending) {
 }
 
 bool Session::AppendLookup(PendingDecode& pending, bool stop_at_eos,
-                           std::size_t minimum, bool require_resume) {
+                           std::size_t minimum, bool require_resume,
+                           bool long_match) {
   const auto cap = pending.lookup_cap;
   if (pending.chain.size() >= cap) {
     return false;
@@ -1301,21 +1354,35 @@ bool Session::AppendLookup(PendingDecode& pending, bool stop_at_eos,
   if (stop_at_eos && model_->IsStopToken(pending.chain.back())) {
     return false;
   }
-  const auto match = lookup_.Find(
-      tokens_, pending.chain,
-      pending.sampled ? speculative::PromptLookup<>::kSampledMinMatch
-                      : speculative::PromptLookup<>::kMinMatch,
-      require_resume);
+  const auto match =
+      lookup_.Find(tokens_, pending.chain,
+                   pending.sampled || long_match
+                       ? speculative::PromptLookup<>::kSampledMinMatch
+                       : speculative::PromptLookup<>::kMinMatch,
+                   require_resume);
   if (match.length == 0) {
     return false;
   }
-  const std::size_t available = std::min(cap - pending.chain.size(),
-                                         lookup_.IndexedTokens() - match.start);
+  // A source that ends where the context does repeats it with period
+  // context - match.start: past the committed history, the copy continues
+  // from the chain and its own proposals. Within a repeated token or short
+  // cycle (padding, separators) the newest, longest match is one period
+  // back; capped at the history, it copied one period a cycle and never
+  // reached the copy-first or wide-copy widths. A sampled request indexes
+  // only its prompt, and its copies stay within that source.
+  const std::size_t history = tokens_.size();
+  const std::size_t indexed = lookup_.IndexedTokens();
+  const std::size_t room = cap - pending.chain.size();
+  const std::size_t available = pending.sampled || indexed < history
+                                    ? std::min(room, indexed - match.start)
+                                    : room;
   if (available < minimum)
     return false;
   std::size_t count = 0;
   for (; count < available; ++count) {
-    const std::int32_t token = tokens_[match.start + count];
+    const std::size_t at = match.start + count;
+    const std::int32_t token =
+        at < history ? tokens_[at] : pending.chain[at - history];
     pending.chain.push_back(token);
     if (pending.sampled) {
       // A point-mass proposal: accepted with the target's p(token), and a
@@ -1337,6 +1404,257 @@ bool Session::AppendLookup(PendingDecode& pending, bool stop_at_eos,
   pending.lookup_start = match.start;
   pending.width = pending.chain.size();
   return count != 0;
+}
+
+void Session::D2Commit(bool prompt, std::size_t pos0, std::uint32_t keep,
+                       std::uint32_t offset) {
+  if (!D2Enabled() || keep == 0)
+    return;
+  auto& exec = *model_->executor_;
+  model_->dflash_->Rebuild(exec.stream(), d2_);
+  const auto f = exec.LastDflashFeatures(prompt);
+  // the captured range holding the last kept row, from its start
+  const std::uint32_t end = offset + keep;
+  const rocm::Executor::DflashRange* range = nullptr;
+  for (std::uint32_t i = 0; i < f.count; ++i)
+    if (end - 1 >= f.ranges[i].first &&
+        end - 1 < f.ranges[i].first + f.ranges[i].rows)
+      range = &f.ranges[i];
+  if (f.data == nullptr || range == nullptr) {
+    // no features: the context restarts after these rows
+    d2_.first = d2_.valid = pos0 + keep;
+    return;
+  }
+  // only the last window of rows is ever read
+  const std::uint32_t lo =
+      std::max({offset, range->first,
+                end > Dflash2::kWindow
+                    ? end - static_cast<std::uint32_t>(Dflash2::kWindow)
+                    : 0U});
+  model_->dflash_->Inject(
+      exec.stream(), d2_,
+      f.data + static_cast<std::size_t>(range->row + (lo - range->first)) *
+                   Dflash2::kFeatureValues,
+      pos0 + (lo - offset), static_cast<int>(end - lo));
+}
+
+void Session::D2CheckpointWindow(rocm::PrefillCheckpoint& checkpoint,
+                                 std::size_t pos0) {
+  if (!D2Enabled() || checkpoint.dflash_window == nullptr)
+    return;
+  auto& exec = *model_->executor_;
+  model_->dflash_->Rebuild(exec.stream(), d2_);
+  const auto f = exec.LastDflashFeatures(true);
+  const std::size_t t = checkpoint.tokens;  // pass rows before the boundary
+  const std::size_t boundary = pos0 + t;
+  const std::size_t lo =
+      boundary > Dflash2::kWindow ? boundary - Dflash2::kWindow : 0;
+  // the pass's captured rows ending at the boundary
+  const rocm::Executor::DflashRange* range = nullptr;
+  for (std::uint32_t i = 0; i < f.count; ++i)
+    if (t >= 1 && t - 1 >= f.ranges[i].first &&
+        t - 1 < f.ranges[i].first + f.ranges[i].rows)
+      range = &f.ranges[i];
+  std::size_t pass_lo = boundary;  // first position from the pass's rows
+  if (range != nullptr)
+    pass_lo = std::max(lo, pos0 + range->first);
+  // older rows from the ring (the context before this pass)
+  std::size_t ring_lo = pass_lo;
+  if (pass_lo == pos0 && d2_.valid == pos0)
+    ring_lo = std::max(
+        {lo, d2_.first, pos0 > Dflash2::kWindow ? pos0 - Dflash2::kWindow : 0});
+  auto* out = static_cast<_Float16*>(checkpoint.dflash_window);
+  constexpr std::size_t kRow = Dflash2::kWindowRowBytes;
+  std::size_t at = 0;
+  for (std::size_t p = ring_lo; p < pass_lo;) {
+    const std::size_t r = p % Dflash2::kRingRows;
+    const std::size_t n = std::min(pass_lo - p, Dflash2::kRingRows - r);
+    (void)hipMemcpyAsync(reinterpret_cast<std::byte*>(out) + at * kRow,
+                         reinterpret_cast<const std::byte*>(d2_.ctx) + r * kRow,
+                         n * kRow, hipMemcpyDeviceToDevice, exec.stream());
+    at += n;
+    p += n;
+  }
+  if (range != nullptr && pass_lo < boundary) {
+    const std::size_t row = range->row + (pass_lo - pos0 - range->first);
+    model_->dflash_->Encode(exec.stream(),
+                            f.data + row * Dflash2::kFeatureValues,
+                            static_cast<int>(boundary - pass_lo),
+                            reinterpret_cast<_Float16*>(
+                                reinterpret_cast<std::byte*>(out) + at * kRow));
+    at += boundary - pass_lo;
+  }
+  checkpoint.dflash_rows = static_cast<std::uint32_t>(at);
+}
+
+bool Session::D2DraftSubset(std::int32_t anchor) {
+  if (!model_->dflash_->HasSubset())
+    return false;
+  const hipStream_t s = model_->executor_->stream();
+  if (draft_vocab_stale_ || draft_vocab_.scanned() == 0 ||
+      draft_vocab_.scanned() > tokens_.size()) {
+    draft_vocab_.Reset();
+    draft_vocab_stale_ = false;
+    Dflash2::SetTable(s, d2_, 0, model_->d2_specials_);
+  }
+  const auto common = [&](std::int32_t token) {
+    return model_->InDraftSubset(token);
+  };
+  draft_added_.clear();
+  draft_vocab_.CatchUp(tokens_, common, &draft_added_);
+  Dflash2::SetTable(s, d2_, d2_.table_count, draft_added_);
+  return draft_vocab_.Fits(anchor, common);
+}
+
+Dflash2::Request Session::D2Request(const PendingDecode& pending,
+                                    const sampling::SamplerState& sampler,
+                                    std::int32_t anchor) {
+  Dflash2::Request rq;
+  rq.st = &d2_;
+  rq.anchor = anchor;
+  rq.subset = D2DraftSubset(anchor);
+  rq.constrained = sampler.HasConstraint() || sampler.ForcedToken();
+  rq.pos = pending.base;
+  rq.n = static_cast<int>(pending.width) - 1;
+  rq.sampled = pending.sampled;
+  if (pending.sampled) {
+    const auto& cfg = sampler.config();
+    rq.temperature = cfg.temperature;
+    rq.top_p = cfg.top_p > 0 && cfg.top_p < 1 ? cfg.top_p : 1.0F;
+    rq.min_p = cfg.min_p > 0 ? cfg.min_p : 0.0F;
+    // the proposal stream's own uniforms (PrepareDecode's draft_rng)
+    std::uint64_t rng = pending.draft_rng;
+    for (auto& u : rq.u)
+      u = static_cast<float>(sampling::Uniform(&rng));
+    for (auto& u : rq.redraw)
+      u = static_cast<float>(sampling::Uniform(&rng));
+  }
+  return rq;
+}
+
+void Session::D2Append(PendingDecode& pending, const Dflash2::Request& rq,
+                       int width, bool stop_at_eos) {
+  pending.d2_drafts = 0;
+  for (int j = 0; j < width && j < rq.n; ++j) {
+    const std::int32_t token = rq.tokens[j];
+    pending.chain.push_back(token);
+    pending.d2_top[pending.d2_drafts++] = rq.top[j];
+    if (pending.sampled) {
+      MtpProposal proposal;
+      proposal.size = Dflash2::kTopK;
+      for (int c = 0; c < Dflash2::kTopK; ++c) {
+        proposal.ids[c] = static_cast<sampling::TokenId>(rq.ids[j][c]);
+        proposal.probabilities[c] =
+            static_cast<float>(rq.mass[j][c]) / static_cast<float>(1U << 24);
+      }
+      proposal.token = static_cast<sampling::TokenId>(token);
+      proposal.probability = rq.confidence[j];
+      pending.proposals.push_back(proposal);
+      pending.draft_sampler->Accept(proposal.token);
+    }
+    if (stop_at_eos && model_->IsStopToken(token))
+      break;
+  }
+  pending.width = pending.chain.size();
+  // copies may continue a fully drafted chain
+  if (pending.chain.size() < pending.lookup_cap &&
+      !(stop_at_eos && model_->IsStopToken(pending.chain.back())))
+    (void)AppendLookup(pending, stop_at_eos);
+  // without drafts the anchor decodes as an ordinary step
+  pending.speculative = pending.chain.size() > 1;
+}
+
+void Session::D2ProposeBatch(std::span<const DecodeRequest> requests,
+                             std::vector<PendingDecode>& pending) {
+  std::array<Dflash2::Request, Dflash2::kMaxSessions> rq{};
+  std::array<std::size_t, Dflash2::kMaxSessions> who{};
+  int n = 0;
+  int fixed_rows = 0, fixed_sessions = 0;
+  for (std::size_t i = 0; i < requests.size(); ++i) {
+    auto& p = pending[i];
+    auto& session = *requests[i].session;
+    if (p.chain.empty())
+      continue;
+    if (!p.d2 || p.chain.size() != 1 || p.width < 2 ||
+        session.session_->Cancelled()) {
+      if (p.d2) {  // nothing to propose: the chain stays as it is
+        p.width = p.chain.size();
+        p.speculative = p.chain.size() > 1;
+      }
+      fixed_rows += static_cast<int>(p.chain.size());
+      ++fixed_sessions;
+      continue;
+    }
+    who[n] = i;
+    rq[n++] = session.D2Request(p, *requests[i].sampler, p.chain.front());
+  }
+  if (n == 0)
+    return;
+  // Every session proposes its whole block: the joint widths use them
+  // (capping eight sessions at four drafts each cost 0.8%, at two 3.5%).
+  // Greedy sessions share one drafter pass. A batched pass rounds unlike a
+  // single one, and a sampled session's drafts decide its text, so each
+  // sampled session drafts alone: a seeded request replays in any batch.
+  std::array<int, Dflash2::kMaxSessions> order{};
+  std::iota(order.begin(), order.begin() + n, 0);
+  const int shared = static_cast<int>(
+      std::stable_partition(order.begin(), order.begin() + n,
+                            [&](int g) { return !rq[g].sampled; }) -
+      order.begin());
+  {
+    const auto unsorted = rq;
+    const auto unsorted_who = who;
+    for (int g = 0; g < n; ++g) {
+      rq[g] = unsorted[order[g]];
+      who[g] = unsorted_who[order[g]];
+    }
+  }
+  auto& model = *requests.front().session->model_;
+  if (shared != 0)
+    model.dflash_->Propose(model.executor_->stream(),
+                           std::span(rq).first(shared));
+  for (int g = shared; g < n; ++g)
+    model.dflash_->Propose(model.executor_->stream(), std::span(&rq[g], 1));
+  for (int g = 0; g < n; ++g)
+    ConstrainDflash2Drafts(rq[g], *requests[who[g]].sampler);
+  // A sampled session's width depends on its own drafts alone, as when it
+  // decodes alone: a seeded request then replays the same text in any batch.
+  // Its rows are fixed rows of the greedy sessions' joint widths.
+  std::array<int, Dflash2::kMaxSessions> widths{}, greedy{};
+  int joint = 0;
+  for (int g = 0; g < n; ++g) {
+    const auto& p = pending[who[g]];
+    if (!p.sampled) {
+      greedy[joint++] = g;
+      continue;
+    }
+    widths[g] = ChooseDflash2Width(rq[g].top.data(), rq[g].n,
+                                   requests[who[g]].session->d2_cal_sampled_,
+                                   p.base, Dflash2Costs::Draft(1), false);
+    fixed_rows += 1 + widths[g];
+    ++fixed_sessions;
+  }
+  if (joint != 0) {
+    std::array<const float*, Dflash2::kMaxSessions> conf{};
+    std::array<int, Dflash2::kMaxSessions> count{}, joint_widths{};
+    std::array<const Dflash2Calibration*, Dflash2::kMaxSessions> cal{};
+    std::uint32_t context = 0;
+    for (int j = 0; j < joint; ++j) {
+      const int g = greedy[j];
+      conf[j] = rq[g].top.data();
+      count[j] = rq[g].n;
+      cal[j] = &requests[who[g]].session->d2_cal_;
+      context = std::max<std::uint32_t>(context, pending[who[g]].base);
+    }
+    ChooseDflash2BatchWidths(joint, conf.data(), count.data(), cal.data(),
+                             context, Dflash2Costs::Draft(n), true,
+                             joint_widths.data(), fixed_rows, fixed_sessions);
+    for (int j = 0; j < joint; ++j)
+      widths[greedy[j]] = joint_widths[j];
+  }
+  for (int g = 0; g < n; ++g)
+    requests[who[g]].session->D2Append(pending[who[g]], rq[g], widths[g],
+                                       requests[who[g]].stop_at_eos);
 }
 
 bool Session::PrepareDecode(const DecodeRequest& request,
@@ -1386,6 +1704,10 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   // planned greedy batch keeps the planned width as its cap. The controller
   // still backs off to AR.
   std::uint32_t drafts = 0;
+  const bool d2 = D2Enabled() && cap > 1;
+  if (d2)  // propose the full block; the policy picks the width after
+    drafts = std::min<std::uint32_t>(static_cast<std::uint32_t>(cap - 1),
+                                     model_->options_.max_draft_tokens);
   if (MtpEnabled() && cap > 1) {
     drafts = batch_drafts ? std::min<std::uint32_t>(*batch_drafts, cap - 1)
                           : draft_length_.Choose(
@@ -1396,7 +1718,7 @@ bool Session::PrepareDecode(const DecodeRequest& request,
       drafts = std::min<std::uint32_t>(static_cast<std::uint32_t>(cap - 1),
                                        model_->options_.max_draft_tokens);
   }
-  const std::size_t width = MtpEnabled() && cap > 1 ? 1 + drafts : cap;
+  const std::size_t width = (MtpEnabled() || d2) && cap > 1 ? 1 + drafts : cap;
   if (width == 0) {
     result->stop = true;
     return true;
@@ -1411,17 +1733,7 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   }
   if (anchor_logprobs)
     result->logprobs.push_back(std::move(*anchor_logprobs));
-  if (dflash_ && width > 1) {
-    pending->base = static_cast<std::uint32_t>(tokens_.size());
-    if (defer_head) {
-      pending->chain = {anchor};
-      pending->width = width;
-      return true;
-    }
-    return PrepareDFlash(*pending, sampler, anchor,
-                         static_cast<std::uint32_t>(width - 1));
-  }
-  if (!MtpEnabled() || width < 2) {
+  if ((!MtpEnabled() && !d2) || width < 2) {
     if (MtpEnabled() && !defer_head &&
         !DraftCatchUp(anchor, false, error_msg)) {
       return false;
@@ -1488,10 +1800,32 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   // established its source and a full sampled match still holds. New or
   // short matches retain the neural proposal: replacing it based only on
   // shared syntax previously regressed an identical Pi code write by 9%.
-  if (AppendLookup(*pending, stop_at_eos, 3, sampled)) {
-    return defer_head || DraftCatchUp(anchor, false, error_msg);
+  // DFlash2's drafts are cheap and good: once the request's copies mostly
+  // fail (copy_trust_), a new 12..23-token match no longer displaces them
+  // (thinking-heavy copy prompts +5.5%; resumed copies keep their rule).
+  if (AppendLookup(*pending, stop_at_eos, 3, sampled,
+                   d2 && copy_trust_ < 0.5F)) {
+    return defer_head || d2 || DraftCatchUp(anchor, false, error_msg);
   }
   pending->lookup_cap = std::min(pending->lookup_cap, cap);
+  if (d2) {
+    pending->d2 = true;
+    pending->gated = false;
+    model_->dflash_->Rebuild(exec.stream(), d2_);
+    // A restored or reused context without drafter rows restarts it here.
+    if (!Dflash2::Ready(d2_, base))
+      d2_.first = d2_.valid = base;
+    if (defer_head)
+      return true;
+    Dflash2::Request rq = D2Request(*pending, sampler, anchor);
+    model_->dflash_->Propose(exec.stream(), std::span(&rq, 1));
+    ConstrainDflash2Drafts(rq, sampler);
+    const auto& cal = sampled ? d2_cal_sampled_ : d2_cal_;
+    const int w = ChooseDflash2Width(rq.top.data(), rq.n, cal, base,
+                                     Dflash2Costs::Draft(1), !sampled);
+    D2Append(*pending, rq, w, stop_at_eos);
+    return true;
+  }
   if (allow_subset && !SyncDraftVocab(error_msg))
     return false;
   pending->draft_subset = allow_subset && model_->draft_subset_ &&
@@ -1543,101 +1877,6 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   return true;
 }
 
-bool Session::CommitDFlash(std::uint32_t position, std::uint32_t count,
-                           std::string* error_msg, std::uint32_t first) {
-  if (!dflash_)
-    return true;
-  const auto rows = model_->executor_->DFlashFeatures(first + count);
-  const auto stride =
-      std::size_t{model_->config().hidden_size} *
-      model_->dflash_model_->GetDFlashConfig().target_layer_ids.size();
-  if (rows.size() != (std::size_t{first} + count) * stride ||
-      !dflash_->AppendDeviceContext(rows.subspan(std::size_t{first} * stride),
-                                    position, count)) {
-    AssignError(error_msg,
-                "Flash-Next DFlash2 could not commit target features");
-    return false;
-  }
-  return true;
-}
-
-bool Session::PrepareDFlash(PendingDecode& pending,
-                            sampling::SamplerState& sampler,
-                            std::int32_t anchor, std::uint32_t max_drafts) {
-  const bool sampled = sampler.config().uses_random_sampling();
-  auto draft_rng =
-      sampled ? sampling::NextRandom(sampler.mutable_rng_state()) : 0;
-  speculative::DraftProposal draft;
-  auto draft_sampler = sampler.WithoutConstraint();
-  draft_sampler.Accept(static_cast<sampling::TokenId>(anchor));
-  const auto subset_before = dflash_->DraftSubsetBlocks();
-  {
-    tokens_.push_back(anchor);
-    struct RemoveAnchor {
-      std::vector<std::int32_t>& tokens;
-      ~RemoveAnchor() { tokens.pop_back(); }
-    } remove{tokens_};
-    draft = dflash_->ProposeForRequest({
-        .backend = dflash_.get(),
-        .tokens = {reinterpret_cast<const sampling::TokenId*>(tokens_.data()),
-                   tokens_.size()},
-        .position = pending.base,
-        .max_tokens = max_drafts,
-        .temperature = sampled ? sampler.config().temperature : 0.0F,
-        .rng_state = sampled ? &draft_rng : nullptr,
-        .sampler = &draft_sampler,
-    });
-  }
-  return ApplyDFlashProposal(pending, sampler, anchor, draft,
-                             dflash_->DraftSubsetBlocks() != subset_before);
-}
-
-bool Session::ApplyDFlashProposal(PendingDecode& pending,
-                                  sampling::SamplerState& sampler,
-                                  std::int32_t anchor,
-                                  const speculative::DraftProposal& draft,
-                                  bool subset) {
-  const bool sampled = sampler.config().uses_random_sampling();
-  pending.chain = {anchor};
-  pending.chain.insert(pending.chain.end(), draft.tokens.begin(),
-                       draft.tokens.end());
-  if (draft.tokens.empty())
-    return true;
-  pending.dflash = true;
-  pending.lookup = draft.from_lookup ? draft.tokens.size() : 0;
-  pending.draft_subset = subset;
-  pending.speculative = true;
-  pending.sampled = sampled;
-  pending.gpu_greedy = sampler.config().temperature == 0.0F;
-  pending.gpu_verification =
-      pending.gpu_greedy || rocm::Executor::CanCompactMtpVerification(sampler);
-  if (!pending.gpu_verification)
-    verify_logits_.resize(pending.chain.size() * model_->VocabSize());
-  if (sampled) {
-    const auto count = draft.candidates_per_token;
-    if (count == 0 || count > kMtpCandidates ||
-        draft.candidate_ids.size() != draft.tokens.size() * count ||
-        draft.candidate_probabilities.size() != draft.candidate_ids.size())
-      throw std::logic_error("invalid DFlash2 proposal rows");
-    for (std::size_t i = 0; i < draft.tokens.size(); ++i) {
-      MtpProposal row;
-      row.token = draft.tokens[i];
-      for (std::size_t j = 0; j < count; ++j) {
-        const auto q = draft.candidate_probabilities[i * count + j];
-        if (q == 0)
-          continue;
-        const auto id = draft.candidate_ids[i * count + j];
-        row.ids[row.size] = id;
-        row.probabilities[row.size++] = q;
-        if (id == row.token)
-          row.probability += q;
-      }
-      pending.proposals.push_back(row);
-    }
-  }
-  return true;
-}
-
 bool Session::FinishDecode(const DecodeRequest& request,
                            const PendingDecode& pending,
                            std::string* error_msg) {
@@ -1657,9 +1896,8 @@ bool Session::FinishDecode(const DecodeRequest& request,
     return request.stop_at_eos && model_->IsStopToken(token);
   };
   if (!pending.speculative) {
-    if (!CommitDFlash(base, 1, error_msg, pending.feature_offset))
-      return false;
     draft_length_.ObserveArToken();
+    D2Commit(false, base, 1, pending.batch_offset);
     hidden_base_ = base;
     tokens_.push_back(anchor);
     sampler.Accept(static_cast<sampling::TokenId>(anchor));
@@ -1704,7 +1942,53 @@ bool Session::FinishDecode(const DecodeRequest& request,
       return false;
     }
   }
-  while (keep < k) {
+  if (sampled) {
+    // Target rows are evaluated with the draft prefix accepted on a copy.
+    auto walk = sampler;
+    const auto target =
+        [&](std::size_t i) -> std::optional<sampling::SamplingDistribution> {
+      if (i > 0)
+        walk.Accept(static_cast<sampling::TokenId>(chain[i]));
+      if (gpu_verification && !cpu_rows) {
+        auto compact =
+            walk.TryDistributionFromCandidates(candidates[i], kMtpCandidates);
+        if (compact)
+          return compact;
+        verify_logits_.resize(std::max<std::size_t>(exec.max_speculative(), k) *
+                              vocab);
+        auto row = std::span(verify_logits_).subspan(i * vocab, vocab);
+        if (!exec.ReadVerificationRows(static_cast<std::uint32_t>(i), row,
+                                       error_msg))
+          return std::nullopt;
+        return walk.Distribution(std::span<const float>(row));
+      }
+      return walk.Distribution(
+          std::span<const float>(verify_logits_).subspan(i * vocab, vocab));
+    };
+    const auto verified = VerifyMtpBlock(
+        vocab, std::span(proposals).first(k - 1), sampler, target);
+    if (!verified)
+      return false;
+    for (std::size_t j = 1; j <= verified->accepted; ++j) {
+      if (is_stop(chain[j])) {
+        stop_token = chain[j];
+        result->stop = true;
+        break;
+      }
+      sampler.Accept(static_cast<sampling::TokenId>(chain[j]));
+      ++keep;
+    }
+    if (!result->stop && verified->residual) {
+      const auto token = static_cast<std::int32_t>(*verified->residual);
+      if (is_stop(token)) {
+        stop_token = token;
+        result->stop = true;
+      } else {
+        correction = token;
+      }
+    }
+  }
+  while (!sampled && keep < k) {
     if (gpu_greedy && !cpu_rows) {
       const auto& prediction = greedy[keep - 1];
       if (!std::isfinite(prediction.value)) {
@@ -1730,44 +2014,6 @@ bool Session::FinishDecode(const DecodeRequest& request,
         break;
       }
       sampler.Accept(static_cast<sampling::TokenId>(prediction.index));
-      ++keep;
-      continue;
-    }
-    if (sampled) {
-      std::optional<MtpVerification> compact;
-      if (gpu_verification && !cpu_rows) {
-        compact = TryVerifyMtpProposal(candidates[keep - 1], kMtpCandidates,
-                                       vocab, proposals[keep - 1], sampler,
-                                       pending.dflash ? 1e-5 : 0.0);
-        if (!compact) {
-          verify_logits_.resize(
-              std::max<std::size_t>(exec.max_speculative(), k) * vocab);
-          auto row =
-              std::span(verify_logits_).subspan((keep - 1) * vocab, vocab);
-          if (!exec.ReadVerificationRows(keep - 1, row, error_msg))
-            return false;
-          compact = VerifyMtpProposal(row, proposals[keep - 1], sampler,
-                                      pending.dflash ? 1e-5 : 0.0);
-        }
-      }
-      const auto verified =
-          compact ? *compact
-                  : VerifyMtpProposal(std::span<const float>(verify_logits_)
-                                          .subspan((keep - 1) * vocab, vocab),
-                                      proposals[keep - 1], sampler,
-                                      pending.dflash ? 1e-5 : 0.0);
-      const auto token = static_cast<std::int32_t>(verified.token);
-      const bool accepted = verified.accepted;
-      if (is_stop(token)) {
-        stop_token = token;
-        result->stop = true;
-        break;
-      }
-      if (!accepted) {
-        correction = token;
-        break;
-      }
-      sampler.Accept(static_cast<sampling::TokenId>(token));
       ++keep;
       continue;
     }
@@ -1800,10 +2046,19 @@ bool Session::FinishDecode(const DecodeRequest& request,
           std::span<const float>(raw).subspan((keep - 1) * vocab, vocab),
           *stop_token, sampler.config().logprobs);
   }
+  D2Commit(false, base, keep, pending.batch_offset);
   if (!exec.Rollback(
           *session_, keep, error_msg,
           gpu_verification && !cpu_rows ? logits_.data() : nullptr)) {
     return false;
+  }
+  if (pending.d2) {
+    // Calibrate on the observed drafts: those kept and the first rejected.
+    auto& cal = sampled ? d2_cal_sampled_ : d2_cal_;
+    const std::uint32_t seen =
+        std::min(pending.d2_drafts, keep - 1 + (result->stop ? 0 : 1));
+    for (std::uint32_t j = 0; j < seen; ++j)
+      cal.Observe(pending.d2_top[j], j + 1 < keep);
   }
   if (!gpu_verification || cpu_rows) {
     std::copy_n(verify_logits_.data() + (keep - 1) * vocab, vocab,
@@ -1816,20 +2071,6 @@ bool Session::FinishDecode(const DecodeRequest& request,
   stats_.drafted += k - 1;
   stats_.accepted += keep - 1;
   stats_.small_head_cycles += pending.draft_subset;
-  if (pending.dflash) {
-    stats_.lookup += pending.lookup;
-    stats_.lookup_accepted += pending.lookup ? keep - 1 : 0;
-    const auto accepted = std::span<const sampling::TokenId>(
-        reinterpret_cast<const sampling::TokenId*>(chain.data()) + 1, keep - 1);
-    dflash_->AcceptFeedback(
-        accepted, correction ? static_cast<sampling::TokenId>(*correction)
-                             : tokenization::kInvalidTokenId);
-    if (!CommitDFlash(base, keep, error_msg, pending.feature_offset))
-      return false;
-    if (correction)
-      sampler.DeferSample(static_cast<sampling::TokenId>(*correction));
-    return true;
-  }
   // Copied proposals trail the MTP drafts. After a fully accepted MTP part,
   // the length controller also counts the accepted copied tokens as accepted
   // drafts: a copy that ended drafting early would otherwise make a perfect
@@ -1842,6 +2083,10 @@ bool Session::FinishDecode(const DecodeRequest& request,
   if (pending.lookup != 0) {
     lookup_.Observe(pending.lookup_start, pending.lookup,
                     keep - 1 - mtp_accepted);
+    if (mtp_accepted == mtp_drafts)  // the copy was reached
+      copy_trust_ = 0.7F * copy_trust_ +
+                    0.3F * static_cast<float>(keep - 1 - mtp_accepted) /
+                        static_cast<float>(pending.lookup);
     // Only a copy-only cycle that may verify wide sets the width
     // (PrepareDecode): two whole copies in a row at the current width
     // double it, and any rejected copy returns it to the ordinary width.
@@ -1868,8 +2113,9 @@ bool Session::FinishDecode(const DecodeRequest& request,
 
   // The next call knows the next sampled anchor. Defer draft catch-up until
   // then, retaining this session's target hidden rows across interleaving.
-  exec.MtpRewind(*session_, base);
-  if (keep > exec.max_speculative()) {
+  if (MtpEnabled())
+    exec.MtpRewind(*session_, base);
+  if (MtpEnabled() && keep > exec.max_speculative()) {
     // Snapshots and batched cycles keep at most max_speculative() hidden
     // rows. Catch the draft block up to the last kept row now (K/V only,
     // as for prompt rows) and keep that row's hidden.
@@ -1913,12 +2159,14 @@ bool Session::DecodeStep(std::size_t max_tokens,
     valid_ = true;
     return true;
   }
-  if (!pending.dflash && pending.lookup != 0)
+  if (pending.lookup != 0)
     model_->batch_policy_.SkipCycle();
   float* logits = !pending.speculative       ? logits_.data()
                   : pending.gpu_verification ? nullptr
                                              : verify_logits_.data();
   auto& exec = *model_->executor_;
+  if (D2Enabled())
+    exec.ClearDflashFeatures(false);
   if (pending.chain.size() > exec.max_speculative()) {
     // A wide copy (PrepareDecode).
     if (!pending.gpu_verification)
@@ -1952,6 +2200,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
   std::array<BatchOutcome, 8> outcomes{};
   std::array<std::uint64_t, 8> epochs{};
   std::array<sampling::SamplerState::DrawState, 8> draws{};
+  std::array<bool, 8> dflash_decode{};
   std::array<speculative::PromptLookup<>::State, 8> lookup_states{};
   std::vector<Request> active;
   active.reserve(requests.size());
@@ -1996,6 +2245,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       continue;
     model = r.session->model_.get();
     if constexpr (std::is_same_v<Request, DecodeRequest>) {
+      dflash_decode[i] = r.session->D2Enabled();
       draws[i] = r.sampler->SaveDrawState();
       lookup_states[i] = r.session->lookup_.Save();
     }
@@ -2005,30 +2255,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
   }
   std::string shared_error;
   try {
-    std::span<const Request> remaining = active;
-    if constexpr (std::is_same_v<Request, DecodeRequest>) {
-      if (model && model->HasDFlash() && CanDecodeDFlashPair(active)) {
-        (void)DecodeDFlashPair(active, &shared_error);
-        remaining = {};
-      }
-    }
-    if (model && model->HasDFlash()) {
-      for (const auto& r : remaining) {
-        try {
-          if constexpr (std::is_same_v<Request, DecodeRequest>)
-            r.outcome->completed =
-                r.session->DecodeStep(r.max_tokens, *r.sampler, r.result,
-                                      &r.outcome->error, r.stop_at_eos);
-          else
-            r.outcome->completed =
-                r.session->Evaluate(r.token, &r.outcome->error);
-        } catch (const std::exception& e) {
-          r.outcome->error = e.what();
-        }
-        if (!r.outcome->completed && r.outcome->error.empty())
-          r.outcome->error = "Flash-Next DFlash2 batch request failed";
-      }
-    } else if (!active.empty()) {
+    if (!active.empty()) {
       if constexpr (std::is_same_v<Request, DecodeRequest>)
         (void)DecodeBatchImpl(active, &shared_error);
       else
@@ -2045,7 +2272,8 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       auto& session = *r.session;
       if (session.session_->Cancelled()) {
         outcome.error = "generation cancelled";
-      } else if (session.session_->MutationEpoch() == epochs[i]) {
+      } else if (!dflash_decode[i] &&
+                 session.session_->MutationEpoch() == epochs[i]) {
         // A preparation/batch-allocation failure did not touch this peer.
         // Retry it independently, without changing its cached frontier.
         session.valid_ = true;
@@ -2069,6 +2297,15 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       }
     }
     if (!outcome.completed) {
+      if constexpr (std::is_same_v<Request, DecodeRequest>) {
+        // Proposal can consume draws and advance the drafter before the
+        // target epoch changes. An unfinished DFlash2 row must resync.
+        if (dflash_decode[i]) {
+          r.sampler->RestoreDrawState(draws[i]);
+          r.session->lookup_.Restore(lookup_states[i]);
+          r.session->valid_ = false;
+        }
+      }
       if (outcome.error.empty())
         outcome.error = "batch request failed";
       if (r.session && r.session->session_->MutationEpoch() != epochs[i])
@@ -2083,137 +2320,6 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       *r.outcome = std::move(outcome);
   }
   return success;
-}
-
-bool Session::CanDecodeDFlashPair(std::span<const DecodeRequest> requests) {
-  if (requests.size() != 2 ||
-      requests.front().session->model_->DecodeConcurrency() < 2)
-    return false;
-  std::size_t rows = 0;
-  for (const auto& r : requests) {
-    auto* s = r.session;
-    if (!s->dflash_ || r.max_tokens < 2 ||
-        s->ContextSize() - s->Position() < 2 ||
-        (r.sampler->config().uses_random_sampling() &&
-         r.sampler->config().seed < 0))
-      return false;
-    rows +=
-        std::min<std::size_t>({r.max_tokens, s->ContextSize() - s->Position(),
-                               s->model_->executor_->max_speculative()});
-    if (rows > s->model_->PrefillThroughCapacity())
-      return false;
-    // A terminal anchor keeps its scalar EOS path. The copy cannot consume
-    // a request RNG draw, deferred correction or grammar state.
-    if (r.stop_at_eos) {
-      auto trial = *r.sampler;
-      if (s->model_->IsStopToken(trial.Sample(s->logits_)))
-        return false;
-    }
-  }
-  return true;
-}
-
-bool Session::DecodeDFlashPair(std::span<const DecodeRequest> requests,
-                               std::string* error) {
-  auto& exec = *requests[0].session->model_->executor_;
-  std::array<PendingDecode, 2> pending{};
-  std::array<std::vector<sampling::TokenId>, 2> histories;
-  std::array<std::optional<sampling::SamplerState>, 2> drafts;
-  std::array<speculative::DraftProposalRequest, 2> queries{};
-  std::array<std::uint64_t, 2> subsets{};
-  std::array<sampling::SamplerState::DrawState, 2> before{};
-  for (std::size_t i = 0; i < 2; ++i)
-    before[i] = requests[i].sampler->SaveDrawState();
-  // Failure after proposal can mutate the draft while the target epoch is
-  // unchanged. Publish only completed peers. Other rows must resync before a
-  // retry.
-  struct Guard {
-    std::span<const DecodeRequest> rows;
-    const decltype(before)& draws;
-    ~Guard() {
-      for (std::size_t i = 0; i < 2; ++i) {
-        const auto& r = rows[i];
-        if (!r.outcome->completed) {
-          r.sampler->RestoreDrawState(draws[i]);
-        }
-      }
-    }
-  } guard{requests, before};
-  for (std::size_t i = 0; i < 2; ++i) {
-    const auto& r = requests[i];
-    auto& s = *r.session;
-    if (!s.session_->CheckCancellation(error))
-      return false;
-    if (!s.PrepareDecode(r, &pending[i], error, true) ||
-        pending[i].chain.size() != 1 || pending[i].width < 2)
-      return false;
-    const auto anchor = pending[i].chain.front();
-    histories[i].assign(s.tokens_.begin(), s.tokens_.end());
-    histories[i].push_back(static_cast<sampling::TokenId>(anchor));
-    const bool sampled = r.sampler->config().uses_random_sampling();
-    if (sampled)
-      pending[i].draft_rng =
-          sampling::NextRandom(r.sampler->mutable_rng_state());
-    drafts[i].emplace(r.sampler->WithoutConstraint());
-    drafts[i]->Accept(static_cast<sampling::TokenId>(anchor));
-    subsets[i] = s.dflash_->DraftSubsetBlocks();
-    queries[i] = {
-        .backend = s.dflash_.get(),
-        .tokens = histories[i],
-        .position = s.Position(),
-        .max_tokens = static_cast<std::uint32_t>(pending[i].width - 1),
-        .temperature = sampled ? r.sampler->config().temperature : 0.0F,
-        .rng_state = sampled ? &pending[i].draft_rng : nullptr,
-        .sampler = &*drafts[i]};
-  }
-  // After proposal starts even a failure before target verification may have
-  // mutated the draft state. Unfinished rows must resync before a retry.
-  for (const auto& r : requests) {
-    r.outcome->error = "DFlash2 proposal or verification failed";
-    r.session->valid_ = false;
-  }
-  const auto proposals = requests.front().session->dflash_->ProposeBatch(
-      queries, /*single_request_policy=*/true);
-  std::array<rocm::Executor::BatchItem, 2> items{};
-  std::uint32_t next = 0;
-  for (std::size_t i = 0; i < 2; ++i) {
-    auto& s = *requests[i].session;
-    auto& p = pending[i];
-    const auto& draft = proposals.at(i);
-    if (!s.ApplyDFlashProposal(p, *requests[i].sampler, p.chain.front(), draft,
-                               s.dflash_->DraftSubsetBlocks() != subsets[i]))
-      return false;
-    p.feature_offset = next;
-    next += static_cast<std::uint32_t>(p.chain.size());
-    items[i] = {s.session_.get(), p.chain, p.speculative};
-  }
-  if (!exec.ForwardBatch(items, error))
-    return false;
-  for (const auto& r : requests)
-    r.outcome->verification_width = items.size();
-  bool ok = true;
-  for (std::size_t i = 0; i < 2; ++i) {
-    auto& s = *requests[i].session;
-    auto& outcome = *requests[i].outcome;
-    if (s.session_->Cancelled()) {
-      outcome.error = "generation cancelled";
-      ok = false;
-      continue;
-    }
-    const auto& p = pending[i];
-    if (!exec.SelectBatchLogits(p.feature_offset, p.chain.size(),
-                                !p.speculative       ? s.logits_.data()
-                                : p.gpu_verification ? nullptr
-                                                     : s.verify_logits_.data(),
-                                &outcome.error) ||
-        !s.FinishDecode(requests[i], p, &outcome.error)) {
-      ok = false;
-      continue;
-    }
-    outcome.error.clear();
-    outcome.completed = s.valid_ = true;
-  }
-  return ok;
 }
 
 bool Session::DecodeBatch(std::span<const DecodeRequest> requests,
@@ -2286,6 +2392,7 @@ bool Session::DecodeBatchImpl(std::span<const DecodeRequest> requests,
   }
   if (!DraftCatchUpBatch(catchup, error_msg, propose))
     return false;
+  D2ProposeBatch(requests, pending);
   // Each round shares predictor projections across ready sessions.
   // Attention state, proposal distributions and RNG streams stay private.
   for (;;) {
@@ -2369,11 +2476,13 @@ bool Session::DecodeBatchImpl(std::span<const DecodeRequest> requests,
                        pending[i].speculative});
     }
   }
+  if (requests.front().session->D2Enabled())
+    exec.ClearDflashFeatures(false);
   if (!items.empty() && !exec.ForwardBatch(items, error_msg))
     return false;
   std::uint32_t offset = 0;
   for (std::size_t i = 0; i < requests.size(); ++i) {
-    const auto& p = pending[i];
+    auto& p = pending[i];
     const auto& r = requests[i];
     auto& session = *r.session;
     const bool included =
@@ -2381,6 +2490,7 @@ bool Session::DecodeBatchImpl(std::span<const DecodeRequest> requests,
           return item.session == session.session_.get();
         });
     const auto row_offset = offset;
+    p.batch_offset = row_offset;
     if (included)
       offset += p.chain.size();
     if (!r.outcome->error.empty())
@@ -2430,6 +2540,8 @@ bool Session::EvaluateBatchImpl(std::span<const AdvanceRequest> requests,
   auto& exec = *requests.front().session->model_->executor_;
   if (!DraftCatchUpBatch(requests, error_msg))
     return false;
+  if (requests.front().session->D2Enabled())
+    exec.ClearDflashFeatures(false);
   std::vector<rocm::Executor::BatchItem> items;
   for (const auto& r : requests) {
     items.push_back({r.session->session_.get(), {&r.token, 1}, false});
@@ -2447,6 +2559,8 @@ bool Session::EvaluateBatchImpl(std::span<const AdvanceRequest> requests,
     try {
       if (!exec.SelectBatchLogits(i, 1, session.logits_.data(), &outcome.error))
         continue;
+      session.D2Commit(false, session.tokens_.size(), 1,
+                       static_cast<std::uint32_t>(i));
       session.hidden_base_ = static_cast<std::uint32_t>(session.tokens_.size());
       session.tokens_.push_back(requests[i].token);
       outcome.completed = true;

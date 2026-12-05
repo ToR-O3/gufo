@@ -271,6 +271,7 @@ public:
       : model_(std::move(model)),
         max_context_(max_context),
         use_mtp_(use_mtp),
+        speculative_(use_mtp || model_->HasDflash2()),
         max_draft_tokens_(max_draft_tokens) {
     // The typed in-process API owns an immutable loaded model but need not
     // supply file fingerprints when disk caching is disabled. Its model
@@ -289,15 +290,14 @@ public:
           model_.get(), max_context_, use_mtp_, max_draft_tokens_,
           model_->DecodeConcurrency());
     }
-    if (model_->HasDFlash()) {
+    if (model_->HasDflash2()) {
       if (!artifact_fingerprint.empty() && !IsSha256Hex(mtp_fingerprint))
         throw std::invalid_argument(
             "Flash-Next DFlash2 requires a draft fingerprint");
       const auto draft_identity =
-          "draft_backend=qfn-dflash2-v1\ndraft_artifact=" + mtp_fingerprint +
-          "\ndraft_tokens=" + std::to_string(max_draft_tokens_) +
-          "\ndraft_policy=" +
-          std::to_string(static_cast<unsigned>(model_->DFlashPolicy())) + "\n";
+          "draft_backend=qfn-dflash2-window-v1\ndraft_artifact=" +
+          mtp_fingerprint +
+          "\ndraft_tokens=" + std::to_string(max_draft_tokens_) + "\n";
       component_identity_.insert(component_identity_.end(),
                                  draft_identity.begin(), draft_identity.end());
     }
@@ -327,9 +327,8 @@ public:
     return hip::CreateHipComponentCacheResources(
         std::make_unique<models::qwen38_flash_next::ContinuationAdapter>(
             model_,
-            (use_mtp_ || model_->HasDFlash())
-                ? core::SessionMode::kSpeculative
-                : core::SessionMode::kAutoregressive,
+            speculative_ ? core::SessionMode::kSpeculative
+                         : core::SessionMode::kAutoregressive,
             max_context_, component_identity_),
         ledger, std::move(hooks));
   }
@@ -356,12 +355,12 @@ public:
                 .incremental_prefill = true,
                 .final_token_advance_required = false,
                 .incremental_text_is_exact = true,
-                .multi_token_decode = use_mtp_ || model_->HasDFlash(),
-                .batched_multi_token_decode = use_mtp_ || model_->HasDFlash(),
+                .multi_token_decode = speculative_,
+                .batched_multi_token_decode = speculative_,
                 .batched_multi_token_decode_max_width =
-                    use_mtp_ ? kMaxBatchWidth : (model_->HasDFlash() ? 2u : 0u),
+                    speculative_ ? kMaxBatchWidth : 0u,
                 .prefix_reuse = true,
-                .in_pass_checkpoint = !model_->HasDFlash(),
+                .in_pass_checkpoint = true,
                 .partial_prefill_retention = true,
                 // Sparse prefill tiles group four queries from each pass
                 // start: one selection block (compress ratio).
@@ -373,17 +372,15 @@ public:
         .scheduling =
             TextSchedulingProfile{
                 .pass_tokens = model_->PrefillCapacity(),
-                .max_layer_groups =
-                    model_->HasDFlash() ? 1 : kMaxPrefillLayerGroups,
+                .max_layer_groups = kMaxPrefillLayerGroups,
                 .max_yield_decode_width = kMaxBatchWidth,
             },
     };
   }
 
   [[nodiscard]] TextRunnerResourceClaim ResourceClaim() const override {
-    const auto mode = (use_mtp_ || model_->HasDFlash())
-                          ? gufo::core::SessionMode::kSpeculative
-                          : gufo::core::SessionMode::kAutoregressive;
+    const auto mode = speculative_ ? gufo::core::SessionMode::kSpeculative
+                                   : gufo::core::SessionMode::kAutoregressive;
     const auto session_bytes = model_->SessionBytes(mode, max_context_);
     std::optional<std::size_t> capacity;
     if (const auto memory = gufo::hip::QueryAdmissionMemory()) {
@@ -412,12 +409,6 @@ public:
   [[nodiscard]] std::vector<TextExecutionPlan> SupportedPlans() const override {
     std::vector<TextExecutionPlan> plans{
         {.kind = TextExecutionPlanKind::kSerial, .physical_width = 1}};
-    if (model_->HasDFlash()) {
-      if (model_->DecodeConcurrency() >= 2)
-        plans.push_back(
-            {.kind = TextExecutionPlanKind::kBatched, .physical_width = 2});
-      return plans;
-    }
     for (std::size_t width = 2; width <= kMaxBatchWidth; ++width) {
       plans.push_back(
           {.kind = TextExecutionPlanKind::kBatched, .physical_width = width});
@@ -674,12 +665,12 @@ public:
   [[nodiscard]] TextDecodeStep DecodeStep(
       TextRunnerState& state, std::size_t max_tokens,
       sampling::SamplerState& sampler) const override {
-    if ((!use_mtp_ && !model_->HasDFlash()) || max_tokens == 1) {
+    if (!speculative_ || max_tokens == 1) {
       return TextModelRunner::DecodeStep(state, max_tokens, sampler);
     }
     if (max_tokens == 0) {
       throw std::invalid_argument(
-          "Qwen3.8-Flash-Next draft decode budget must be at least one token");
+          "Qwen3.8-Flash-Next MTP decode budget must be at least one token");
     }
     auto& qfn = RequireQwenFlashNextState(state);
     if (qfn.position() >= max_context_) {
@@ -694,7 +685,7 @@ public:
     // remaining request budget so its policy can recognize a short tail.
     if (!qfn.session().DecodeStep(max_tokens, working_sampler, &decoded, &error,
                                   qfn.stop_at_eos())) {
-      throw std::runtime_error("Qwen3.8-Flash-Next draft decode failed: " +
+      throw std::runtime_error("Qwen3.8-Flash-Next MTP decode failed: " +
                                error);
     }
     // The pool accepts the returned tokens once. Publish the RNG and residual
@@ -749,8 +740,7 @@ public:
 
   [[nodiscard]] std::vector<TextDecodeStep> DecodeBatch(
       std::span<const TextRunnerDecode> decodes) const override {
-    if (decodes.size() < 2 ||
-        (!use_mtp_ && (!model_->HasDFlash() || decodes.size() != 2))) {
+    if (decodes.size() < 2 || !speculative_) {
       return TextModelRunner::DecodeBatch(decodes);
     }
     const auto count = decodes.size();
@@ -778,8 +768,8 @@ public:
     std::vector<TextDecodeStep> steps(count);
     for (std::size_t i = 0; i < count; ++i) {
       if (!outcomes[i].completed) {
-        steps[i].failure = std::make_exception_ptr(std::runtime_error(
-            "Flash-Next speculative decode failed: " + outcomes[i].error));
+        steps[i].failure = std::make_exception_ptr(
+            std::runtime_error("Flash-Next MTP failed: " + outcomes[i].error));
         continue;
       }
       auto& state = RequireQwenFlashNextState(decodes[i].state.get());
@@ -788,12 +778,10 @@ public:
       auto& step = steps[i];
       ResolveStepTokens(state, results[i].stop, results[i].tokens, &step,
                         results[i]);
-      const auto width =
-          model_->HasDFlash() ? outcomes[i].verification_width : active_count;
-      if (width > 1 && !results[i].tokens.empty()) {
+      if (active_count > 1 && !results[i].tokens.empty()) {
         step.execution_plan = TextExecutionPlan{
             .kind = TextExecutionPlanKind::kBatched,
-            .physical_width = width,
+            .physical_width = active_count,
         };
       }
       const auto stats = state.session().Statistics();
@@ -849,6 +837,8 @@ private:
   std::shared_ptr<QwenFlashNextModel> model_;
   std::uint32_t max_context_;
   bool use_mtp_;
+  /// MTP or DFlash2 sessions (speculative decoding).
+  bool speculative_;
   std::uint32_t max_draft_tokens_;
   cache::Identity component_identity_;
 };
@@ -907,14 +897,18 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
       !use_mtp && !use_dflash) {
     if (error)
       *error =
-          "Qwen3.8-Flash-Next supports MTP and DFlash2 speculative decoding";
+          "Qwen3.8-Flash-Next HTTP models support MTP and DFlash2 speculative "
+          "decoding";
     return nullptr;
   }
-  if ((use_mtp && mtp_path.empty()) ||
-      (use_dflash && options.speculative.draft_model_path.empty())) {
+  if (use_dflash && options.speculative.draft_model_path.empty()) {
     if (error)
-      *error = use_dflash ? "Flash-Next DFlash2 requires --dflash-model"
-                          : "Flash-Next MTP requires --mtp-model";
+      *error = "Qwen3.8-Flash-Next DFlash2 decoding requires --dflash-model";
+    return nullptr;
+  }
+  if (use_mtp && mtp_path.empty()) {
+    if (error)
+      *error = "Qwen3.8-Flash-Next MTP HTTP decoding requires --mtp-model";
     return nullptr;
   }
   const auto* ple_model =
@@ -925,19 +919,13 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
       ModelOptions{
           .max_context = max_context,
           .mtp_model_path = use_mtp ? mtp_path : std::string{},
-          .max_draft_tokens = use_dflash ? options.speculative.max_draft_tokens
-                                         : kMaxMtpDraftTokens,
+          .dflash_model_path =
+              use_dflash ? options.speculative.draft_model_path : std::string{},
           .vision_model_path = options.vision_model_path,
           .ple_model_path = ple_model ? *ple_model : options.ple_model_path,
           .decode_concurrency =
               DecodeConcurrencyForSessions(options.session_count),
           .rope_scaling = rope_scaling,
-          .dflash_model_path =
-              use_dflash ? options.speculative.draft_model_path : std::string{},
-          .dflash_policy = options.speculative.dflash_policy ==
-                                   ext::TextDFlashDraftPolicy::kFixed
-                               ? speculative::DFlashDraftPolicy::kFixed
-                               : speculative::DFlashDraftPolicy::kAdaptive,
       },
       std::move(stages), std::move(weights), &load_error);
   if (!model) {
@@ -965,7 +953,8 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   // until the configured sessions fit, rather than refusing a session count
   // the ordinary verifier width fits.
   if (std::size_t free_bytes = 0, total_bytes = 0;
-      use_mtp && mem::MemGetInfo(&free_bytes, &total_bytes) == hipSuccess) {
+      (use_mtp || use_dflash) &&
+      mem::MemGetInfo(&free_bytes, &total_bytes) == hipSuccess) {
     const std::size_t sessions =
         std::max<std::size_t>(options.session_count, 1);
     const auto mode = gufo::core::SessionMode::kSpeculative;

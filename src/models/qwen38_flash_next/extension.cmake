@@ -88,6 +88,7 @@ gufo_extension_target(
     kernels/rocm/batch.cpp
     kernels/rocm/stages.cpp
     weight_source.cpp
+    dflash2.cpp
     engine.cpp
     runner.cpp
     drivers.cpp
@@ -96,7 +97,6 @@ gufo_extension_target(
     gufo_qwen38_flash_next
     gufo_cache_hip
     gufo::qwen_family
-    gufo_qwen_dflash
     gufo_qwen38_flash_next_mmq
     gufo_compare
     hip::host
@@ -111,6 +111,7 @@ if(TARGET gufo_qwen38_flash_next_hip)
       kernels/rocm/kernels.hip.cpp
       kernels/rocm/draft_head.hip.cpp
       kernels/rocm/w8a8_wave64.hip
+      kernels/rocm/dflash2.hip
   )
   set_source_files_properties(${QFN_ROCM_DIR}/w8a8_wave64.hip
     PROPERTIES COMPILE_OPTIONS "-mwavefrontsize64")

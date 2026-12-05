@@ -1,0 +1,118 @@
+{
+  "same_binary_command_input_and_work": true,
+  "description": "Existing AR measurements repeated at the beginning of builtin and DFlash2 profiles; not an additional benchmark run. Unfiltered medians.",
+  "cells": [
+    {
+      "depth": 0,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1182.377614539919,
+        "later": 1211.2318634636688,
+        "percent": 2.440358187513336
+      },
+      "decode_tokens_per_second": {
+        "earlier": 30.01265102645022,
+        "later": 29.49599849322825,
+        "percent": -1.7214491741054272
+      }
+    },
+    {
+      "depth": 4096,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1125.9453274583984,
+        "later": 1151.0807861088979,
+        "percent": 2.232387136170977
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.610515425037015,
+        "later": 30.629422527131887,
+        "percent": 3.4410312940157173
+      }
+    },
+    {
+      "depth": 8192,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1161.0056727840724,
+        "later": 1202.968749631602,
+        "percent": 3.6143731104175236
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.612326441255405,
+        "later": 30.395137362748397,
+        "percent": 2.643530635952973
+      }
+    },
+    {
+      "depth": 12288,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1104.3742715968526,
+        "later": 1160.6867388448704,
+        "percent": 5.09903831484535
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.94819640068566,
+        "later": 30.337995748098603,
+        "percent": 1.301578706769857
+      }
+    },
+    {
+      "depth": 16384,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1116.4690042288928,
+        "later": 1158.4530666391224,
+        "percent": 3.760432421429072
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.63114095499954,
+        "later": 30.141944863558034,
+        "percent": 1.7238752612808383
+      }
+    },
+    {
+      "depth": 32768,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1140.6668864748865,
+        "later": 1166.5988234102665,
+        "percent": 2.2734013972755873
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.41750905584578,
+        "later": 30.494954871425154,
+        "percent": 3.6626004381743016
+      }
+    },
+    {
+      "depth": 65536,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1100.6473840423118,
+        "later": 1098.009953643856,
+        "percent": -0.2396253729118336
+      },
+      "decode_tokens_per_second": {
+        "earlier": 29.491895534599333,
+        "later": 30.098273862230414,
+        "percent": 2.0560846179578096
+      }
+    },
+    {
+      "depth": 131072,
+      "same_responses": 3,
+      "prefill_tokens_per_second": {
+        "earlier": 1001.5487987556372,
+        "later": 1026.6337599269239,
+        "percent": 2.5046169694829867
+      },
+      "decode_tokens_per_second": {
+        "earlier": 28.49073786678701,
+        "later": 29.189382531129073,
+        "percent": 2.452181714663504
+      }
+    }
+  ]
+}
