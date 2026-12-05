@@ -6,6 +6,10 @@ Gufo `fec4759d` (October 18, 2026); llama.cpp `b11069` AR and `6fcaa16f` MTP
 (September 22–23). Positive gain favors Gufo.
 [Quality and measurement details](QUALITY.md#benchmark-method) · [Model identities](artifacts/model-identities.json)
 
+## WSL external Q8_0 PLE, December 5, 2026
+
+The fork's release on ROCm 10.1 measured 42.35 tok/s at zero cached depth for single-user MTP (Ban32260 IQ4_XS, ordinary prose, median of three 128-token outputs). [Eight-depth comparison and concurrent control](../../reviews/v0400/external-ple-decode.ja.md)
+
 ## Native quantized projection controls, November 8, 2026
 
 These controls use mixed IQ4_XS weights and a shared Q8_0 MTP sidecar,

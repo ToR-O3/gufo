@@ -1,5 +1,9 @@
 # Qwen3.8 Flash-Next experiments
 
+## WSL eager weight prefetch, December 5, 2026
+
+On Strix Halo with the Ban32260 IQ4_XS target, enabling side-stream weight prefetch in eager decode slowed external Q8_0 PLE single-user MTP from 42.08 to 31.78 tok/s with shared-expert overlap off. The MoE startup calibration measures shared experts alone. Keep weight prefetch gated on graph support and that calibration. [Four-way experiment and request timings](../../reviews/v0400/external-ple-decode.ja.md)
+
 ## Lone greedy MTP gate and decode placement (November 29, 2026)
 
 PR #1459 head `030b996a`, ROCm 10.1, UD-Q4_K_XL, single user, `gufo bench -p 128 -n 256 -r 1`

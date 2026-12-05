@@ -17,6 +17,8 @@
 
 ## 実測結果
 
+外部Q8_0 PLEの単独MTPは定例測定後に修正した。履歴なしで 29.66 → 42.35 tok/s。修正版と元の定例値の対応は[原因の切り分けと全8履歴長の再測定](external-ple-decode.ja.md)に掲載した。
+
 - [定例ベンチマーク（HTML）](benchmark/reports/v0400-review-20261205/report.ja.html)
 - [v0.39からの変化と回答照合（HTML）](benchmark/reports/v0400-review-20261205/previous-v0390.ja.html)
 - [実行記録と計測データ](benchmark/runs/v0400-review-20261205/README.ja.md)、[実機検査の結果](qualification.json)

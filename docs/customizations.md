@@ -20,7 +20,7 @@
 |Flash-Nextと27BのDFlash2|調整|Flash-Nextは公式のブロック提案・適応幅・並列検証を採用。IQ4_XS埋め込み、Q6_K出力とQ8_0ドラフトに対応。27Bは従来のQwen共通実装を使う。|
 |DFlash2の継続状態|調整|HTTPキャッシュと直接スナップショットに公式のドラフトウィンドウを使う。遅延GDN状態は保存・複製の前に具体化する。|
 |WSL eager|継続|WSLで採用している転送条件と AMD_SERIALIZE_COPY=2 を保持する。|
-|共有expert並行化・校正|継続|公式のprefetch・MoE epilogue融合に混在形式の演算を接続する。|
+|共有expert並行化・校正|調整|混在形式のMoE epilogueと共有expertの校正を使用する。デコード中の重みの別ストリーム先読みはGPUグラフを使える経路で有効にする。[WSLでの切り分けと再測定](internal/reviews/v0400/external-ple-decode.ja.md)。|
 |raw prompt整列checkpoint|継続|split-only adapterの現在状態から整列位置を保存する。|
 |メモリ圧力と断片化|調整|host floorを保持。公式の状態ページ修正と、WSL用のCPUマッピング判定・VMM末尾ガードを現行のHIP層にまとめる。|
 |日本語ASR|継続|単一safetensorsと、入力埋め込みを出力にも使う日本語モデルの読み込みを保持する。|

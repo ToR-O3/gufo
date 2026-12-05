@@ -1,5 +1,9 @@
 # Qwen3.8 Flash-Next quality
 
+## WSL eager decode, December 5, 2026
+
+The weight-prefetch change preserved all 24 single-request outputs, processed token counts and MTP round, proposal and acceptance counts at 0–131,072 cached depth. All 24 external-PLE C8 responses matched their isolated AR control. [Paired HTTP evidence](../../reviews/v0400/external-ple-decode.ja.md)
+
 ## Weight-source integration with v0.37, November 26, 2026
 
 The upstream Q4_K short-row rounding fix now passes the existing strict
