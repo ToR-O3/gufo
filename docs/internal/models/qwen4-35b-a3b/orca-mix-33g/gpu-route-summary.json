@@ -1,0 +1,287 @@
+{
+  "orca": {
+    "release_boot_medians": {
+      "1": {
+        "baseline": 772.1403985,
+        "candidate": 771.0654419999998
+      },
+      "2": {
+        "baseline": 775.4606994999999,
+        "candidate": 764.4272955
+      },
+      "3": {
+        "baseline": 781.4334415000001,
+        "candidate": 797.2180105
+      },
+      "4": {
+        "baseline": 762.5833419999999,
+        "candidate": 747.9440885
+      },
+      "5": {
+        "baseline": 769.256714,
+        "candidate": 768.6342815
+      }
+    },
+    "release": {
+      "baseline": 763.4645665,
+      "candidate": 752.701597
+    },
+    "release_delta_ms": 10.762969500000054,
+    "paired": {
+      "ms": {
+        "A": 793.892925,
+        "B": 777.670263
+      },
+      "blocks": [
+        [
+          12.745689000000084,
+          -2.0271410000000287,
+          15.01748299999997,
+          5.214518999999996,
+          14.379507999999987,
+          6.557279499999822,
+          5.979437499999904,
+          6.722869499999888
+        ],
+        [
+          25.119408499999963,
+          21.569296000000122,
+          16.83642950000001,
+          18.753077000000076,
+          8.963389499999948,
+          15.667314500000089,
+          4.084203000000002,
+          16.990642000000094
+        ]
+      ],
+      "delta_ms": 13.562598500000036,
+      "interval95": [
+        6.640074499999855,
+        15.34239875000003
+      ],
+      "positive_blocks": 15,
+      "counts": 16,
+      "audits": [
+        {
+          "layers": 40,
+          "iq4": 24,
+          "shapes": [
+            [
+              128,
+              262
+            ],
+            [
+              2048,
+              382
+            ]
+          ]
+        },
+        {
+          "layers": 40,
+          "iq4": 24,
+          "shapes": [
+            [
+              128,
+              262
+            ],
+            [
+              2048,
+              382
+            ]
+          ]
+        }
+      ]
+    },
+    "natural": {
+      "baseline": {
+        "distinct_tokens": [
+          105,
+          80,
+          89
+        ],
+        "output_sha": [
+          "bdc6ce53630f855f330ef9a373dd6967db0cb7b890655dc3e65516ed2db2722c",
+          "1b435db8fce331e0ac94c97a813bd0f1bd4063f8108ae27918259b6e941a3e65",
+          "f9ee197e1d44f75dcc5220c0593215e42f452cf95dc3e89cbfc0a43efc4e98fb"
+        ],
+        "split": 1,
+        "batch_top5_equal": 8
+      },
+      "candidate": {
+        "distinct_tokens": [
+          105,
+          80,
+          89
+        ],
+        "output_sha": [
+          "bdc6ce53630f855f330ef9a373dd6967db0cb7b890655dc3e65516ed2db2722c",
+          "1b435db8fce331e0ac94c97a813bd0f1bd4063f8108ae27918259b6e941a3e65",
+          "f9ee197e1d44f75dcc5220c0593215e42f452cf95dc3e89cbfc0a43efc4e98fb"
+        ],
+        "split": 1,
+        "batch_top5_equal": 8
+      },
+      "same_top5_steps": 384
+    },
+    "legacy": {
+      "baseline": {
+        "split": 1,
+        "batch": 8
+      },
+      "candidate": {
+        "split": 1,
+        "batch": 8
+      }
+    }
+  },
+  "q4": {
+    "release_boot_medians": {
+      "1": {
+        "baseline": 837.23167,
+        "candidate": 752.7909775
+      },
+      "2": {
+        "baseline": 779.2862795000001,
+        "candidate": 772.72001
+      },
+      "3": {
+        "baseline": 765.470562,
+        "candidate": 757.2346705
+      },
+      "4": {
+        "baseline": 775.228175,
+        "candidate": 750.001614
+      },
+      "5": {
+        "baseline": 774.427764,
+        "candidate": 766.777004
+      }
+    },
+    "release": {
+      "baseline": 775.228175,
+      "candidate": 760.4912085000001
+    },
+    "release_delta_ms": 14.73696649999988,
+    "paired": {
+      "ms": {
+        "A": 776.342673,
+        "B": 762.0594645
+      },
+      "blocks": [
+        [
+          12.749697000000083,
+          5.504104999999981,
+          4.318669999999997,
+          19.143223499999976,
+          11.079489500000022,
+          26.756576999999993,
+          6.169790999999805,
+          -2.276911499999983
+        ],
+        [
+          9.085457499999848,
+          29.00706050000008,
+          14.464366999999925,
+          16.5559659999999,
+          16.21771250000006,
+          9.774959500000023,
+          18.536215000000084,
+          17.70529350000004
+        ]
+      ],
+      "delta_ms": 13.607032000000004,
+      "interval95": [
+        9.430208499999935,
+        17.70529350000004
+      ],
+      "positive_blocks": 15,
+      "counts": 16,
+      "audits": [
+        {
+          "layers": 40,
+          "iq4": 0,
+          "shapes": [
+            [
+              128,
+              262
+            ],
+            [
+              2048,
+              382
+            ]
+          ]
+        },
+        {
+          "layers": 40,
+          "iq4": 0,
+          "shapes": [
+            [
+              128,
+              262
+            ],
+            [
+              2048,
+              382
+            ]
+          ]
+        }
+      ]
+    },
+    "natural": {
+      "baseline": {
+        "distinct_tokens": [
+          82,
+          88,
+          95
+        ],
+        "output_sha": [
+          "b38c7f0b295e8ea5a87c357cf3a70d0665a0973b18cb33445af92e155b3560da",
+          "9a39dc617a87b5f4f9159d8cc064caa2e5fb7f9f9461cf3bede0febda6ce1fdd",
+          "e906a7b9da619ee62659660b63923edf9ff0e618c0f238e14b1e64176cfa242e"
+        ],
+        "split": 1,
+        "batch_top5_equal": 8
+      },
+      "candidate": {
+        "distinct_tokens": [
+          82,
+          88,
+          95
+        ],
+        "output_sha": [
+          "b38c7f0b295e8ea5a87c357cf3a70d0665a0973b18cb33445af92e155b3560da",
+          "9a39dc617a87b5f4f9159d8cc064caa2e5fb7f9f9461cf3bede0febda6ce1fdd",
+          "e906a7b9da619ee62659660b63923edf9ff0e618c0f238e14b1e64176cfa242e"
+        ],
+        "split": 1,
+        "batch_top5_equal": 8
+      },
+      "same_top5_steps": 384
+    },
+    "legacy": {
+      "baseline": {
+        "split": 1,
+        "batch": 8
+      },
+      "candidate": {
+        "split": 1,
+        "batch": 8
+      }
+    }
+  },
+  "identities": {
+    "input_sha": "cb1a42578472fa883000a3637a71e78285bda1eca706d5761bcb1f09b544b577",
+    "natural_input_sha": [
+      "d651c5d5eb4c46528a079f91e4a1166d6ebd399df2e1ddd42038d16f7dafc2da",
+      "8b7d0a2f5b96e944a18dceacd0b1589e5cb27027d550b1150c8051bc7793aecb",
+      "0acb4af68bd24b721c0a3195f34f79771eefcac7a2a3eb4805637a8798a2ec15"
+    ],
+    "binary_sha": {
+      "baseline": "b079b4810e2b154c63cb62910555b76ff7310d4b3cf147dc1f5147d8b2f3ad81",
+      "candidate": "7f078f289d0999efcff4cd764d68cf2f4a3eecaeb9bf897af9f68c0cb0f5f511",
+      "paired": "7d45a7ee5793b93493dd886fbe905837dfeb3083bd0fc328f144bcfc6d51f6ea"
+    },
+    "base_commit": "59eb2061",
+    "gpu": "gfx1151"
+  }
+}

@@ -1,0 +1,480 @@
+{
+  "models": {
+    "orca": {
+      "old_splits": {
+        "0": "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9",
+        "2032": "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e",
+        "16": "1faa54e2b6bae965972c1f332197de7ef98b8a0d92625726c3adbeb73ab7117c",
+        "1904": "14883d02f500dddaf424271b9343dc2c1cd7fc497f173e16f60d4d902b904770",
+        "1920": "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9",
+        "2024": "73d39a94d651ee9eba7064c128b35e5b504747395d5c969e6053b5a4665ffa93"
+      },
+      "fixed_splits": {
+        "0": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+        "2032": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+        "16": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+        "1920": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+        "1904": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+        "2024": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5"
+      },
+      "equal_history_ar_mtp": {
+        "0/1": true,
+        "0/2": true,
+        "0/3": true,
+        "4096/1": true,
+        "4096/2": true,
+        "4096/3": true,
+        "8192/1": true,
+        "8192/2": true,
+        "8192/3": true,
+        "16384/1": true,
+        "16384/2": true,
+        "16384/3": true
+      },
+      "fixed_real_http": {
+        "0": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        },
+        "191": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        },
+        "307": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        }
+      },
+      "old_unique": 5
+    },
+    "unsloth": {
+      "old_splits": {
+        "0": "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651",
+        "2032": "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673",
+        "16": "11adc0bf46b2c6c41b26282364943b570cf9a3000677122ab9f06ca6801670b9",
+        "1904": "aef05243986126dbcee2f9113c8d0acdbd0ea3be11b251b1c521e95bb883b304",
+        "1920": "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651",
+        "2024": "a5c19c42ada72f44427a3db33306c5dfcef230c52a403c425e44a69d534f9f40"
+      },
+      "fixed_splits": {
+        "0": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac",
+        "2032": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac",
+        "16": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac",
+        "1920": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac",
+        "1904": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac",
+        "2024": "88b62868f6b4cfefd1c66aed8641e3b0611e5ce718fb08b959b9c4fc362726ac"
+      },
+      "equal_history_ar_mtp": {
+        "0/1": true,
+        "0/2": true,
+        "0/3": true,
+        "4096/1": true,
+        "4096/2": true,
+        "4096/3": true,
+        "8192/1": true,
+        "8192/2": true,
+        "8192/3": true,
+        "16384/1": true,
+        "16384/2": true,
+        "16384/3": true
+      },
+      "fixed_real_http": {
+        "0": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        },
+        "191": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        },
+        "307": {
+          "ar_c8": 8,
+          "mtp_c8": 8,
+          "ar_mtp": true
+        }
+      },
+      "old_unique": 5
+    }
+  },
+  "shared_stages": {
+    "c4724bfc": {
+      "description": "上流・Orca取込前",
+      "models": {
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            0,
+            2032
+          ],
+          "binary": "/nix/store/529nwkjk08hzac44cmqrsklfxkkv4hn5-gufo-0.40.0/bin/.gufo-wrapped",
+          "binary_sha256": null
+        }
+      }
+    },
+    "231c0c81 / b0785182": {
+      "description": "初期の外部IQ4対応",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "fa6eee269a740165e48f6b9e4da88aaa27f30dda64d6cec06de2e758fb7ec4df"
+          ],
+          "warm": [
+            [
+              128,
+              "850ed1dbcd11151e8bb43718cd1503c73374ac486741de78031e8ee57e285c3c"
+            ],
+            [
+              128,
+              "850ed1dbcd11151e8bb43718cd1503c73374ac486741de78031e8ee57e285c3c"
+            ]
+          ],
+          "prepared_cache": [
+            0,
+            2032
+          ],
+          "binary": "<local>/gufo-gdn-external",
+          "binary_sha256": "27b5835a597721e02565631f4872812d495ecdbfbf22cbcad4ece30f9889d662"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/gufo-gdn-external",
+          "binary_sha256": "27b5835a597721e02565631f4872812d495ecdbfbf22cbcad4ece30f9889d662"
+        }
+      }
+    },
+    "a359f211": {
+      "description": "Q4_Kの丸め順序を固定",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "955a002d092053da10e463875bcf11dbdea9c6b913bbcfe9a6a4086a2b1e9d22"
+          ],
+          "warm": [
+            [
+              128,
+              "0a4d35c02a8000bccfead9b2d6d821e49e622fcacf56d97b891b52d5752f8d23"
+            ],
+            [
+              128,
+              "0a4d35c02a8000bccfead9b2d6d821e49e622fcacf56d97b891b52d5752f8d23"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/split-preserved/gufo-stage1",
+          "binary_sha256": "97def13a31b502431889b48f268647fd460e3f19eedc40910bd69336a9986ec8"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            0,
+            2032
+          ],
+          "binary": "<local>/split-preserved/gufo-stage1",
+          "binary_sha256": "97def13a31b502431889b48f268647fd460e3f19eedc40910bd69336a9986ec8"
+        }
+      }
+    },
+    "ec5b00d4": {
+      "description": "外部IQ4にWMMAを適用",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "88cd0a5c4fa882a68d6c12da43dfd1f804312c339d7c1e6f30addf09c17a3370"
+          ],
+          "warm": [
+            [
+              128,
+              "7a23e829fa5c43afe44ba856f38f1a68a55db0020441c79432f7b8708f06645f"
+            ],
+            [
+              128,
+              "7a23e829fa5c43afe44ba856f38f1a68a55db0020441c79432f7b8708f06645f"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/iq4-wmma-v1/gufo-final",
+          "binary_sha256": "c711bc7fe2da12b4b72f280f62a6a9861d088816104be77853ced480f8980bd8"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/iq4-wmma-v1/gufo-final",
+          "binary_sha256": "c711bc7fe2da12b4b72f280f62a6a9861d088816104be77853ced480f8980bd8"
+        }
+      }
+    },
+    "c688d4f2": {
+      "description": "外部IQ4とFP16 SwiGLUを融合",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9"
+          ],
+          "warm": [
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ],
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/fused-fp16-v1/gufo-formatted",
+          "binary_sha256": "a50798642bcaa301a1fccfb261efce2aebbceca85bba02bc65a238cde46f2034"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/fused-fp16-v1/gufo-formatted",
+          "binary_sha256": "a50798642bcaa301a1fccfb261efce2aebbceca85bba02bc65a238cde46f2034"
+        }
+      }
+    },
+    "59eb2061": {
+      "description": "外部IQ4の128行タイル",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9"
+          ],
+          "warm": [
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ],
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/gpu-route-v1/gufo-baseline",
+          "binary_sha256": "b079b4810e2b154c63cb62910555b76ff7310d4b3cf147dc1f5147d8b2f3ad81"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/gpu-route-v1/gufo-baseline",
+          "binary_sha256": "b079b4810e2b154c63cb62910555b76ff7310d4b3cf147dc1f5147d8b2f3ad81"
+        }
+      }
+    },
+    "ed6bd6aa": {
+      "description": "GPUでexpert一覧を作成",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9"
+          ],
+          "warm": [
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ],
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/gpu-route-v1/gufo-candidate",
+          "binary_sha256": "7f078f289d0999efcff4cd764d68cf2f4a3eecaeb9bf897af9f68c0cb0f5f511"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            0,
+            2032
+          ],
+          "binary": "<local>/gpu-route-v1/gufo-candidate",
+          "binary_sha256": "7f078f289d0999efcff4cd764d68cf2f4a3eecaeb9bf897af9f68c0cb0f5f511"
+        }
+      }
+    },
+    "35629cfc": {
+      "description": "外部IQ4の16/128行切替",
+      "models": {
+        "orca": {
+          "cold": [
+            128,
+            "32d85b6fc31cd5656ac4d9080b506fb892bc303ee956a6f275039fe1ccc8d7d9"
+          ],
+          "warm": [
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ],
+            [
+              128,
+              "02e272c108794f1e03e5b7769d1ed0ba43745b952260cde566dc0529ca11848e"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/adaptive-v1/gufo-candidate",
+          "binary_sha256": "96319246ced4f4b38202f26f747eb4a4c336b2f245dc63401494020a0428d46a"
+        },
+        "unsloth": {
+          "cold": [
+            128,
+            "d7bc8f066007a38e839f8bf1d1ec21c453a88ec5b30f3a84f0c025b3a2abc651"
+          ],
+          "warm": [
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ],
+            [
+              128,
+              "2e4d7032e1db9c18a032d89438e0a7e8f82b21650e3e15e44353051fd77ce673"
+            ]
+          ],
+          "prepared_cache": [
+            2032,
+            0
+          ],
+          "binary": "<local>/adaptive-v1/gufo-candidate",
+          "binary_sha256": "96319246ced4f4b38202f26f747eb4a4c336b2f245dc63401494020a0428d46a"
+        }
+      }
+    }
+  },
+  "patch_sha256": "11f3df7f2b8b0dfd20c17ea5720c789ca06f95a74e533a0c39545a18086459be",
+  "release_binary_sha256": "79a0da5c04de36884c6b1fcbf1ae8655cde8ccec5acef34ec78b509379c4c7c7",
+  "original_binary_sha256": "96319246ced4f4b38202f26f747eb4a4c336b2f245dc63401494020a0428d46a",
+  "numerical_check": "PASS: BF16 PLE 2048/8192 outputs: 4 splits each match bitwise, 256 FP64 dot products within 0.002"
+}

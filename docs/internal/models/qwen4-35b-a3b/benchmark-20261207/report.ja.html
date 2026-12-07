@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen4定例ベンチ ｜ Orca Mix-33G・Unsloth UD-Q4_K_XL</title>
+<style>
+:root{color-scheme:dark}
+body{background:#111923;color:#eaf0f7;font:15px/1.7 system-ui,"Yu Gothic",sans-serif;margin:auto;max-width:2200px;padding:24px}
+h1{font-size:28px}
+h2{color:#abd8ff;margin-top:38px}
+h3{margin-top:25px}
+.scroll{overflow:auto;border:1px solid #34465a;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid #34465a;text-align:right;white-space:nowrap}
+th{background:#213145;text-align:center}
+thead tr:first-child th:first-child,tbody th[scope="row"],.compact tbody td:first-child{text-align:left;position:sticky;left:0;background:#1a2838;z-index:1}
+th.current,td.current{background:#254839}
+.group-start{border-left:2px solid #5b718a}
+.perf,.compact{min-width:1100px}
+.good{color:#9cd8c0}
+.lower,.warning{color:#f1c88a}
+.muted,.note{color:#b9c7d8}
+small{display:block;font-size:12px}
+.callout{border-left:4px solid #7fb6d9;background:#1d2c3d;padding:12px 16px}
+a{color:#9dd9ff}
+p{max-width:1600px}
+details{margin:20px 0}
+summary{cursor:pointer;color:#b4d9ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:30px;color:#b9c7d8}
+.summary{max-width:1100px}
+details pre{max-height:32em;overflow:auto}
+</style>
+</head>
+<body><main>
+<h1>Qwen4-35B-A3B 定例ベンチマーク</h1><p>Orca Mix-33G・Unsloth UD-Q4_K_XL ｜ 2026年12月7日 ｜ Gufo v0.40.0系 <code>35629cfc</code>＋BF16 PLE修正版 ｜ Strix Halo・WSL・ROCm 10.1</p>
+<p>計測対象は共通エンジン上の先行検証版（35629cfc＋BF16 PLE修正）。統合ブランチでの確認は <a href="../ORCA-INTEGRATION.ja.md">Orca統合の記録</a> を参照。</p><h2>レビュー</h2>
+<p>旧版は、同じ2,039トークンを一括で処理した場合と、キャッシュから2,032トークンを復元して残り7トークンを処理した場合で回答が分かれた。UnslothではOrca対応前の上流版でも再現した。両モデルに共通する第2層のPLEのBF16 key/value行列積を、トークンの位置にかかわらず同じ順序で加算するよう修正した。詳しくは <a href="diagnosis.ja.md">変更別の検証と修正前後の再現結果</a>。</p>
+<p>定例では従来のキャッシュ条件を使用した。単独の深さ0は短い共通ヘッダーが再利用されることがある。別の出力照合では明示的に再利用を切った。並列は全件を同時に準備し、部分キャッシュを使う経路も実測に含む。</p>
+<p>単独ARで約2,048トークンを追加したとき、PrefillはOrcaが <b>2,112.2 tok/s</b>、Unslothが <b>2,118.1 tok/s</b>。OrcaのUnslothに対する速度差は -0.3%。Qwen3.8-FN＋内蔵PLEの保存値は 1,182.4 tok/s だった。</p>
+<p>同じ深さの通常文で、ARのDecodeはOrca 50.0、Unsloth 50.6 tok/s。内蔵MTPではそれぞれ 74.0、67.9 tok/s となった。8並列ARで事前入力済みの8件に128トークンずつ返す全体スループットは、Orca 153.0、Unsloth 161.7 tok/s。</p>
+<p>8並列のMTPは、通常文でOrca 141.3、Unsloth 153.2 tok/s。反復文では 191.6、244.9 tok/s。どちらのモデルでも通常文の8並列はARの方が速く、反復文ではMTPが速かった。</p>
+<p>履歴128Kの単独ARでOrcaはPrefill 1,902.3、Decode 50.1 tok/s。Unslothは 1,830.6、47.5 tok/s。深さ0からのPrefill変化はOrca -9.9%、Unsloth -13.6%。</p>
+<p>Orca前半24層では、IQ4_XSのgate/upとSwiGLUを融合し、FP16の同じ行配置でdownに渡す。GPU上でexpert一覧を作り、少数行のexpertには16行タイルを使う。直前の切り分け試験で最後のタイル変更が短縮したのは、単独2,048トークンで12.54 ms（1.59%）。ここまでで特定したPrefillの大きな改修は一区切りと判断する。今回の定例は現行版どうしの比較で、個々の変更の寄与は直前の同一条件試験に基づく。512トークン分割と外部拡張は継続している。</p>
+<p>実測列は緑。上段は各条件3回の代表値、下段は全3回の平均 ± 標準偏差。数値にカーソルを合わせると各回と範囲を確認できる。† は中央値からの乖離が10%超かつ修正Zスコアが3.5超の1回を代表値から除いたセル。JSONには全回を収録した。</p>
+<p><a href="#native">Gufo公式値と同じCLIでの比較</a> ｜ <a href="#quality">出力照合</a> ｜ <a href="#cause">不一致の原因</a> ｜ <a href="#resources">起動・メモリ</a> ｜ <a href="#source">出典・実測データ</a></p>
+<h2>単独AR・通常文</h2><p>深さは再利用する会話履歴の長さ。各深さで新規約2,048トークンを処理し128トークン生成。TTFTはクライアントが最初のトークンを受け取るまでの秒数。</p>
+<div class="scroll"><table class="perf" data-mode="ar"><thead><tr><th rowspan="2" scope="col">履歴（トークン）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start current"><span title="1回目 2,169.6 ／ 2回目 2,069.0 ／ 3回目 2,112.2 ／ 最小 2,069.0・最大 2,169.6">2,112.2</span><small class="muted">2,116.9 ± 50.4</small></td>
+<td class="current"><span title="1回目 1.005 ／ 2回目 1.091 ／ 3回目 1.053 ／ 最小 1.005・最大 1.091">1.053</span><small class="muted">1.050 ± 0.043</small></td>
+<td class="current"><span title="1回目 50.0 ／ 2回目 49.8 ／ 3回目 53.2 ／ 最小 49.8・最大 53.2">50.0</span><small class="muted">51.0 ± 1.9</small></td>
+<td class="group-start current"><span title="1回目 2,104.0 ／ 2回目 2,152.7 ／ 3回目 2,118.1 ／ 最小 2,104.0・最大 2,152.7">2,118.1</span><small class="muted">2,125.0 ± 25.0</small></td>
+<td class="current"><span title="1回目 1.035 ／ 2回目 1.007 ／ 3回目 1.033 ／ 最小 1.007・最大 1.035">1.033</span><small class="muted">1.025 ± 0.015</small></td>
+<td class="current"><span title="1回目 48.8 ／ 2回目 50.6 ／ 3回目 50.8 ／ 最小 48.8・最大 50.8">50.6</span><small class="muted">50.1 ± 1.1</small></td>
+<td class="group-start"><span title="1回目 1,201.9 ／ 2回目 1,182.4 ／ 3回目 1,124.4 ／ 最小 1,124.4・最大 1,201.9">1,182.4</span><small class="muted">1,169.6 ± 40.3</small></td>
+<td class=""><span title="1回目 1.731 ／ 2回目 1.759 ／ 3回目 1.859 ／ 最小 1.731・最大 1.859">1.759</span><small class="muted">1.783 ± 0.068</small></td>
+<td class=""><span title="1回目 29.8 ／ 2回目 30.0 ／ 3回目 30.0 ／ 最小 29.8・最大 30.0">30.0</span><small class="muted">29.9 ± 0.1</small></td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start current"><span title="1回目 2,055.2 ／ 2回目 2,131.2 ／ 3回目 2,160.6 ／ 最小 2,055.2・最大 2,160.6">2,131.2</span><small class="muted">2,115.7 ± 54.4</small></td>
+<td class="current"><span title="1回目 0.993 ／ 2回目 0.984 ／ 3回目 0.963 ／ 最小 0.963・最大 0.993">0.984</span><small class="muted">0.980 ± 0.015</small></td>
+<td class="current"><span title="1回目 50.9 ／ 2回目 52.2 ／ 3回目 53.1 ／ 最小 50.9・最大 53.1">52.2</span><small class="muted">52.1 ± 1.1</small></td>
+<td class="group-start current"><span title="1回目 2,001.7 ／ 2回目 2,008.2 ／ 3回目 1,997.7 ／ 最小 1,997.7・最大 2,008.2">2,001.7</span><small class="muted">2,002.5 ± 5.3</small></td>
+<td class="current"><span title="1回目 1.020 ／ 2回目 1.046 ／ 3回目 1.038 ／ 最小 1.020・最大 1.046">1.038</span><small class="muted">1.035 ± 0.014</small></td>
+<td class="current"><span title="1回目 48.4 ／ 2回目 48.4 ／ 3回目 48.7 ／ 最小 48.4・最大 48.7">48.4</span><small class="muted">48.5 ± 0.2</small></td>
+<td class="group-start"><span title="1回目 1,125.9 ／ 2回目 1,114.5 ／ 3回目 1,144.7 ／ 最小 1,114.5・最大 1,144.7">1,125.9</span><small class="muted">1,128.4 ± 15.2</small></td>
+<td class=""><span title="1回目 1.822 ／ 2回目 1.849 ／ 3回目 1.809 ／ 最小 1.809・最大 1.849">1.822</span><small class="muted">1.827 ± 0.020</small></td>
+<td class=""><span title="1回目 29.7 ／ 2回目 29.6 ／ 3回目 29.3 ／ 最小 29.3・最大 29.7">29.6</span><small class="muted">29.6 ± 0.2</small></td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start current"><span title="1回目 2,135.9 ／ 2回目 2,219.5 ／ 3回目 2,216.6 ／ 最小 2,135.9・最大 2,219.5">2,216.6</span><small class="muted">2,190.7 ± 47.5</small></td>
+<td class="current"><span title="1回目 0.964 ／ 2回目 0.929 ／ 3回目 0.926 ／ 最小 0.926・最大 0.964">0.929</span><small class="muted">0.940 ± 0.021</small></td>
+<td class="current"><span title="1回目 52.2 ／ 2回目 52.1 ／ 3回目 53.2 ／ 最小 52.1・最大 53.2">52.2</span><small class="muted">52.5 ± 0.6</small></td>
+<td class="group-start current"><span title="1回目 1,807.4 ／ 2回目 2,026.6 ／ 3回目 2,155.4 ／ 最小 1,807.4・最大 2,155.4">2,026.6</span><small class="muted">1,996.5 ± 175.9</small></td>
+<td class="current"><span title="1回目 1.141 ／ 2回目 1.019 ／ 3回目 0.952 ／ 最小 0.952・最大 1.141">1.019</span><small class="muted">1.037 ± 0.096</small></td>
+<td class="current"><span title="1回目 47.8 ／ 2回目 49.8 ／ 3回目 49.9 ／ 最小 47.8・最大 49.9">49.8</span><small class="muted">49.2 ± 1.2</small></td>
+<td class="group-start"><span title="1回目 1,162.2 ／ 2回目 1,127.9 ／ 3回目 1,161.0 ／ 最小 1,127.9・最大 1,162.2">1,161.0</span><small class="muted">1,150.4 ± 19.5</small></td>
+<td class=""><span title="1回目 1.788 ／ 2回目 1.839 ／ 3回目 1.778 ／ 最小 1.778・最大 1.839">1.788</span><small class="muted">1.802 ± 0.033</small></td>
+<td class=""><span title="1回目 29.2 ／ 2回目 29.8 ／ 3回目 29.6 ／ 最小 29.2・最大 29.8">29.6</span><small class="muted">29.5 ± 0.3</small></td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start current"><span title="1回目 2,154.1 ／ 2回目 2,167.6 ／ 3回目 2,129.4 ／ 最小 2,129.4・最大 2,167.6">2,154.1</span><small class="muted">2,150.3 ± 19.4</small></td>
+<td class="current"><span title="1回目 0.957 ／ 2回目 0.955 ／ 3回目 0.970 ／ 最小 0.955・最大 0.970">0.957</span><small class="muted">0.961 ± 0.008</small></td>
+<td class="current"><span title="1回目 52.7 ／ 2回目 53.6 ／ 3回目 53.0 ／ 最小 52.7・最大 53.6">53.0</span><small class="muted">53.1 ± 0.5</small></td>
+<td class="group-start current"><span title="1回目 1,946.3 ／ 2回目 2,020.0 ／ 3回目 2,130.8 ／ 最小 1,946.3・最大 2,130.8">2,020.0</span><small class="muted">2,032.4 ± 92.9</small></td>
+<td class="current"><span title="1回目 1.064 ／ 2回目 1.023 ／ 3回目 0.969 ／ 最小 0.969・最大 1.064">1.023</span><small class="muted">1.019 ± 0.048</small></td>
+<td class="current"><span title="1回目 47.3 ／ 2回目 51.1 ／ 3回目 50.2 ／ 最小 47.3・最大 51.1">50.2</span><small class="muted">49.5 ± 2.0</small></td>
+<td class="group-start"><span title="1回目 1,073.8 ／ 2回目 1,104.4 ／ 3回目 1,126.7 ／ 最小 1,073.8・最大 1,126.7">1,104.4</span><small class="muted">1,101.6 ± 26.6</small></td>
+<td class=""><span title="1回目 1.914 ／ 2回目 1.859 ／ 3回目 1.833 ／ 最小 1.833・最大 1.914">1.859</span><small class="muted">1.869 ± 0.041</small></td>
+<td class=""><span title="1回目 29.5 ／ 2回目 29.9 ／ 3回目 30.4 ／ 最小 29.5・最大 30.4">29.9</span><small class="muted">29.9 ± 0.4</small></td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start current"><span title="1回目 2,168.2 ／ 2回目 2,178.2 ／ 3回目 2,130.1 ／ 最小 2,130.1・最大 2,178.2">2,168.2</span><small class="muted">2,158.8 ± 25.4</small></td>
+<td class="current"><span title="1回目 1.018 ／ 2回目 0.939 ／ 3回目 0.960 ／ 最小 0.939・最大 1.018">0.960</span><small class="muted">0.972 ± 0.041</small></td>
+<td class="current"><span title="1回目 51.0 ／ 2回目 52.9 ／ 3回目 52.2 ／ 最小 51.0・最大 52.9">52.2</span><small class="muted">52.0 ± 1.0</small></td>
+<td class="group-start current"><span title="1回目 2,126.6 ／ 2回目 2,029.2 ／ 3回目 2,079.7 ／ 最小 2,029.2・最大 2,126.6">2,079.7</span><small class="muted">2,078.5 ± 48.7</small></td>
+<td class="current"><span title="1回目 0.962 ／ 2回目 1.008 ／ 3回目 0.983 ／ 最小 0.962・最大 1.008">0.983</span><small class="muted">0.984 ± 0.023</small></td>
+<td class="current"><span title="1回目 51.2 ／ 2回目 49.9 ／ 3回目 49.9 ／ 最小 49.9・最大 51.2">49.9</span><small class="muted">50.3 ± 0.8</small></td>
+<td class="group-start"><span title="1回目 1,125.8 ／ 2回目 1,113.9 ／ 3回目 1,116.5 ／ 最小 1,113.9・最大 1,125.8">1,116.5</span><small class="muted">1,118.7 ± 6.3</small></td>
+<td class=""><span title="1回目 1.827 ／ 2回目 1.843 ／ 3回目 1.840 ／ 最小 1.827・最大 1.843">1.840</span><small class="muted">1.836 ± 0.009</small></td>
+<td class=""><span title="1回目 29.4 ／ 2回目 29.8 ／ 3回目 29.6 ／ 最小 29.4・最大 29.8">29.6</span><small class="muted">29.6 ± 0.2</small></td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start current"><span title="1回目 2,011.3 ／ 2回目 1,975.6 ／ 3回目 2,145.8 ／ 最小 1,975.6・最大 2,145.8">2,011.3</span><small class="muted">2,044.2 ± 89.8</small></td>
+<td class="current"><span title="1回目 1.024 ／ 2回目 1.049 ／ 3回目 0.953 ／ 最小 0.953・最大 1.049">1.024</span><small class="muted">1.009 ± 0.050</small></td>
+<td class="current"><span title="1回目 51.9 ／ 2回目 52.1 ／ 3回目 52.6 ／ 最小 51.9・最大 52.6">52.1</span><small class="muted">52.2 ± 0.4</small></td>
+<td class="group-start current"><span title="1回目 1,887.1 ／ 2回目 1,893.5 ／ 3回目 1,978.5 ／ 最小 1,887.1・最大 1,978.5">1,893.5</span><small class="muted">1,919.7 ± 51.0</small></td>
+<td class="current"><span title="1回目 1.132 ／ 2回目 1.093 ／ 3回目 1.034 ／ 最小 1.034・最大 1.132">1.093</span><small class="muted">1.086 ± 0.049</small></td>
+<td class="current"><span title="1回目 49.0 ／ 2回目 50.0 ／ 3回目 50.8 ／ 最小 49.0・最大 50.8">50.0</span><small class="muted">49.9 ± 0.9</small></td>
+<td class="group-start"><span title="1回目 1,120.3 ／ 2回目 1,140.7 ／ 3回目 1,152.6 ／ 最小 1,120.3・最大 1,152.6">1,140.7</span><small class="muted">1,137.8 ± 16.3</small></td>
+<td class=""><span title="1回目 1.832 ／ 2回目 1.821 ／ 3回目 1.778 ／ 最小 1.778・最大 1.832">1.821</span><small class="muted">1.810 ± 0.028</small></td>
+<td class=""><span title="1回目 29.0 ／ 2回目 29.4 ／ 3回目 29.9 ／ 最小 29.0・最大 29.9">29.4</span><small class="muted">29.4 ± 0.5</small></td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start current"><span title="1回目 2,003.5 ／ 2回目 2,054.4 ／ 3回目 2,008.4 ／ 最小 2,003.5・最大 2,054.4">2,008.4</span><small class="muted">2,022.1 ± 28.1</small></td>
+<td class="current"><span title="1回目 1.039 ／ 2回目 1.010 ／ 3回目 1.081 ／ 最小 1.010・最大 1.081">1.039</span><small class="muted">1.044 ± 0.036</small></td>
+<td class="current"><span title="1回目 51.7 ／ 2回目 51.5 ／ 3回目 52.8 ／ 最小 51.5・最大 52.8">51.7</span><small class="muted">52.0 ± 0.7</small></td>
+<td class="group-start current"><span title="1回目 1,447.1 ／ 2回目 1,544.9 ／ 3回目 1,487.0 ／ 最小 1,447.1・最大 1,544.9">1,487.0</span><small class="muted">1,493.0 ± 49.2</small></td>
+<td class="current"><span title="1回目 1.471 ／ 2回目 1.340 ／ 3回目 1.401 ／ 最小 1.340・最大 1.471">1.401</span><small class="muted">1.404 ± 0.065</small></td>
+<td class="current"><span title="1回目 38.9 ／ 2回目 43.8 ／ 3回目 44.6 ／ 最小 38.9・最大 44.6">44.2 †</span><small class="muted">42.4 ± 3.1</small></td>
+<td class="group-start"><span title="1回目 1,090.9 ／ 2回目 1,124.5 ／ 3回目 1,100.6 ／ 最小 1,090.9・最大 1,124.5">1,100.6</span><small class="muted">1,105.3 ± 17.3</small></td>
+<td class=""><span title="1回目 1.923 ／ 2回目 1.834 ／ 3回目 1.917 ／ 最小 1.834・最大 1.923">1.917</span><small class="muted">1.891 ± 0.050</small></td>
+<td class=""><span title="1回目 29.3 ／ 2回目 30.0 ／ 3回目 29.5 ／ 最小 29.3・最大 30.0">29.5</span><small class="muted">29.6 ± 0.3</small></td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start current"><span title="1回目 1,902.3 ／ 2回目 1,920.3 ／ 3回目 1,896.4 ／ 最小 1,896.4・最大 1,920.3">1,902.3</span><small class="muted">1,906.3 ± 12.5</small></td>
+<td class="current"><span title="1回目 1.093 ／ 2回目 1.088 ／ 3回目 1.089 ／ 最小 1.088・最大 1.093">1.089</span><small class="muted">1.090 ± 0.003</small></td>
+<td class="current"><span title="1回目 50.1 ／ 2回目 50.7 ／ 3回目 50.0 ／ 最小 50.0・最大 50.7">50.1</span><small class="muted">50.3 ± 0.4</small></td>
+<td class="group-start current"><span title="1回目 1,830.6 ／ 2回目 1,871.1 ／ 3回目 1,632.6 ／ 最小 1,632.6・最大 1,871.1">1,830.6</span><small class="muted">1,778.1 ± 127.6</small></td>
+<td class="current"><span title="1回目 1.135 ／ 2回目 1.115 ／ 3回目 1.265 ／ 最小 1.115・最大 1.265">1.125 †</span><small class="muted">1.172 ± 0.082</small></td>
+<td class="current"><span title="1回目 47.5 ／ 2回目 48.7 ／ 3回目 45.9 ／ 最小 45.9・最大 48.7">47.5</span><small class="muted">47.4 ± 1.4</small></td>
+<td class="group-start"><span title="1回目 1,002.2 ／ 2回目 1,001.5 ／ 3回目 996.7 ／ 最小 996.7・最大 1,002.2">1,001.5</span><small class="muted">1,000.2 ± 3.0</small></td>
+<td class=""><span title="1回目 2.061 ／ 2回目 2.081 ／ 3回目 2.068 ／ 最小 2.061・最大 2.081">2.068</span><small class="muted">2.070 ± 0.010</small></td>
+<td class=""><span title="1回目 28.7 ／ 2回目 28.0 ／ 3回目 28.5 ／ 最小 28.0・最大 28.7">28.5</span><small class="muted">28.4 ± 0.4</small></td>
+</tr>
+</tbody></table></div>
+<h2>単独MTP・通常文</h2><p>深さは再利用する会話履歴の長さ。各深さで新規約2,048トークンを処理し128トークン生成。TTFTはクライアントが最初のトークンを受け取るまでの秒数。</p>
+<div class="scroll"><table class="perf" data-mode="prose"><thead><tr><th rowspan="2" scope="col">履歴（トークン）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start current"><span title="1回目 1,115.8 ／ 2回目 1,252.7 ／ 3回目 1,924.4 ／ 最小 1,115.8・最大 1,924.4">1,252.7</span><small class="muted">1,431.0 ± 432.7</small></td>
+<td class="current"><span title="1回目 1.868 ／ 2回目 1.652 ／ 3回目 1.096 ／ 最小 1.096・最大 1.868">1.652</span><small class="muted">1.539 ± 0.398</small></td>
+<td class="current"><span title="1回目 47.8 ／ 2回目 72.1 ／ 3回目 75.8 ／ 最小 47.8・最大 75.8">74.0 †</span><small class="muted">65.2 ± 15.2</small></td>
+<td class="group-start current"><span title="1回目 1,914.0 ／ 2回目 1,971.8 ／ 3回目 1,803.4 ／ 最小 1,803.4・最大 1,971.8">1,914.0</span><small class="muted">1,896.4 ± 85.6</small></td>
+<td class="current"><span title="1回目 1.098 ／ 2回目 1.067 ／ 3回目 1.172 ／ 最小 1.067・最大 1.172">1.098</span><small class="muted">1.112 ± 0.054</small></td>
+<td class="current"><span title="1回目 61.4 ／ 2回目 68.6 ／ 3回目 67.9 ／ 最小 61.4・最大 68.6">67.9</span><small class="muted">66.0 ± 4.0</small></td>
+<td class="group-start"><span title="1回目 1,102.5 ／ 2回目 1,086.2 ／ 3回目 1,097.4 ／ 最小 1,086.2・最大 1,102.5">1,097.4</span><small class="muted">1,095.4 ± 8.4</small></td>
+<td class=""><span title="1回目 1.886 ／ 2回目 1.913 ／ 3回目 1.907 ／ 最小 1.886・最大 1.913">1.907</span><small class="muted">1.902 ± 0.014</small></td>
+<td class=""><span title="1回目 31.9 ／ 2回目 40.5 ／ 3回目 41.0 ／ 最小 31.9・最大 41.0">40.7 †</span><small class="muted">37.8 ± 5.1</small></td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start current"><span title="1回目 2,038.5 ／ 2回目 1,992.7 ／ 3回目 2,047.8 ／ 最小 1,992.7・最大 2,047.8">2,038.5</span><small class="muted">2,026.3 ± 29.5</small></td>
+<td class="current"><span title="1回目 1.002 ／ 2回目 1.052 ／ 3回目 1.017 ／ 最小 1.002・最大 1.052">1.017</span><small class="muted">1.024 ± 0.025</small></td>
+<td class="current"><span title="1回目 74.7 ／ 2回目 69.8 ／ 3回目 71.7 ／ 最小 69.8・最大 74.7">71.7</span><small class="muted">72.1 ± 2.4</small></td>
+<td class="group-start current"><span title="1回目 1,770.8 ／ 2回目 1,988.3 ／ 3回目 1,913.2 ／ 最小 1,770.8・最大 1,988.3">1,913.2</span><small class="muted">1,890.8 ± 110.5</small></td>
+<td class="current"><span title="1回目 1.154 ／ 2回目 1.057 ／ 3回目 1.088 ／ 最小 1.057・最大 1.154">1.088</span><small class="muted">1.099 ± 0.049</small></td>
+<td class="current"><span title="1回目 65.9 ／ 2回目 71.9 ／ 3回目 62.3 ／ 最小 62.3・最大 71.9">65.9</span><small class="muted">66.7 ± 4.8</small></td>
+<td class="group-start"><span title="1回目 1,049.6 ／ 2回目 1,049.7 ／ 3回目 1,065.9 ／ 最小 1,049.6・最大 1,065.9">1,049.7</span><small class="muted">1,055.1 ± 9.4</small></td>
+<td class=""><span title="1回目 1.957 ／ 2回目 1.963 ／ 3回目 1.936 ／ 最小 1.936・最大 1.963">1.957</span><small class="muted">1.952 ± 0.014</small></td>
+<td class=""><span title="1回目 44.1 ／ 2回目 35.6 ／ 3回目 40.6 ／ 最小 35.6・最大 44.1">40.6</span><small class="muted">40.1 ± 4.3</small></td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start current"><span title="1回目 2,015.2 ／ 2回目 2,056.3 ／ 3回目 2,014.5 ／ 最小 2,014.5・最大 2,056.3">2,015.2</span><small class="muted">2,028.7 ± 24.0</small></td>
+<td class="current"><span title="1回目 1.021 ／ 2回目 1.005 ／ 3回目 1.016 ／ 最小 1.005・最大 1.021">1.016</span><small class="muted">1.014 ± 0.008</small></td>
+<td class="current"><span title="1回目 81.4 ／ 2回目 68.0 ／ 3回目 79.3 ／ 最小 68.0・最大 81.4">80.4 †</span><small class="muted">76.2 ± 7.2</small></td>
+<td class="group-start current"><span title="1回目 1,857.2 ／ 2回目 1,934.6 ／ 3回目 1,918.8 ／ 最小 1,857.2・最大 1,934.6">1,918.8</span><small class="muted">1,903.6 ± 40.9</small></td>
+<td class="current"><span title="1回目 1.107 ／ 2回目 1.068 ／ 3回目 1.070 ／ 最小 1.068・最大 1.107">1.070</span><small class="muted">1.081 ± 0.022</small></td>
+<td class="current"><span title="1回目 61.8 ／ 2回目 71.7 ／ 3回目 75.9 ／ 最小 61.8・最大 75.9">71.7</span><small class="muted">69.8 ± 7.3</small></td>
+<td class="group-start"><span title="1回目 1,108.3 ／ 2回目 1,048.9 ／ 3回目 1,018.6 ／ 最小 1,018.6・最大 1,108.3">1,048.9</span><small class="muted">1,058.6 ± 45.6</small></td>
+<td class=""><span title="1回目 1.864 ／ 2回目 1.986 ／ 3回目 2.020 ／ 最小 1.864・最大 2.020">1.986</span><small class="muted">1.957 ± 0.082</small></td>
+<td class=""><span title="1回目 43.1 ／ 2回目 43.9 ／ 3回目 41.1 ／ 最小 41.1・最大 43.9">43.1</span><small class="muted">42.7 ± 1.4</small></td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start current"><span title="1回目 2,027.1 ／ 2回目 2,014.8 ／ 3回目 2,041.5 ／ 最小 2,014.8・最大 2,041.5">2,027.1</span><small class="muted">2,027.8 ± 13.4</small></td>
+<td class="current"><span title="1回目 1.020 ／ 2回目 1.024 ／ 3回目 1.012 ／ 最小 1.012・最大 1.024">1.020</span><small class="muted">1.018 ± 0.006</small></td>
+<td class="current"><span title="1回目 73.0 ／ 2回目 73.4 ／ 3回目 66.9 ／ 最小 66.9・最大 73.4">73.0</span><small class="muted">71.1 ± 3.7</small></td>
+<td class="group-start current"><span title="1回目 1,874.6 ／ 2回目 1,954.6 ／ 3回目 1,906.5 ／ 最小 1,874.6・最大 1,954.6">1,906.5</span><small class="muted">1,911.9 ± 40.3</small></td>
+<td class="current"><span title="1回目 1.099 ／ 2回目 1.056 ／ 3回目 1.085 ／ 最小 1.056・最大 1.099">1.085</span><small class="muted">1.080 ± 0.022</small></td>
+<td class="current"><span title="1回目 65.7 ／ 2回目 74.1 ／ 3回目 71.2 ／ 最小 65.7・最大 74.1">71.2</span><small class="muted">70.4 ± 4.3</small></td>
+<td class="group-start"><span title="1回目 1,081.7 ／ 2回目 1,083.9 ／ 3回目 1,053.4 ／ 最小 1,053.4・最大 1,083.9">1,081.7</span><small class="muted">1,073.0 ± 17.0</small></td>
+<td class=""><span title="1回目 1.912 ／ 2回目 1.894 ／ 3回目 1.952 ／ 最小 1.894・最大 1.952">1.912</span><small class="muted">1.919 ± 0.030</small></td>
+<td class=""><span title="1回目 43.5 ／ 2回目 45.5 ／ 3回目 46.6 ／ 最小 43.5・最大 46.6">45.5</span><small class="muted">45.2 ± 1.6</small></td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start current"><span title="1回目 1,940.3 ／ 2回目 2,006.1 ／ 3回目 1,985.7 ／ 最小 1,940.3・最大 2,006.1">1,985.7</span><small class="muted">1,977.4 ± 33.7</small></td>
+<td class="current"><span title="1回目 1.061 ／ 2回目 1.019 ／ 3回目 1.049 ／ 最小 1.019・最大 1.061">1.049</span><small class="muted">1.043 ± 0.022</small></td>
+<td class="current"><span title="1回目 69.4 ／ 2回目 67.5 ／ 3回目 74.1 ／ 最小 67.5・最大 74.1">69.4</span><small class="muted">70.4 ± 3.4</small></td>
+<td class="group-start current"><span title="1回目 1,849.9 ／ 2回目 1,958.0 ／ 3回目 1,833.2 ／ 最小 1,833.2・最大 1,958.0">1,849.9</span><small class="muted">1,880.4 ± 67.8</small></td>
+<td class="current"><span title="1回目 1.110 ／ 2回目 1.043 ／ 3回目 1.134 ／ 最小 1.043・最大 1.134">1.110</span><small class="muted">1.096 ± 0.047</small></td>
+<td class="current"><span title="1回目 66.9 ／ 2回目 65.8 ／ 3回目 63.5 ／ 最小 63.5・最大 66.9">65.8</span><small class="muted">65.4 ± 1.7</small></td>
+<td class="group-start"><span title="1回目 1,062.1 ／ 2回目 1,030.1 ／ 3回目 1,047.8 ／ 最小 1,030.1・最大 1,062.1">1,047.8</span><small class="muted">1,046.6 ± 16.0</small></td>
+<td class=""><span title="1回目 1.986 ／ 2回目 1.991 ／ 3回目 1.960 ／ 最小 1.960・最大 1.991">1.986</span><small class="muted">1.979 ± 0.017</small></td>
+<td class=""><span title="1回目 47.6 ／ 2回目 46.5 ／ 3回目 46.3 ／ 最小 46.3・最大 47.6">46.5</span><small class="muted">46.8 ± 0.7</small></td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start current"><span title="1回目 1,791.9 ／ 2回目 1,788.2 ／ 3回目 1,874.8 ／ 最小 1,788.2・最大 1,874.8">1,791.9</span><small class="muted">1,818.3 ± 48.9</small></td>
+<td class="current"><span title="1回目 1.193 ／ 2回目 1.160 ／ 3回目 1.090 ／ 最小 1.090・最大 1.193">1.160</span><small class="muted">1.148 ± 0.053</small></td>
+<td class="current"><span title="1回目 72.5 ／ 2回目 69.9 ／ 3回目 66.5 ／ 最小 66.5・最大 72.5">69.9</span><small class="muted">69.6 ± 3.0</small></td>
+<td class="group-start current"><span title="1回目 1,834.7 ／ 2回目 1,785.4 ／ 3回目 1,827.4 ／ 最小 1,785.4・最大 1,834.7">1,827.4</span><small class="muted">1,815.8 ± 26.6</small></td>
+<td class="current"><span title="1回目 1.150 ／ 2回目 1.160 ／ 3回目 1.118 ／ 最小 1.118・最大 1.160">1.150</span><small class="muted">1.143 ± 0.022</small></td>
+<td class="current"><span title="1回目 65.5 ／ 2回目 67.1 ／ 3回目 66.2 ／ 最小 65.5・最大 67.1">66.2</span><small class="muted">66.3 ± 0.8</small></td>
+<td class="group-start"><span title="1回目 1,007.8 ／ 2回目 1,004.5 ／ 3回目 1,004.5 ／ 最小 1,004.5・最大 1,007.8">1,004.5</span><small class="muted">1,005.6 ± 1.9</small></td>
+<td class=""><span title="1回目 2.020 ／ 2回目 2.066 ／ 3回目 2.039 ／ 最小 2.020・最大 2.066">2.039</span><small class="muted">2.042 ± 0.023</small></td>
+<td class=""><span title="1回目 39.6 ／ 2回目 43.5 ／ 3回目 44.0 ／ 最小 39.6・最大 44.0">43.5</span><small class="muted">42.4 ± 2.4</small></td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start current"><span title="1回目 1,987.8 ／ 2回目 2,000.1 ／ 3回目 1,978.8 ／ 最小 1,978.8・最大 2,000.1">1,987.8</span><small class="muted">1,988.9 ± 10.7</small></td>
+<td class="current"><span title="1回目 1.143 ／ 2回目 1.042 ／ 3回目 1.059 ／ 最小 1.042・最大 1.143">1.059</span><small class="muted">1.081 ± 0.054</small></td>
+<td class="current"><span title="1回目 84.2 ／ 2回目 76.4 ／ 3回目 74.4 ／ 最小 74.4・最大 84.2">76.4</span><small class="muted">78.4 ± 5.2</small></td>
+<td class="group-start current"><span title="1回目 1,896.4 ／ 2回目 1,962.5 ／ 3回目 1,859.0 ／ 最小 1,859.0・最大 1,962.5">1,896.4</span><small class="muted">1,906.0 ± 52.4</small></td>
+<td class="current"><span title="1回目 1.143 ／ 2回目 1.057 ／ 3回目 1.127 ／ 最小 1.057・最大 1.143">1.127</span><small class="muted">1.109 ± 0.045</small></td>
+<td class="current"><span title="1回目 70.2 ／ 2回目 71.8 ／ 3回目 71.2 ／ 最小 70.2・最大 71.8">71.2</span><small class="muted">71.1 ± 0.8</small></td>
+<td class="group-start"><span title="1回目 993.5 ／ 2回目 1,005.5 ／ 3回目 960.0 ／ 最小 960.0・最大 1,005.5">993.5</span><small class="muted">986.3 ± 23.6</small></td>
+<td class=""><span title="1回目 2.082 ／ 2回目 2.050 ／ 3回目 2.198 ／ 最小 2.050・最大 2.198">2.082</span><small class="muted">2.110 ± 0.078</small></td>
+<td class=""><span title="1回目 43.3 ／ 2回目 42.6 ／ 3回目 39.2 ／ 最小 39.2・最大 43.3">42.6</span><small class="muted">41.7 ± 2.2</small></td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start current"><span title="1回目 1,800.8 ／ 2回目 1,828.3 ／ 3回目 1,780.9 ／ 最小 1,780.9・最大 1,828.3">1,800.8</span><small class="muted">1,803.3 ± 23.8</small></td>
+<td class="current"><span title="1回目 1.152 ／ 2回目 1.137 ／ 3回目 1.160 ／ 最小 1.137・最大 1.160">1.152</span><small class="muted">1.150 ± 0.011</small></td>
+<td class="current"><span title="1回目 65.3 ／ 2回目 69.1 ／ 3回目 64.8 ／ 最小 64.8・最大 69.1">65.3</span><small class="muted">66.4 ± 2.4</small></td>
+<td class="group-start current"><span title="1回目 1,748.4 ／ 2回目 1,793.2 ／ 3回目 1,769.9 ／ 最小 1,748.4・最大 1,793.2">1,769.9</span><small class="muted">1,770.5 ± 22.4</small></td>
+<td class="current"><span title="1回目 1.197 ／ 2回目 1.162 ／ 3回目 1.168 ／ 最小 1.162・最大 1.197">1.168</span><small class="muted">1.176 ± 0.018</small></td>
+<td class="current"><span title="1回目 70.3 ／ 2回目 62.5 ／ 3回目 64.4 ／ 最小 62.5・最大 70.3">64.4</span><small class="muted">65.7 ± 4.0</small></td>
+<td class="group-start"><span title="1回目 967.0 ／ 2回目 936.9 ／ 3回目 922.4 ／ 最小 922.4・最大 967.0">936.9</span><small class="muted">942.1 ± 22.8</small></td>
+<td class=""><span title="1回目 2.232 ／ 2回目 2.221 ／ 3回目 2.235 ／ 最小 2.221・最大 2.235">2.232</span><small class="muted">2.229 ± 0.007</small></td>
+<td class=""><span title="1回目 42.8 ／ 2回目 44.0 ／ 3回目 43.1 ／ 最小 42.8・最大 44.0">43.1</span><small class="muted">43.3 ± 0.6</small></td>
+</tr>
+</tbody></table></div>
+<h2>単独MTP・反復文</h2><p>深さは再利用する会話履歴の長さ。各深さで新規約2,048トークンを処理し128トークン生成。TTFTはクライアントが最初のトークンを受け取るまでの秒数。</p>
+<div class="scroll"><table class="perf" data-mode="repetition"><thead><tr><th rowspan="2" scope="col">履歴（トークン）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="3" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start">Prefill<br>(tok/s)</th>
+<th scope="col" class="">TTFT<br>(秒)</th>
+<th scope="col" class="">Decode<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">0</th>
+<td class="group-start current"><span title="1回目 1,950.6 ／ 2回目 1,998.5 ／ 3回目 2,049.1 ／ 最小 1,950.6・最大 2,049.1">1,998.5</span><small class="muted">1,999.4 ± 49.2</small></td>
+<td class="current"><span title="1回目 1.087 ／ 2回目 1.047 ／ 3回目 1.028 ／ 最小 1.028・最大 1.087">1.047</span><small class="muted">1.054 ± 0.030</small></td>
+<td class="current"><span title="1回目 136.3 ／ 2回目 69.3 ／ 3回目 86.9 ／ 最小 69.3・最大 136.3">86.9</span><small class="muted">97.5 ± 34.7</small></td>
+<td class="group-start current"><span title="1回目 2,029.7 ／ 2回目 2,025.1 ／ 3回目 2,067.7 ／ 最小 2,025.1・最大 2,067.7">2,029.7</span><small class="muted">2,040.8 ± 23.3</small></td>
+<td class="current"><span title="1回目 1.037 ／ 2回目 1.029 ／ 3回目 1.022 ／ 最小 1.022・最大 1.037">1.029</span><small class="muted">1.029 ± 0.008</small></td>
+<td class="current"><span title="1回目 163.2 ／ 2回目 179.2 ／ 3回目 169.1 ／ 最小 163.2・最大 179.2">169.1</span><small class="muted">170.5 ± 8.1</small></td>
+<td class="group-start"><span title="1回目 1,099.6 ／ 2回目 1,099.5 ／ 3回目 1,120.6 ／ 最小 1,099.5・最大 1,120.6">1,099.6</span><small class="muted">1,106.6 ± 12.1</small></td>
+<td class=""><span title="1回目 1.881 ／ 2回目 1.885 ／ 3回目 1.868 ／ 最小 1.868・最大 1.885">1.881</span><small class="muted">1.878 ± 0.009</small></td>
+<td class=""><span title="1回目 99.8 ／ 2回目 108.5 ／ 3回目 109.5 ／ 最小 99.8・最大 109.5">108.5</span><small class="muted">105.9 ± 5.3</small></td>
+</tr>
+<tr><th scope="row">4,096</th>
+<td class="group-start current"><span title="1回目 1,910.1 ／ 2回目 2,060.1 ／ 3回目 1,968.9 ／ 最小 1,910.1・最大 2,060.1">1,968.9</span><small class="muted">1,979.7 ± 75.5</small></td>
+<td class="current"><span title="1回目 1.069 ／ 2回目 1.015 ／ 3回目 1.063 ／ 最小 1.015・最大 1.069">1.063</span><small class="muted">1.049 ± 0.030</small></td>
+<td class="current"><span title="1回目 161.6 ／ 2回目 174.5 ／ 3回目 84.4 ／ 最小 84.4・最大 174.5">168.0 †</span><small class="muted">140.2 ± 48.7</small></td>
+<td class="group-start current">未成立</td>
+<td class="current">未成立</td>
+<td class="current">未成立<small class="warning">規定長で3回未成立</small></td>
+<td class="group-start"><span title="1回目 1,064.1 ／ 2回目 1,069.8 ／ 3回目 1,086.6 ／ 最小 1,064.1・最大 1,086.6">1,069.8</span><small class="muted">1,073.5 ± 11.7</small></td>
+<td class=""><span title="1回目 1.925 ／ 2回目 1.924 ／ 3回目 1.895 ／ 最小 1.895・最大 1.925">1.924</span><small class="muted">1.915 ± 0.017</small></td>
+<td class=""><span title="1回目 110.7 ／ 2回目 97.8 ／ 3回目 108.5 ／ 最小 97.8・最大 110.7">108.5</span><small class="muted">105.7 ± 6.9</small></td>
+</tr>
+<tr><th scope="row">8,192</th>
+<td class="group-start current"><span title="1回目 2,024.5 ／ 2回目 1,966.4 ／ 3回目 1,958.1 ／ 最小 1,958.1・最大 2,024.5">1,966.4</span><small class="muted">1,983.0 ± 36.2</small></td>
+<td class="current"><span title="1回目 1.016 ／ 2回目 1.050 ／ 3回目 1.048 ／ 最小 1.016・最大 1.050">1.048</span><small class="muted">1.038 ± 0.019</small></td>
+<td class="current"><span title="1回目 73.6 ／ 2回目 170.2 ／ 3回目 173.2 ／ 最小 73.6・最大 173.2">171.7 †</span><small class="muted">139.0 ± 56.7</small></td>
+<td class="group-start current"><span title="1回目 1,827.8 ／ 2回目 1,963.6 ／ 3回目 1,983.4 ／ 最小 1,827.8・最大 1,983.4">1,963.6</span><small class="muted">1,924.9 ± 84.7</small></td>
+<td class="current"><span title="1回目 1.128 ／ 2回目 1.053 ／ 3回目 1.036 ／ 最小 1.036・最大 1.128">1.053</span><small class="muted">1.072 ± 0.049</small></td>
+<td class="current"><span title="1回目 140.1 ／ 2回目 148.2 ／ 3回目 158.6 ／ 最小 140.1・最大 158.6">148.2</span><small class="muted">149.0 ± 9.3</small></td>
+<td class="group-start"><span title="1回目 1,122.4 ／ 2回目 1,080.4 ／ 3回目 1,069.2 ／ 最小 1,069.2・最大 1,122.4">1,080.4</span><small class="muted">1,090.7 ± 28.1</small></td>
+<td class=""><span title="1回目 1.835 ／ 2回目 1.920 ／ 3回目 1.931 ／ 最小 1.835・最大 1.931">1.920</span><small class="muted">1.895 ± 0.053</small></td>
+<td class=""><span title="1回目 103.8 ／ 2回目 93.4 ／ 3回目 101.5 ／ 最小 93.4・最大 103.8">101.5</span><small class="muted">99.6 ± 5.5</small></td>
+</tr>
+<tr><th scope="row">12,288</th>
+<td class="group-start current"><span title="1回目 1,877.3 ／ 2回目 1,987.4 ／ 3回目 1,880.9 ／ 最小 1,877.3・最大 1,987.4">1,880.9</span><small class="muted">1,915.2 ± 62.6</small></td>
+<td class="current"><span title="1回目 1.102 ／ 2回目 1.036 ／ 3回目 1.098 ／ 最小 1.036・最大 1.102">1.098</span><small class="muted">1.079 ± 0.037</small></td>
+<td class="current"><span title="1回目 170.6 ／ 2回目 151.5 ／ 3回目 108.7 ／ 最小 108.7・最大 170.6">151.5</span><small class="muted">143.6 ± 31.7</small></td>
+<td class="group-start current">未成立</td>
+<td class="current">未成立</td>
+<td class="current">未成立<small class="warning">規定長で3回未成立</small></td>
+<td class="group-start"><span title="1回目 1,040.1 ／ 2回目 1,028.3 ／ 3回目 1,011.6 ／ 最小 1,011.6・最大 1,040.1">1,028.3</span><small class="muted">1,026.7 ± 14.3</small></td>
+<td class=""><span title="1回目 1.991 ／ 2回目 1.991 ／ 3回目 2.029 ／ 最小 1.991・最大 2.029">1.991</span><small class="muted">2.003 ± 0.022</small></td>
+<td class=""><span title="1回目 91.9 ／ 2回目 93.5 ／ 3回目 97.8 ／ 最小 91.9・最大 97.8">93.5</span><small class="muted">94.4 ± 3.0</small></td>
+</tr>
+<tr><th scope="row">16,384</th>
+<td class="group-start current"><span title="1回目 1,757.7 ／ 2回目 1,819.1 ／ 3回目 1,870.2 ／ 最小 1,757.7・最大 1,870.2">1,819.1</span><small class="muted">1,815.7 ± 56.4</small></td>
+<td class="current"><span title="1回目 1.178 ／ 2回目 1.120 ／ 3回目 1.091 ／ 最小 1.091・最大 1.178">1.120</span><small class="muted">1.130 ± 0.045</small></td>
+<td class="current"><span title="1回目 163.4 ／ 2回目 165.1 ／ 3回目 173.8 ／ 最小 163.4・最大 173.8">165.1</span><small class="muted">167.4 ± 5.6</small></td>
+<td class="group-start current"><span title="1回目 2,057.6 ／ 2回目 2,003.0 ／ 3回目 1,994.7 ／ 最小 1,994.7・最大 2,057.6">2,003.0</span><small class="muted">2,018.4 ± 34.2</small></td>
+<td class="current"><span title="1回目 1.000 ／ 2回目 1.027 ／ 3回目 1.030 ／ 最小 1.000・最大 1.030">1.027</span><small class="muted">1.019 ± 0.017</small></td>
+<td class="current"><span title="1回目 177.6 ／ 2回目 187.2 ／ 3回目 180.4 ／ 最小 177.6・最大 187.2">180.4</span><small class="muted">181.7 ± 5.0</small><small class="muted">対象深度を別起動で3回再測定</small></td>
+<td class="group-start"><span title="1回目 999.9 ／ 2回目 1,009.2 ／ 3回目 932.6 ／ 最小 932.6・最大 1,009.2">999.9</span><small class="muted">980.6 ± 41.8</small></td>
+<td class=""><span title="1回目 2.077 ／ 2回目 2.029 ／ 3回目 2.195 ／ 最小 2.029・最大 2.195">2.077</span><small class="muted">2.100 ± 0.086</small></td>
+<td class=""><span title="1回目 99.0 ／ 2回目 97.8 ／ 3回目 95.7 ／ 最小 95.7・最大 99.0">97.8</span><small class="muted">97.5 ± 1.7</small></td>
+</tr>
+<tr><th scope="row">32,768</th>
+<td class="group-start current"><span title="1回目 1,845.4 ／ 2回目 1,999.8 ／ 3回目 1,736.3 ／ 最小 1,736.3・最大 1,999.8">1,845.4</span><small class="muted">1,860.5 ± 132.4</small></td>
+<td class="current"><span title="1回目 1.113 ／ 2回目 1.033 ／ 3回目 1.177 ／ 最小 1.033・最大 1.177">1.113</span><small class="muted">1.108 ± 0.072</small></td>
+<td class="current"><span title="1回目 165.2 ／ 2回目 146.7 ／ 3回目 141.3 ／ 最小 141.3・最大 165.2">146.7</span><small class="muted">151.1 ± 12.6</small></td>
+<td class="group-start current"><span title="1回目 1,849.6 ／ 2回目 1,833.7 ／ 3回目 1,881.6 ／ 最小 1,833.7・最大 1,881.6">1,849.6</span><small class="muted">1,855.0 ± 24.4</small></td>
+<td class="current"><span title="1回目 1.112 ／ 2回目 1.127 ／ 3回目 1.084 ／ 最小 1.084・最大 1.127">1.112</span><small class="muted">1.108 ± 0.022</small></td>
+<td class="current"><span title="1回目 172.2 ／ 2回目 139.5 ／ 3回目 163.6 ／ 最小 139.5・最大 172.2">163.6</span><small class="muted">158.4 ± 16.9</small></td>
+<td class="group-start"><span title="1回目 997.8 ／ 2回目 1,008.1 ／ 3回目 962.0 ／ 最小 962.0・最大 1,008.1">997.8</span><small class="muted">989.3 ± 24.2</small></td>
+<td class=""><span title="1回目 2.036 ／ 2回目 2.054 ／ 3回目 2.124 ／ 最小 2.036・最大 2.124">2.054</span><small class="muted">2.071 ± 0.047</small></td>
+<td class=""><span title="1回目 97.0 ／ 2回目 93.8 ／ 3回目 89.3 ／ 最小 89.3・最大 97.0">93.8</span><small class="muted">93.4 ± 3.9</small></td>
+</tr>
+<tr><th scope="row">65,536</th>
+<td class="group-start current"><span title="1回目 1,397.1 ／ 2回目 1,369.5 ／ 3回目 1,335.5 ／ 最小 1,335.5・最大 1,397.1">1,369.5</span><small class="muted">1,367.4 ± 30.8</small></td>
+<td class="current"><span title="1回目 1.574 ／ 2回目 1.518 ／ 3回目 1.565 ／ 最小 1.518・最大 1.574">1.565</span><small class="muted">1.552 ± 0.030</small></td>
+<td class="current"><span title="1回目 109.7 ／ 2回目 106.5 ／ 3回目 99.9 ／ 最小 99.9・最大 109.7">106.5</span><small class="muted">105.4 ± 5.0</small></td>
+<td class="group-start current"><span title="1回目 1,836.2 ／ 2回目 1,898.3 ／ 3回目 1,831.2 ／ 最小 1,831.2・最大 1,898.3">1,836.2</span><small class="muted">1,855.2 ± 37.3</small></td>
+<td class="current"><span title="1回目 1.187 ／ 2回目 1.092 ／ 3回目 1.141 ／ 最小 1.092・最大 1.187">1.141</span><small class="muted">1.140 ± 0.048</small></td>
+<td class="current"><span title="1回目 161.0 ／ 2回目 142.0 ／ 3回目 147.5 ／ 最小 142.0・最大 161.0">147.5</span><small class="muted">150.2 ± 9.8</small></td>
+<td class="group-start"><span title="1回目 996.5 ／ 2回目 1,014.7 ／ 3回目 975.7 ／ 最小 975.7・最大 1,014.7">996.5</span><small class="muted">995.7 ± 19.5</small></td>
+<td class=""><span title="1回目 2.071 ／ 2回目 2.029 ／ 3回目 2.126 ／ 最小 2.029・最大 2.126">2.071</span><small class="muted">2.075 ± 0.049</small></td>
+<td class=""><span title="1回目 96.2 ／ 2回目 94.5 ／ 3回目 94.8 ／ 最小 94.5・最大 96.2">94.8</span><small class="muted">95.2 ± 0.9</small></td>
+</tr>
+<tr><th scope="row">131,072</th>
+<td class="group-start current"><span title="1回目 1,554.5 ／ 2回目 1,700.6 ／ 3回目 1,643.6 ／ 最小 1,554.5・最大 1,700.6">1,643.6</span><small class="muted">1,632.9 ± 73.7</small></td>
+<td class="current"><span title="1回目 1.337 ／ 2回目 1.223 ／ 3回目 1.257 ／ 最小 1.223・最大 1.337">1.257</span><small class="muted">1.273 ± 0.058</small></td>
+<td class="current"><span title="1回目 136.7 ／ 2回目 157.2 ／ 3回目 137.0 ／ 最小 136.7・最大 157.2">136.8 †</span><small class="muted">143.6 ± 11.7</small></td>
+<td class="group-start current"><span title="1回目 1,210.7 ／ 2回目 1,779.4 ／ 3回目 1,638.9 ／ 最小 1,210.7・最大 1,779.4">1,638.9</span><small class="muted">1,543.0 ± 296.2</small></td>
+<td class="current"><span title="1回目 1.712 ／ 2回目 1.173 ／ 3回目 1.263 ／ 最小 1.173・最大 1.712">1.263</span><small class="muted">1.383 ± 0.289</small></td>
+<td class="current"><span title="1回目 146.8 ／ 2回目 152.7 ／ 3回目 130.7 ／ 最小 130.7・最大 152.7">146.8</span><small class="muted">143.4 ± 11.4</small></td>
+<td class="group-start"><span title="1回目 961.9 ／ 2回目 947.7 ／ 3回目 939.4 ／ 最小 939.4・最大 961.9">947.7</span><small class="muted">949.7 ± 11.4</small></td>
+<td class=""><span title="1回目 2.170 ／ 2回目 2.192 ／ 3回目 2.188 ／ 最小 2.170・最大 2.192">2.188</span><small class="muted">2.184 ± 0.012</small></td>
+<td class=""><span title="1回目 97.9 ／ 2回目 90.8 ／ 3回目 90.4 ／ 最小 90.4・最大 97.9">90.8</span><small class="muted">93.1 ± 4.2</small></td>
+</tr>
+</tbody></table></div>
+<p>Unslothの反復文で初回に規定の128トークンを3回揃えられなかった深さについて、同じ条件で再測定した。別起動での完走数は 4,096トークン 2/3回、12,288トークン 0/3回、16,384トークン 3/3回。3回が成立した再測定だけを表に採用した。</p>
+<p>早期終了した要求を同じ入力でAR・MTPに送り直した。キャッシュを無効にした一括処理と、先に同じ履歴を保存する場合を照合した。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>深さ・回</th><th class="current">初回MTP</th><th class="current">一括処理 AR／MTP</th><th class="current">履歴準備あり AR／MTP</th></tr></thead><tbody>
+<tr><td>4,096・3回目</td><td class="current">99トークン（stop）</td><td class="current">99トークン（stop） ／ 99トークン（stop） ／ 本文一致</td><td class="current">99トークン（stop） ／ 99トークン（stop） ／ 本文一致</td></tr>
+<tr><td>12,288・2回目</td><td class="current">110トークン（stop）</td><td class="current">99トークン（stop） ／ 99トークン（stop） ／ 本文一致</td><td class="current">110トークン（stop） ／ 110トークン（stop） ／ 本文一致</td></tr>
+<tr><td>16,384・1回目</td><td class="current">57トークン（stop）</td><td class="current">68トークン（stop） ／ 68トークン（stop） ／ 本文一致</td><td class="current">57トークン（stop） ／ 57トークン（stop） ／ 本文一致</td></tr>
+</tbody></table></div>
+<p>用意した履歴が同じときは、全件でARとMTPの本文・終了位置が一致した。キャッシュを使った場合と一括処理した場合では、3件で本文が変わった。定例で解消した並列不一致とは別にこの差が残るため、今回の修正の検証範囲は上の並列条件と分割再現条件までとする。</p>
+<p><a href="early-stop-replay.json">早期終了を再生した応答・キャッシュの実績と終了理由</a></p>
+<h2>並列AR・通常文</h2><p>各セッションに約2,048トークンの入力を事前に保存し、同じ入力で各128トークンを生成。TTFTは同時要求の中央値、全体スループットは全要求の出力トークン数を最初の要求開始から最後の完了までの秒数で割った値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-ar"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 0.095 ／ 2回目 0.083 ／ 3回目 0.083 ／ 最小 0.083・最大 0.095">0.083 †</span><small class="muted">0.087 ± 0.007</small></td>
+<td class="current"><span title="1回目 36.3 ／ 2回目 38.3 ／ 3回目 38.5 ／ 最小 36.3・最大 38.5">38.3</span><small class="muted">37.7 ± 1.2</small></td>
+<td class="group-start current"><span title="1回目 0.076 ／ 2回目 0.091 ／ 3回目 0.068 ／ 最小 0.068・最大 0.091">0.076</span><small class="muted">0.078 ± 0.012</small></td>
+<td class="current"><span title="1回目 45.8 ／ 2回目 47.7 ／ 3回目 50.5 ／ 最小 45.8・最大 50.5">47.7</span><small class="muted">48.0 ± 2.3</small></td>
+<td class="group-start"><span title="1回目 0.126 ／ 2回目 0.062 ／ 3回目 0.082 ／ 最小 0.062・最大 0.126">0.082</span><small class="muted">0.090 ± 0.033</small></td>
+<td class=""><span title="1回目 28.9 ／ 2回目 29.8 ／ 3回目 29.8 ／ 最小 28.9・最大 29.8">29.8</span><small class="muted">29.5 ± 0.5</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 0.173 ／ 2回目 0.140 ／ 3回目 0.157 ／ 最小 0.140・最大 0.173">0.157</span><small class="muted">0.157 ± 0.017</small></td>
+<td class="current"><span title="1回目 53.2 ／ 2回目 54.8 ／ 3回目 55.2 ／ 最小 53.2・最大 55.2">54.8</span><small class="muted">54.4 ± 1.1</small></td>
+<td class="group-start current"><span title="1回目 0.115 ／ 2回目 0.108 ／ 3回目 0.135 ／ 最小 0.108・最大 0.135">0.115</span><small class="muted">0.119 ± 0.014</small></td>
+<td class="current"><span title="1回目 73.6 ／ 2回目 76.2 ／ 3回目 74.8 ／ 最小 73.6・最大 76.2">74.8</span><small class="muted">74.9 ± 1.3</small></td>
+<td class="group-start"><span title="1回目 0.144 ／ 2回目 0.127 ／ 3回目 0.128 ／ 最小 0.127・最大 0.144">0.128 †</span><small class="muted">0.133 ± 0.010</small></td>
+<td class=""><span title="1回目 49.1 ／ 2回目 50.0 ／ 3回目 49.7 ／ 最小 49.1・最大 50.0">49.7</span><small class="muted">49.6 ± 0.4</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 0.244 ／ 2回目 0.250 ／ 3回目 0.236 ／ 最小 0.236・最大 0.250">0.244</span><small class="muted">0.244 ± 0.007</small></td>
+<td class="current"><span title="1回目 81.8 ／ 2回目 88.7 ／ 3回目 83.0 ／ 最小 81.8・最大 88.7">83.0</span><small class="muted">84.5 ± 3.7</small></td>
+<td class="group-start current"><span title="1回目 0.200 ／ 2回目 0.183 ／ 3回目 0.181 ／ 最小 0.181・最大 0.200">0.183</span><small class="muted">0.188 ± 0.010</small></td>
+<td class="current"><span title="1回目 117.5 ／ 2回目 123.0 ／ 3回目 121.1 ／ 最小 117.5・最大 123.0">121.1</span><small class="muted">120.5 ± 2.8</small></td>
+<td class="group-start"><span title="1回目 0.247 ／ 2回目 0.199 ／ 3回目 0.224 ／ 最小 0.199・最大 0.247">0.224</span><small class="muted">0.223 ± 0.024</small></td>
+<td class=""><span title="1回目 73.5 ／ 2回目 75.5 ／ 3回目 73.2 ／ 最小 73.2・最大 75.5">73.5</span><small class="muted">74.1 ± 1.3</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 0.257 ／ 2回目 0.253 ／ 3回目 0.255 ／ 最小 0.253・最大 0.257">0.255</span><small class="muted">0.255 ± 0.002</small></td>
+<td class="current"><span title="1回目 133.3 ／ 2回目 134.7 ／ 3回目 134.1 ／ 最小 133.3・最大 134.7">134.1</span><small class="muted">134.0 ± 0.7</small></td>
+<td class="group-start current"><span title="1回目 0.255 ／ 2回目 0.261 ／ 3回目 0.277 ／ 最小 0.255・最大 0.277">0.261</span><small class="muted">0.264 ± 0.011</small></td>
+<td class="current"><span title="1回目 128.3 ／ 2回目 145.5 ／ 3回目 143.3 ／ 最小 128.3・最大 145.5">144.4 †</span><small class="muted">139.1 ± 9.3</small></td>
+<td class="group-start"><span title="1回目 0.328 ／ 2回目 0.321 ／ 3回目 0.325 ／ 最小 0.321・最大 0.328">0.325</span><small class="muted">0.325 ± 0.004</small></td>
+<td class=""><span title="1回目 88.3 ／ 2回目 86.5 ／ 3回目 86.4 ／ 最小 86.4・最大 88.3">86.5</span><small class="muted">87.1 ± 1.1</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 0.345 ／ 2回目 0.324 ／ 3回目 0.314 ／ 最小 0.314・最大 0.345">0.324</span><small class="muted">0.328 ± 0.016</small></td>
+<td class="current"><span title="1回目 155.5 ／ 2回目 153.0 ／ 3回目 152.5 ／ 最小 152.5・最大 155.5">153.0</span><small class="muted">153.7 ± 1.6</small></td>
+<td class="group-start current"><span title="1回目 0.355 ／ 2回目 0.325 ／ 3回目 0.334 ／ 最小 0.325・最大 0.355">0.334</span><small class="muted">0.338 ± 0.016</small></td>
+<td class="current"><span title="1回目 160.6 ／ 2回目 163.7 ／ 3回目 161.7 ／ 最小 160.6・最大 163.7">161.7</span><small class="muted">162.0 ± 1.6</small></td>
+<td class="group-start"><span title="1回目 0.437 ／ 2回目 0.428 ／ 3回目 0.415 ／ 最小 0.415・最大 0.437">0.428</span><small class="muted">0.427 ± 0.011</small></td>
+<td class=""><span title="1回目 97.6 ／ 2回目 93.9 ／ 3回目 93.9 ／ 最小 93.9・最大 97.6">93.9</span><small class="muted">95.2 ± 2.1</small></td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-ar"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 37.4 ／ 2回目 39.4 ／ 3回目 39.6 ／ 最小 37.4・最大 39.6">39.4</span><small class="muted">38.8 ± 1.2</small></td>
+<td class="group-start current"><span title="1回目 47.2 ／ 2回目 49.5 ／ 3回目 52.0 ／ 最小 47.2・最大 52.0">49.5</span><small class="muted">49.5 ± 2.4</small></td>
+<td class="group-start"><span title="1回目 29.8 ／ 2回目 30.3 ／ 3回目 30.4 ／ 最小 29.8・最大 30.4">30.3</span><small class="muted">30.2 ± 0.3</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 55.6 ／ 2回目 57.0 ／ 3回目 57.6 ／ 最小 55.6・最大 57.6">57.0</span><small class="muted">56.7 ± 1.0</small></td>
+<td class="group-start current"><span title="1回目 76.7 ／ 2回目 79.4 ／ 3回目 78.5 ／ 最小 76.7・最大 79.4">78.5</span><small class="muted">78.2 ± 1.3</small></td>
+<td class="group-start"><span title="1回目 50.8 ／ 2回目 51.6 ／ 3回目 51.2 ／ 最小 50.8・最大 51.6">51.2</span><small class="muted">51.2 ± 0.4</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 86.4 ／ 2回目 94.2 ／ 3回目 87.6 ／ 最小 86.4・最大 94.2">87.6</span><small class="muted">89.4 ± 4.2</small></td>
+<td class="group-start current"><span title="1回目 125.2 ／ 2回目 130.7 ／ 3回目 128.6 ／ 最小 125.2・最大 130.7">128.6</span><small class="muted">128.2 ± 2.8</small></td>
+<td class="group-start"><span title="1回目 77.0 ／ 2回目 78.6 ／ 3回目 76.5 ／ 最小 76.5・最大 78.6">77.0</span><small class="muted">77.4 ± 1.1</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 142.8 ／ 2回目 144.1 ／ 3回目 143.8 ／ 最小 142.8・最大 144.1">143.8</span><small class="muted">143.6 ± 0.7</small></td>
+<td class="group-start current"><span title="1回目 136.4 ／ 2回目 156.1 ／ 3回目 154.4 ／ 最小 136.4・最大 156.1">155.3 †</span><small class="muted">149.0 ± 10.9</small></td>
+<td class="group-start"><span title="1回目 93.1 ／ 2回目 91.1 ／ 3回目 91.1 ／ 最小 91.1・最大 93.1">91.1</span><small class="muted">91.7 ± 1.1</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 168.0 ／ 2回目 164.9 ／ 3回目 164.1 ／ 最小 164.1・最大 168.0">164.9</span><small class="muted">165.7 ± 2.1</small></td>
+<td class="group-start current"><span title="1回目 174.2 ／ 2回目 176.8 ／ 3回目 175.0 ／ 最小 174.2・最大 176.8">175.0</span><small class="muted">175.3 ± 1.4</small></td>
+<td class="group-start"><span title="1回目 103.7 ／ 2回目 99.5 ／ 3回目 99.4 ／ 最小 99.4・最大 103.7">99.5</span><small class="muted">100.8 ± 2.4</small></td>
+</tr>
+</tbody></table></div>
+</details>
+<h2>並列MTP・通常文</h2><p>各セッションに約2,048トークンの入力を事前に保存し、同じ入力で各128トークンを生成。TTFTは同時要求の中央値、全体スループットは全要求の出力トークン数を最初の要求開始から最後の完了までの秒数で割った値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-mixed"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 0.072 ／ 2回目 0.065 ／ 3回目 0.065 ／ 最小 0.065・最大 0.072">0.065 †</span><small class="muted">0.067 ± 0.004</small></td>
+<td class="current"><span title="1回目 62.2 ／ 2回目 64.6 ／ 3回目 66.3 ／ 最小 62.2・最大 66.3">64.6</span><small class="muted">64.4 ± 2.0</small></td>
+<td class="group-start current"><span title="1回目 0.078 ／ 2回目 0.069 ／ 3回目 0.065 ／ 最小 0.065・最大 0.078">0.069</span><small class="muted">0.071 ± 0.007</small></td>
+<td class="current"><span title="1回目 56.6 ／ 2回目 63.9 ／ 3回目 64.5 ／ 最小 56.6・最大 64.5">64.2 †</span><small class="muted">61.7 ± 4.4</small></td>
+<td class="group-start"><span title="1回目 0.101 ／ 2回目 0.059 ／ 3回目 0.085 ／ 最小 0.059・最大 0.101">0.085</span><small class="muted">0.082 ± 0.021</small></td>
+<td class=""><span title="1回目 30.1 ／ 2回目 32.9 ／ 3回目 32.8 ／ 最小 30.1・最大 32.9">32.8</span><small class="muted">31.9 ± 1.6</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 0.115 ／ 2回目 0.112 ／ 3回目 0.113 ／ 最小 0.112・最大 0.115">0.113</span><small class="muted">0.114 ± 0.002</small></td>
+<td class="current"><span title="1回目 74.5 ／ 2回目 94.8 ／ 3回目 92.9 ／ 最小 74.5・最大 94.8">93.9 †</span><small class="muted">87.4 ± 11.3</small></td>
+<td class="group-start current"><span title="1回目 0.133 ／ 2回目 0.122 ／ 3回目 0.117 ／ 最小 0.117・最大 0.133">0.122</span><small class="muted">0.124 ± 0.008</small></td>
+<td class="current"><span title="1回目 90.9 ／ 2回目 93.3 ／ 3回目 91.7 ／ 最小 90.9・最大 93.3">91.7</span><small class="muted">92.0 ± 1.2</small></td>
+<td class="group-start"><span title="1回目 0.318 ／ 2回目 0.147 ／ 3回目 0.119 ／ 最小 0.119・最大 0.318">0.133 †</span><small class="muted">0.195 ± 0.108</small></td>
+<td class=""><span title="1回目 52.3 ／ 2回目 56.8 ／ 3回目 53.1 ／ 最小 52.3・最大 56.8">53.1</span><small class="muted">54.1 ± 2.4</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 0.199 ／ 2回目 0.184 ／ 3回目 0.190 ／ 最小 0.184・最大 0.199">0.190</span><small class="muted">0.191 ± 0.008</small></td>
+<td class="current"><span title="1回目 129.6 ／ 2回目 135.0 ／ 3回目 133.3 ／ 最小 129.6・最大 135.0">133.3</span><small class="muted">132.6 ± 2.8</small></td>
+<td class="group-start current"><span title="1回目 0.200 ／ 2回目 0.199 ／ 3回目 0.186 ／ 最小 0.186・最大 0.200">0.199</span><small class="muted">0.195 ± 0.008</small></td>
+<td class="current"><span title="1回目 126.2 ／ 2回目 132.8 ／ 3回目 131.8 ／ 最小 126.2・最大 132.8">131.8</span><small class="muted">130.3 ± 3.6</small></td>
+<td class="group-start"><span title="1回目 0.262 ／ 2回目 0.235 ／ 3回目 0.222 ／ 最小 0.222・最大 0.262">0.235</span><small class="muted">0.239 ± 0.021</small></td>
+<td class=""><span title="1回目 71.3 ／ 2回目 71.7 ／ 3回目 75.4 ／ 最小 71.3・最大 75.4">71.7</span><small class="muted">72.8 ± 2.2</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 0.277 ／ 2回目 0.275 ／ 3回目 0.261 ／ 最小 0.261・最大 0.277">0.275</span><small class="muted">0.271 ± 0.009</small></td>
+<td class="current"><span title="1回目 129.5 ／ 2回目 133.6 ／ 3回目 136.3 ／ 最小 129.5・最大 136.3">133.6</span><small class="muted">133.1 ± 3.4</small></td>
+<td class="group-start current"><span title="1回目 0.292 ／ 2回目 0.290 ／ 3回目 0.260 ／ 最小 0.260・最大 0.292">0.291 †</span><small class="muted">0.281 ± 0.018</small></td>
+<td class="current"><span title="1回目 119.4 ／ 2回目 134.8 ／ 3回目 137.0 ／ 最小 119.4・最大 137.0">135.9 †</span><small class="muted">130.4 ± 9.6</small></td>
+<td class="group-start"><span title="1回目 0.352 ／ 2回目 0.357 ／ 3回目 0.334 ／ 最小 0.334・最大 0.357">0.352</span><small class="muted">0.348 ± 0.012</small></td>
+<td class=""><span title="1回目 75.6 ／ 2回目 76.1 ／ 3回目 77.2 ／ 最小 75.6・最大 77.2">76.1</span><small class="muted">76.3 ± 0.8</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 0.366 ／ 2回目 0.366 ／ 3回目 0.345 ／ 最小 0.345・最大 0.366">0.366</span><small class="muted">0.359 ± 0.012</small></td>
+<td class="current"><span title="1回目 141.3 ／ 2回目 140.9 ／ 3回目 144.7 ／ 最小 140.9・最大 144.7">141.3</span><small class="muted">142.3 ± 2.1</small></td>
+<td class="group-start current"><span title="1回目 0.392 ／ 2回目 0.356 ／ 3回目 0.344 ／ 最小 0.344・最大 0.392">0.356</span><small class="muted">0.364 ± 0.025</small></td>
+<td class="current"><span title="1回目 137.2 ／ 2回目 153.0 ／ 3回目 153.4 ／ 最小 137.2・最大 153.4">153.2 †</span><small class="muted">147.9 ± 9.2</small></td>
+<td class="group-start"><span title="1回目 0.434 ／ 2回目 0.368 ／ 3回目 0.424 ／ 最小 0.368・最大 0.434">0.429 †</span><small class="muted">0.409 ± 0.035</small></td>
+<td class=""><span title="1回目 85.4 ／ 2回目 87.9 ／ 3回目 87.1 ／ 最小 85.4・最大 87.9">87.1</span><small class="muted">86.8 ± 1.3</small></td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-mixed"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 64.6 ／ 2回目 66.9 ／ 3回目 68.7 ／ 最小 64.6・最大 68.7">66.9</span><small class="muted">66.7 ± 2.1</small></td>
+<td class="group-start current"><span title="1回目 58.7 ／ 2回目 66.3 ／ 3回目 66.8 ／ 最小 58.7・最大 66.8">66.6 †</span><small class="muted">63.9 ± 4.5</small></td>
+<td class="group-start"><span title="1回目 30.9 ／ 2回目 33.4 ／ 3回目 33.6 ／ 最小 30.9・最大 33.6">33.4</span><small class="muted">32.6 ± 1.5</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 77.6 ／ 2回目 99.7 ／ 3回目 97.7 ／ 最小 77.6・最大 99.7">98.7 †</span><small class="muted">91.7 ± 12.2</small></td>
+<td class="group-start current"><span title="1回目 96.2 ／ 2回目 98.5 ／ 3回目 96.6 ／ 最小 96.2・最大 98.5">96.6</span><small class="muted">97.1 ± 1.2</small></td>
+<td class="group-start"><span title="1回目 56.2 ／ 2回目 59.0 ／ 3回目 54.7 ／ 最小 54.7・最大 59.0">56.2</span><small class="muted">56.7 ± 2.2</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 138.4 ／ 2回目 144.0 ／ 3回目 142.4 ／ 最小 138.4・最大 144.0">142.4</span><small class="muted">141.6 ± 2.9</small></td>
+<td class="group-start current"><span title="1回目 134.7 ／ 2回目 142.3 ／ 3回目 140.6 ／ 最小 134.7・最大 142.3">140.6</span><small class="muted">139.2 ± 4.0</small></td>
+<td class="group-start"><span title="1回目 74.7 ／ 2回目 74.8 ／ 3回目 78.8 ／ 最小 74.7・最大 78.8">74.8</span><small class="muted">76.1 ± 2.3</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 138.1 ／ 2回目 142.4 ／ 3回目 145.2 ／ 最小 138.1・最大 145.2">142.4</span><small class="muted">141.9 ± 3.6</small></td>
+<td class="group-start current"><span title="1回目 127.0 ／ 2回目 144.5 ／ 3回目 146.3 ／ 最小 127.0・最大 146.3">145.4 †</span><small class="muted">139.3 ± 10.6</small></td>
+<td class="group-start"><span title="1回目 79.2 ／ 2回目 79.8 ／ 3回目 80.9 ／ 最小 79.2・最大 80.9">79.8</span><small class="muted">80.0 ± 0.8</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 151.6 ／ 2回目 151.4 ／ 3回目 154.7 ／ 最小 151.4・最大 154.7">151.6</span><small class="muted">152.6 ± 1.9</small></td>
+<td class="group-start current"><span title="1回目 147.4 ／ 2回目 164.9 ／ 3回目 164.9 ／ 最小 147.4・最大 164.9">164.9 †</span><small class="muted">159.1 ± 10.1</small></td>
+<td class="group-start"><span title="1回目 89.8 ／ 2回目 92.0 ／ 3回目 91.6 ／ 最小 89.8・最大 92.0">91.6</span><small class="muted">91.1 ± 1.2</small></td>
+</tr>
+</tbody></table></div>
+</details>
+<h2>並列MTP・反復文</h2><p>各セッションに約2,048トークンの入力を事前に保存し、同じ入力で各128トークンを生成。TTFTは同時要求の中央値、全体スループットは全要求の出力トークン数を最初の要求開始から最後の完了までの秒数で割った値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-repetition"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="2" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="2" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start">TTFT<br>(秒)</th>
+<th scope="col" class="">全体スループット<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 0.074 ／ 2回目 0.063 ／ 3回目 0.064 ／ 最小 0.063・最大 0.074">0.064 †</span><small class="muted">0.067 ± 0.006</small></td>
+<td class="current"><span title="1回目 130.1 ／ 2回目 138.8 ／ 3回目 137.4 ／ 最小 130.1・最大 138.8">137.4</span><small class="muted">135.4 ± 4.7</small></td>
+<td class="group-start current"><span title="1回目 0.093 ／ 2回目 0.083 ／ 3回目 0.083 ／ 最小 0.083・最大 0.093">0.083 †</span><small class="muted">0.086 ± 0.006</small></td>
+<td class="current"><span title="1回目 136.4 ／ 2回目 148.0 ／ 3回目 148.7 ／ 最小 136.4・最大 148.7">148.0</span><small class="muted">144.4 ± 6.9</small></td>
+<td class="group-start"><span title="1回目 0.099 ／ 2回目 0.054 ／ 3回目 0.084 ／ 最小 0.054・最大 0.099">0.084</span><small class="muted">0.079 ± 0.023</small></td>
+<td class=""><span title="1回目 88.1 ／ 2回目 109.0 ／ 3回目 106.4 ／ 最小 88.1・最大 109.0">107.7 †</span><small class="muted">101.2 ± 11.4</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 0.123 ／ 2回目 0.117 ／ 3回目 0.127 ／ 最小 0.117・最大 0.127">0.123</span><small class="muted">0.123 ± 0.005</small></td>
+<td class="current"><span title="1回目 157.8 ／ 2回目 166.9 ／ 3回目 165.1 ／ 最小 157.8・最大 166.9">165.1</span><small class="muted">163.3 ± 4.8</small></td>
+<td class="group-start current"><span title="1回目 0.119 ／ 2回目 0.121 ／ 3回目 0.113 ／ 最小 0.113・最大 0.121">0.119</span><small class="muted">0.118 ± 0.004</small></td>
+<td class="current"><span title="1回目 190.7 ／ 2回目 199.7 ／ 3回目 197.9 ／ 最小 190.7・最大 199.7">197.9</span><small class="muted">196.1 ± 4.8</small></td>
+<td class="group-start"><span title="1回目 0.147 ／ 2回目 0.139 ／ 3回目 0.133 ／ 最小 0.133・最大 0.147">0.139</span><small class="muted">0.140 ± 0.007</small></td>
+<td class=""><span title="1回目 117.0 ／ 2回目 120.6 ／ 3回目 124.0 ／ 最小 117.0・最大 124.0">120.6</span><small class="muted">120.6 ± 3.5</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 0.218 ／ 2回目 0.193 ／ 3回目 0.191 ／ 最小 0.191・最大 0.218">0.192 †</span><small class="muted">0.201 ± 0.015</small></td>
+<td class="current"><span title="1回目 196.2 ／ 2回目 206.6 ／ 3回目 208.4 ／ 最小 196.2・最大 208.4">206.6</span><small class="muted">203.7 ± 6.6</small></td>
+<td class="group-start current"><span title="1回目 0.201 ／ 2回目 0.205 ／ 3回目 0.191 ／ 最小 0.191・最大 0.205">0.201</span><small class="muted">0.199 ± 0.008</small></td>
+<td class="current"><span title="1回目 225.8 ／ 2回目 237.5 ／ 3回目 238.1 ／ 最小 225.8・最大 238.1">237.5</span><small class="muted">233.8 ± 6.9</small></td>
+<td class="group-start"><span title="1回目 0.253 ／ 2回目 0.247 ／ 3回目 0.208 ／ 最小 0.208・最大 0.253">0.250 †</span><small class="muted">0.236 ± 0.024</small></td>
+<td class=""><span title="1回目 140.1 ／ 2回目 144.3 ／ 3回目 147.8 ／ 最小 140.1・最大 147.8">144.3</span><small class="muted">144.1 ± 3.9</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 0.279 ／ 2回目 0.260 ／ 3回目 0.259 ／ 最小 0.259・最大 0.279">0.260</span><small class="muted">0.266 ± 0.012</small></td>
+<td class="current"><span title="1回目 209.6 ／ 2回目 211.9 ／ 3回目 214.6 ／ 最小 209.6・最大 214.6">211.9</span><small class="muted">212.0 ± 2.5</small></td>
+<td class="group-start current"><span title="1回目 0.297 ／ 2回目 0.289 ／ 3回目 0.366 ／ 最小 0.289・最大 0.366">0.293 †</span><small class="muted">0.317 ± 0.042</small></td>
+<td class="current"><span title="1回目 235.5 ／ 2回目 241.2 ／ 3回目 233.1 ／ 最小 233.1・最大 241.2">235.5</span><small class="muted">236.6 ± 4.1</small></td>
+<td class="group-start"><span title="1回目 0.344 ／ 2回目 0.332 ／ 3回目 0.342 ／ 最小 0.332・最大 0.344">0.342</span><small class="muted">0.340 ± 0.006</small></td>
+<td class=""><span title="1回目 146.4 ／ 2回目 150.4 ／ 3回目 149.4 ／ 最小 146.4・最大 150.4">149.4</span><small class="muted">148.7 ± 2.1</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 0.359 ／ 2回目 0.411 ／ 3回目 0.474 ／ 最小 0.359・最大 0.474">0.411</span><small class="muted">0.415 ± 0.058</small></td>
+<td class="current"><span title="1回目 196.5 ／ 2回目 191.6 ／ 3回目 188.8 ／ 最小 188.8・最大 196.5">191.6</span><small class="muted">192.3 ± 3.9</small></td>
+<td class="group-start current"><span title="1回目 0.398 ／ 2回目 0.399 ／ 3回目 0.431 ／ 最小 0.398・最大 0.431">0.399</span><small class="muted">0.409 ± 0.019</small></td>
+<td class="current"><span title="1回目 242.0 ／ 2回目 247.0 ／ 3回目 244.9 ／ 最小 242.0・最大 247.0">244.9</span><small class="muted">244.6 ± 2.5</small></td>
+<td class="group-start"><span title="1回目 0.452 ／ 2回目 0.494 ／ 3回目 0.421 ／ 最小 0.421・最大 0.494">0.452</span><small class="muted">0.456 ± 0.037</small></td>
+<td class=""><span title="1回目 149.3 ／ 2回目 152.3 ／ 3回目 152.0 ／ 最小 149.3・最大 152.3">152.0</span><small class="muted">151.2 ± 1.6</small></td>
+</tr>
+</tbody></table></div>
+<details><summary>要求別Decode速度の合計（本家表との照合用）</summary>
+<p>各要求が生成していた間の速度を合計した値。</p>
+<div class="scroll"><table class="perf" data-mode="multi-repetition"><thead><tr><th rowspan="2" scope="col">同時要求</th>
+<th colspan="1" scope="colgroup" class="group-start current">Orca Mix-33G<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start current">Unsloth UD-Q4_K_XL<br>v0.40.0（今回実測）</th>
+<th colspan="1" scope="colgroup" class="group-start">Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th>
+</tr><tr>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start current">要求別Decode速度の合計<br>(tok/s)</th>
+<th scope="col" class="group-start">要求別Decode速度の合計<br>(tok/s)</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class="group-start current"><span title="1回目 141.0 ／ 2回目 149.4 ／ 3回目 147.9 ／ 最小 141.0・最大 149.4">147.9</span><small class="muted">146.1 ± 4.5</small></td>
+<td class="group-start current"><span title="1回目 151.7 ／ 2回目 164.5 ／ 3回目 164.9 ／ 最小 151.7・最大 164.9">164.5</span><small class="muted">160.4 ± 7.5</small></td>
+<td class="group-start"><span title="1回目 94.6 ／ 2回目 114.4 ／ 3回目 114.6 ／ 最小 94.6・最大 114.6">114.5 †</span><small class="muted">107.9 ± 11.5</small></td>
+</tr>
+<tr><th scope="row">2</th>
+<td class="group-start current"><span title="1回目 173.2 ／ 2回目 183.5 ／ 3回目 182.3 ／ 最小 173.2・最大 183.5">182.3</span><small class="muted">179.7 ± 5.7</small></td>
+<td class="group-start current"><span title="1回目 212.6 ／ 2回目 224.2 ／ 3回目 220.3 ／ 最小 212.6・最大 224.2">220.3</span><small class="muted">219.0 ± 5.9</small></td>
+<td class="group-start"><span title="1回目 127.1 ／ 2回目 130.8 ／ 3回目 134.4 ／ 最小 127.1・最大 134.4">130.8</span><small class="muted">130.7 ± 3.6</small></td>
+</tr>
+<tr><th scope="row">4</th>
+<td class="group-start current"><span title="1回目 219.2 ／ 2回目 229.4 ／ 3回目 231.3 ／ 最小 219.2・最大 231.3">229.4</span><small class="muted">226.6 ± 6.5</small></td>
+<td class="group-start current"><span title="1回目 255.8 ／ 2回目 270.2 ／ 3回目 268.7 ／ 最小 255.8・最大 270.2">268.7</span><small class="muted">264.9 ± 7.9</small></td>
+<td class="group-start"><span title="1回目 153.8 ／ 2回目 158.5 ／ 3回目 160.8 ／ 最小 153.8・最大 160.8">158.5</span><small class="muted">157.7 ± 3.6</small></td>
+</tr>
+<tr><th scope="row">6</th>
+<td class="group-start current"><span title="1回目 232.9 ／ 2回目 234.1 ／ 3回目 237.3 ／ 最小 232.9・最大 237.3">234.1</span><small class="muted">234.8 ± 2.3</small></td>
+<td class="group-start current"><span title="1回目 267.0 ／ 2回目 274.9 ／ 3回目 271.2 ／ 最小 267.0・最大 274.9">271.2</span><small class="muted">271.0 ± 4.0</small></td>
+<td class="group-start"><span title="1回目 160.4 ／ 2回目 164.8 ／ 3回目 164.1 ／ 最小 160.4・最大 164.8">164.1</span><small class="muted">163.1 ± 2.4</small></td>
+</tr>
+<tr><th scope="row">8</th>
+<td class="group-start current"><span title="1回目 216.8 ／ 2回目 214.0 ／ 3回目 214.4 ／ 最小 214.0・最大 216.8">214.4</span><small class="muted">215.0 ± 1.5</small></td>
+<td class="group-start current"><span title="1回目 277.7 ／ 2回目 282.9 ／ 3回目 282.3 ／ 最小 277.7・最大 282.9">282.3</span><small class="muted">281.0 ± 2.9</small></td>
+<td class="group-start"><span title="1回目 164.3 ／ 2回目 168.8 ／ 3回目 166.4 ／ 最小 164.3・最大 168.8">166.4</span><small class="muted">166.5 ± 2.3</small></td>
+</tr>
+</tbody></table></div>
+</details>
+<h2 id="native">Qwen4専用ベンチと公式参考値</h2>
+<p>公式と同じ <code>gufo bench</code> で入力2,048・生成128。HTTPのTTFTや並列スループットとは測定区間が異なる。上流の公開モデルページと開発者向け表は一部の数値が異なるため、出典ごとの値をそのまま掲載した。いずれもStrix Haloで、公式の対象はUnsloth UD-Q4_K_XL。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>深さ</th><th>速度（tok/s）</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th><th>Gufo公式・モデルページ</th><th>Gufo公式・開発者向け表</th><th>llama.cpp・公式掲載</th></tr></thead><tbody>
+<tr><td>0</td><td>Prefill</td><td class="current">2,510.5 ± 54.0</td><td class="current">2,622.4 ± 22.1</td><td>3,336.0</td><td>3,306.0</td><td>1,282.0</td></tr>
+<tr><td>0</td><td>AR Decode</td><td class="current">56.3 ± 0.2</td><td class="current">49.9 ± 9.6</td><td>58.2</td><td>58.4</td><td>42.5</td></tr>
+<tr><td>8,192</td><td>Prefill</td><td class="current">2,692.8 ± 60.4</td><td class="current">2,766.4 ± 37.2</td><td>3,280.0</td><td>3,166.0</td><td>1,119.0</td></tr>
+<tr><td>8,192</td><td>AR Decode</td><td class="current">26.6 ± 3.7</td><td class="current">32.0 ± 7.5</td><td>56.3</td><td>56.4</td><td>40.0</td></tr>
+<tr><td>32,768</td><td>Prefill</td><td class="current">2,603.8 ± 21.2</td><td class="current">2,630.4 ± 23.3</td><td>3,123.0</td><td>3,010.0</td><td>752.0</td></tr>
+<tr><td>32,768</td><td>AR Decode</td><td class="current">23.1 ± 4.9</td><td class="current">23.2 ± 6.4</td><td>56.2</td><td>56.2</td><td>35.4</td></tr>
+<tr><td>0</td><td>内蔵MTP Prefill</td><td class="current">2,550.3 ± 43.3</td><td class="current">2,548.9 ± 18.4</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>0</td><td>内蔵MTP Decode</td><td class="current">158.4 ± 7.6</td><td class="current">67.8 ± 4.0</td><td>82.1</td><td>82.1</td><td>—</td></tr>
+<tr><td>0</td><td>別体Q8_0 MTP Decode</td><td class="current">対象外</td><td class="current">対象外</td><td>75.9</td><td>75.9</td><td>—</td></tr>
+</tbody></table></div>
+<p>今回のCLI値はGufoが出力した3反復の平均 ± 標本標準偏差。公式開発者向けARは2反復、llama.cppは <code>59b71652</code>（Flash Attention有効）、ROCm 10.1。公式開発者向け資料には深さ0の別測定74～77 tok/s（47/93採用）の記載もある。内蔵ヘッドを明示した3反復は82.1 tok/s。今回は両モデルとも本体のMTPを使用し、CLIの採用数は下の表で内訳を示す。別体Q8_0は公式参考値のみ。</p>
+<h2 id="quality">出力照合とMTPの採用率</h2><p>各モデルのMTPを同じモデルのgreedy ARに照合した。並列は各要求を単独実行時の出力と比較。異なる量子化モデル間で回答が同一になることは前提にしていない。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>CLIの投機候補の採用数／提案数（各3回）</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th></tr></thead><tbody>
+<tr><td>全候補</td><td class="current">113/115、113/115、113/115</td><td class="current">56/100、56/100、56/100</td></tr>
+<tr><td>入力・生成済み文からの候補（lookup）</td><td class="current">100/100、100/100、100/100</td><td class="current">0/0、0/0、0/0</td></tr>
+<tr><td>内蔵MTPヘッドの候補</td><td class="current">13/15、13/15、13/15</td><td class="current">56/100、56/100、56/100</td></tr>
+</tbody></table></div>
+<p>今回のCLI速度はMTPヘッドとlookupが動いた状態での値。公式の掲載表にlookup件数の記載がないため、速度差をMTPヘッド単体の改善幅として扱わない。HTTPのMTP採用率も全候補を含む。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>項目</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th><th>Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th></tr></thead><tbody>
+<tr><td>単独通常文・同じ要求でARとMTPが一致</td><td class="current">24 / 24（予定24組）</td><td class="current">24 / 24（予定24組）</td><td>24 / 24（予定24組）</td></tr>
+<tr><td>AR・通常文・1並列</td><td class="current">3 / 3</td><td class="current">3 / 3</td><td>3 / 3</td></tr>
+<tr><td>AR・通常文・2並列</td><td class="current">6 / 6</td><td class="current">6 / 6</td><td>6 / 6</td></tr>
+<tr><td>AR・通常文・4並列</td><td class="current">12 / 12</td><td class="current">12 / 12</td><td>12 / 12</td></tr>
+<tr><td>AR・通常文・6並列</td><td class="current">18 / 18</td><td class="current">18 / 18</td><td>18 / 18</td></tr>
+<tr><td>AR・通常文・8並列</td><td class="current">24 / 24</td><td class="current">24 / 24</td><td>24 / 24</td></tr>
+<tr><td>MTP・通常文・1並列</td><td class="current">3 / 3</td><td class="current">3 / 3</td><td>3 / 3</td></tr>
+<tr><td>MTP・通常文・2並列</td><td class="current">6 / 6</td><td class="current">6 / 6</td><td>6 / 6</td></tr>
+<tr><td>MTP・通常文・4並列</td><td class="current">12 / 12</td><td class="current">12 / 12</td><td>12 / 12</td></tr>
+<tr><td>MTP・通常文・6並列</td><td class="current">18 / 18</td><td class="current">18 / 18</td><td>18 / 18</td></tr>
+<tr><td>MTP・通常文・8並列</td><td class="current">24 / 24</td><td class="current">24 / 24</td><td>24 / 24</td></tr>
+<tr><td>MTP・反復文・1並列</td><td class="current">3 / 3</td><td class="current">3 / 3</td><td>3 / 3</td></tr>
+<tr><td>MTP・反復文・2並列</td><td class="current">6 / 6</td><td class="current">6 / 6</td><td>6 / 6</td></tr>
+<tr><td>MTP・反復文・4並列</td><td class="current">12 / 12</td><td class="current">12 / 12</td><td>12 / 12</td></tr>
+<tr><td>MTP・反復文・6並列</td><td class="current">18 / 18</td><td class="current">18 / 18</td><td>18 / 18</td></tr>
+<tr><td>MTP・反復文・8並列</td><td class="current">24 / 24</td><td class="current">24 / 24</td><td>24 / 24</td></tr>
+<tr><td>単独MTP採用率・通常文・深さ0</td><td class="current">59.9%</td><td class="current">58.6%</td><td>46.0%</td></tr>
+<tr><td>単独MTP採用率・通常文・深さ131,072</td><td class="current">55.4%</td><td class="current">58.4%</td><td>58.9%</td></tr>
+<tr><td>単独MTP採用率・反復文・深さ0</td><td class="current">75.6%</td><td class="current">96.4%</td><td>99.7%</td></tr>
+<tr><td>単独MTP採用率・反復文・深さ131,072</td><td class="current">97.0%</td><td class="current">96.4%</td><td>93.4%</td></tr>
+</tbody></table></div>
+<p>深さ0の各モデルのAR入力3件を保存し、双方のキャッシュ再利用と保存を明示的に無効にして再生した。両モードの要求本文が一致し、再利用0・128トークン完了を確認した上で本文を照合した。結果はOrca 3/3、Unsloth 3/3。詳細は <a href="cold-replay.json">再生結果</a>・<a href="input-audit.json">並列の入力と回答ハッシュ</a> に収録した。</p>
+<details><summary>深さ別の単独AR・MTP通常文照合</summary>
+<div class="scroll"><table class="compact"><thead><tr><th>深さ・出力一致数／同一要求数</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th><th>Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th></tr></thead><tbody>
+<tr><td>0</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>4,096</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>8,192</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>12,288</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>16,384</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>32,768</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>65,536</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+<tr><td>131,072</td><td class="current">3 / 3 組</td><td class="current">3 / 3 組</td><td>3 / 3 組</td></tr>
+</tbody></table></div>
+<p>入力長の再調整で本文が変わった回は同一要求の分母から除いた。0/0は比較可能な入力なし。</p></details>
+<h2 id="cause">分割時の出力が変わった原因</h2>
+<p>同じ2,039トークンを1セッション・キャッシュなしで処理し、Prefillの分割位置だけを変更した。修正前の両モデルは一括・5分割位置でそれぞれ5種類の回答を返した。第2層のPLE埋め込みまでは同じ値で、key/valueのBF16行列積から差が現れた。修正後は各モデルで6条件すべての128トークンが一致した。一括処理で生成する本文も修正前から変わった。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>検証した段階</th><th>Orca・一括 ／ 部分復元</th><th>Unsloth・一括 ／ 部分復元</th></tr></thead><tbody>
+<tr><td>c4724bfc 上流・Orca取込前</td><td>対応前</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>231c0c81 / b0785182 初期の外部IQ4対応</td><td>fa6eee26 ／ 850ed1db</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>a359f211 Q4_Kの丸め順序を固定</td><td>955a002d ／ 0a4d35c0</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>ec5b00d4 外部IQ4にWMMAを適用</td><td>88cd0a5c ／ 7a23e829</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>c688d4f2 外部IQ4とFP16 SwiGLUを融合</td><td>32d85b6f ／ 02e272c1</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>59eb2061 外部IQ4の128行タイル</td><td>32d85b6f ／ 02e272c1</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>ed6bd6aa GPUでexpert一覧を作成</td><td>32d85b6f ／ 02e272c1</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+<tr><td>35629cfc 外部IQ4の16/128行切替</td><td>32d85b6f ／ 02e272c1</td><td>d7bc8f06 ／ 2e4d7032</td></tr>
+</tbody></table></div>
+<p>表は生成本文のSHA-256の先頭8桁。Unslothは上流の取込前から最終段階まで同じ2通りの回答を返した。修正後、通常の8並列でも再現入力と未見入力2件について各モデルのAR・MTPとも24/24要求が単独生成と一致した。ほかの分割位置・演算別トレース・コード差分は <a href="diagnosis.ja.md">原因調査</a>、保存済み生ログ（計測環境保管）、BF16 PLE修正差分（PR内） から参照できる。</p>
+<h2 id="resources">コールド起動とメモリ</h2><p>起動は全対象GGUFのWSLページキャッシュを解放し、常駐ページが0であることを確認してからHTTP準備完了までを計測。Windows側のストレージキャッシュは通常状態。起動時C1・コンテキスト262,144、固定メモリ負荷はC1・コンテキスト133,121・MTP。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>測定条件</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th><th>Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th></tr></thead><tbody>
+<tr><td>コールド起動（秒）</td><td class="current"><span title="1回目 25.46 ／ 2回目 14.30 ／ 3回目 14.22 ／ 最小 14.22・最大 25.46">14.26 †</span><small class="muted">17.99 ± 6.46</small></td><td class="current"><span title="1回目 26.93 ／ 2回目 25.69 ／ 3回目 26.29 ／ 最小 25.69・最大 26.93">26.29</span><small class="muted">26.30 ± 0.62</small></td><td><span title="1回目 31.05 ／ 2回目 29.20 ／ 3回目 30.34 ／ 最小 29.20・最大 31.05">30.34</span><small class="muted">30.20 ± 0.94</small></td></tr>
+<tr><td>新規2K＋生成128・HIP 使用ピーク（GiB）</td><td class="current"><span title="1回目 57.76 ／ 2回目 57.76 ／ 3回目 57.75 ／ 最小 57.75・最大 57.76">57.76</span><small class="muted">57.76 ± 0.01</small></td><td class="current"><span title="1回目 62.14 ／ 2回目 62.14 ／ 3回目 62.14 ／ 最小 62.14・最大 62.14">62.14</span><small class="muted">62.14 ± 0.00</small></td><td><span title="1回目 70.26 ／ 2回目 70.27 ／ 3回目 70.24 ／ 最小 70.24・最大 70.27">70.26</span><small class="muted">70.26 ± 0.02</small></td></tr>
+<tr><td>新規2K＋生成128・HIP 起動前使用量（GiB）</td><td class="current"><span title="1回目 31.67 ／ 2回目 31.67 ／ 3回目 31.67 ／ 最小 31.67・最大 31.67">31.67</span><small class="muted">31.67 ± 0.00</small></td><td class="current"><span title="1回目 31.66 ／ 2回目 31.66 ／ 3回目 31.66 ／ 最小 31.66・最大 31.66">31.66</span><small class="muted">31.66 ± 0.00</small></td><td><span title="1回目 1.38 ／ 2回目 1.38 ／ 3回目 1.38 ／ 最小 1.38・最大 1.38">1.38</span><small class="muted">1.38 ± 0.00</small></td></tr>
+<tr><td>新規2K＋生成128・HIP 起動前からの増分（GiB）</td><td class="current"><span title="1回目 26.09 ／ 2回目 26.09 ／ 3回目 26.08 ／ 最小 26.08・最大 26.09">26.09</span><small class="muted">26.09 ± 0.01</small></td><td class="current"><span title="1回目 30.48 ／ 2回目 30.48 ／ 3回目 30.48 ／ 最小 30.48・最大 30.48">30.48</span><small class="muted">30.48 ± 0.00</small></td><td><span title="1回目 68.88 ／ 2回目 68.89 ／ 3回目 68.86 ／ 最小 68.86・最大 68.89">68.88</span><small class="muted">68.88 ± 0.02</small></td></tr>
+<tr><td>履歴16K＋新規4K＋生成128・HIP 使用ピーク（GiB）</td><td class="current"><span title="1回目 59.05 ／ 2回目 59.05 ／ 3回目 59.04 ／ 最小 59.04・最大 59.05">59.05</span><small class="muted">59.05 ± 0.01</small></td><td class="current"><span title="1回目 63.43 ／ 2回目 63.43 ／ 3回目 63.43 ／ 最小 63.43・最大 63.43">63.43</span><small class="muted">63.43 ± 0.00</small></td><td><span title="1回目 76.23 ／ 2回目 76.25 ／ 3回目 72.10 ／ 最小 72.10・最大 76.25">76.23</span><small class="muted">74.86 ± 2.39</small></td></tr>
+<tr><td>履歴16K＋新規4K＋生成128・HIP 起動前使用量（GiB）</td><td class="current"><span title="1回目 31.67 ／ 2回目 31.67 ／ 3回目 31.67 ／ 最小 31.67・最大 31.67">31.67</span><small class="muted">31.67 ± 0.00</small></td><td class="current"><span title="1回目 31.66 ／ 2回目 31.66 ／ 3回目 31.66 ／ 最小 31.66・最大 31.66">31.66</span><small class="muted">31.66 ± 0.00</small></td><td><span title="1回目 1.38 ／ 2回目 1.38 ／ 3回目 1.38 ／ 最小 1.38・最大 1.38">1.38</span><small class="muted">1.38 ± 0.00</small></td></tr>
+<tr><td>履歴16K＋新規4K＋生成128・HIP 起動前からの増分（GiB）</td><td class="current"><span title="1回目 27.38 ／ 2回目 27.38 ／ 3回目 27.37 ／ 最小 27.37・最大 27.38">27.38</span><small class="muted">27.38 ± 0.01</small></td><td class="current"><span title="1回目 31.77 ／ 2回目 31.77 ／ 3回目 31.77 ／ 最小 31.77・最大 31.77">31.77</span><small class="muted">31.77 ± 0.00</small></td><td><span title="1回目 74.85 ／ 2回目 74.87 ／ 3回目 70.72 ／ 最小 70.72・最大 74.87">74.85</span><small class="muted">73.48 ± 2.39</small></td></tr>
+</tbody></table></div>
+<details><summary>計測期間のシステム観測（GiB）</summary><p>WindowsとWSL、Docker、HIPは同じメモリを別の範囲で観測する。各列は期間中の観測値で、足し合わせることはできない。</p>
+<div class="scroll"><table class="compact"><thead><tr><th>資源</th><th class="current">Orca Mix-33G</th><th class="current">Unsloth UD-Q4_K_XL</th><th>Qwen3.8-FN＋内蔵PLE（12月5日保存値）</th></tr></thead><tbody>
+<tr><td>デバイス全体・HIP使用・最小 ～ 最大</td><td class="current">0.65 ～ 59.67</td><td class="current">31.66 ～ 68.67</td><td>1.38 ～ 77.83</td></tr>
+<tr><td>デバイス全体・HIP空き・最小 ～ 最大</td><td class="current">51.81 ～ 110.82</td><td class="current">42.80 ～ 79.82</td><td>33.65 ～ 110.10</td></tr>
+<tr><td>サーバープロセスRSS・最小 ～ 最大</td><td class="current">0.36 ～ 6.26</td><td class="current">0.37 ～ 6.31</td><td>0.38 ～ 6.44</td></tr>
+<tr><td>コンテナ使用・最小 ～ 最大</td><td class="current">0.08 ～ 6.85</td><td class="current">0.04 ～ 10.87</td><td>0.03 ～ 6.36</td></tr>
+<tr><td>WSL空き・最小 ～ 最大</td><td class="current">7.75 ～ 15.30</td><td class="current">8.28 ～ 14.50</td><td>10.96 ～ 17.40</td></tr>
+<tr><td>WSLスワップ使用・最小 ～ 最大</td><td class="current">0.00 ～ 0.02</td><td class="current">0.00 ～ 0.03</td><td>3.08 ～ 3.13</td></tr>
+<tr><td>Windows物理メモリ空き・最小 ～ 最大</td><td class="current">10.40 ～ 19.09</td><td class="current">16.12 ～ 24.38</td><td>1.55 ～ 12.84</td></tr>
+<tr><td>Windows物理メモリ使用・最小 ～ 最大</td><td class="current">44.55 ～ 53.25</td><td class="current">39.27 ～ 47.53</td><td>50.81 ～ 62.10</td></tr>
+<tr><td>Windows GPU専用使用・最小 ～ 最大</td><td class="current">0.46 ～ 54.52</td><td class="current">28.88 ～ 60.18</td><td>0.32 ～ 63.82</td></tr>
+<tr><td>Windows GPU共有使用・最小 ～ 最大</td><td class="current">0.28 ～ 6.76</td><td class="current">2.86 ～ 8.57</td><td>1.06 ～ 14.01</td></tr>
+</tbody></table></div>
+</details>
+<h2 id="source">測定条件・出典</h2><p>同じ実行ファイル・GPUで順番に測定。Qwen3.8-FNは2026年12月5日のToR-O3 UD-IQ4_XS＋内蔵PLE、投機時は共有Q8_0 MTP。Qwen4の両構成はthinking off、温度0、ベンチ設定のseedは1。MTPはモデル本体、テキスト専用のため画像プロジェクタをロードしていない。</p>
+<ul><li><a href="summary.json">全回の測定値・照合結果（JSON）</a> ／ <a href="native.json">専用CLIの集計（JSON）</a></li><li><a href="reference-qwen38.json">Qwen3.8-FN＋内蔵PLEの保存値と出典ハッシュ</a> ／ <a href="adaptive-tiles.ja.md">直前のOrca可変タイル同条件比較</a></li><li><a href="https://github.com/gufo-org/gufo/blob/f71fa469a18c21af1dec4c1bb96ad63853ee9c4d/docs/models/qwen4-35b-a3b.md">Gufo公式モデルページ</a> ／ <a href="https://github.com/gufo-org/gufo/blob/f71fa469a18c21af1dec4c1bb96ad63853ee9c4d/docs/internal/models/qwen4-35b-a3b/BENCHMARKS.md">Gufo公式開発者向けベンチとllama.cpp比較</a>（2026年12月4日、掲載時コミットに固定）</li></ul>
+</main></body>
+</html>
