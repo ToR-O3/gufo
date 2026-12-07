@@ -188,6 +188,8 @@ struct TextRunnerCapabilities {
   std::size_t prefill_alignment{1};
   /// Boundaries one PrefillThrough call may capture in place.
   std::size_t max_in_pass_checkpoints{1};
+  /// The runner uses the sampler's active temperature for each selection.
+  bool phase_aware_sampling{false};
 };
 
 struct TextRunnerDescriptor {

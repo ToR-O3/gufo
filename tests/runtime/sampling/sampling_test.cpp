@@ -51,6 +51,81 @@ std::shared_ptr<const ReasoningBudget> Budget(
   return budget;
 }
 
+void TestThinkingTemperature() {
+  const std::vector<float> logits{2.0F, 1.1F, 0.1F, 1.9F};
+  SamplingConfig config{.temperature = 0.6F,
+                        .top_k = 3,
+                        .seed = 24,
+                        .reasoning_budget = Budget(ReasoningBudget::kUnlimited),
+                        .thinking_temperature = 0.9F};
+  SamplerState sampler(config);
+  const auto check = [&](SamplerState& state, float temperature) {
+    SamplingConfig reference = config;
+    reference.temperature = temperature;
+    reference.reasoning_budget.reset();
+    reference.thinking_temperature.reset();
+    SamplerState flat(reference);
+    flat.SetRngState(state.rng_state());
+    const auto expected = flat.Distribution(logits);
+    const auto actual = state.Distribution(logits);
+    for (TokenId token = 0; token < logits.size(); ++token)
+      Expect(actual.probability(token) == expected.probability(token),
+             "phase uses the same distribution as the fixed temperature");
+    Expect(state.Sample(logits) == flat.Sample(logits) &&
+               state.rng_state() == flat.rng_state(),
+           "phase uses the same draw as the fixed temperature");
+  };
+
+  check(sampler, 0.9F);
+  auto draft = sampler.WithoutConstraint();
+  draft.Accept(3);
+  check(draft, 0.6F);
+  sampler.CopyDrawStateFrom(draft);
+  check(sampler, 0.9F);
+  sampler.DeferSample(3);
+  Expect(sampler.Sample(logits) == 3 && sampler.config().temperature == 0.9F,
+         "selecting a correction end does not commit the phase");
+  sampler.Accept(3);
+  check(sampler, 0.6F);
+  sampler.ResetHistory({});
+  check(sampler, 0.9F);
+
+  auto tool_budget = std::make_shared<ReasoningBudget>(
+      *Budget(ReasoningBudget::kUnlimited, {3}, {1, 1}));
+  tool_budget->ends.push_back(2);
+  config.reasoning_budget = tool_budget;
+  SamplerState continuation(config);
+  check(continuation, 0.9F);
+  continuation.Accept(2);
+  check(continuation, 0.6F);
+
+  // A template that disables thinking never builds a phase policy.
+  config.reasoning_budget.reset();
+  SamplerState off(config);
+  check(off, 0.6F);
+
+  config.reasoning_budget = Budget(1);
+  SamplerState limited(config);
+  limited.Accept(1);
+  Expect(limited.ForcedToken() == 3 && limited.config().temperature == 0.9F,
+         "the forced end is still in reasoning");
+  limited.Accept(3);
+  check(limited, 0.6F);
+
+  config.reasoning_budget = Budget(ReasoningBudget::kUnlimited);
+  config.temperature = 0.0F;
+  SamplerState final_greedy(config);
+  Expect(final_greedy.may_use_random_sampling(), "thinking is sampled");
+  final_greedy.Accept(3);
+  Expect(!final_greedy.may_use_random_sampling(), "the final answer is greedy");
+  config.temperature = 0.6F;
+  config.thinking_temperature = 0.0F;
+  SamplerState thinking_greedy(config);
+  Expect(thinking_greedy.may_use_random_sampling() &&
+             thinking_greedy.CanSelectArgmax(1),
+         "a block starting greedy may use randomness after the end");
+}
+
 void TestReasoningBudgetForcesTheEnd() {
   SamplingConfig config;
   config.reasoning_budget = Budget(2);
@@ -787,6 +862,7 @@ int main() {
   TestConstrainedTopKMatchesMaskedRow();
   TestConstrainedGreedyMatchesMaskedRow();
   TestRawLogprobs();
+  TestThinkingTemperature();
   TestReasoningBudgetForcesTheEnd();
   TestReasoningBudgetWaitsForOpener();
   TestEarlyEndAndNoBudget();

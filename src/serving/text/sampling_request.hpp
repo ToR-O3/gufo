@@ -256,6 +256,14 @@ inline std::optional<SamplingRequestError> ParseSamplingConfig(
                                              &output->temperature, true)) {
     return error;
   }
+  if (const auto* value = body.find("thinking_temperature");
+      value && !value->is_null()) {
+    float temperature = 0.0F;
+    if (auto error = detail::ReadSamplingFloat(body, "thinking_temperature",
+                                               &temperature))
+      return error;
+    output->thinking_temperature = temperature;
+  }
   if (auto error = detail::ReadSamplingInteger(
           body, "top_k", std::int32_t{0},
           std::numeric_limits<std::int32_t>::max(), &output->top_k)) {
@@ -301,6 +309,7 @@ inline std::optional<SamplingRequestError> ParseSamplingConfig(
   // be broader; these bounds implement the public API contract.
   for (const auto& [field, minimum, maximum] :
        {std::tuple{"temperature", 0.0, 2.0},
+        {"thinking_temperature", 0.0, 2.0},
         {"top_p", 0.0, 1.0},
         {"min_p", 0.0, 1.0},
         {"frequency_penalty", -2.0, 2.0},

@@ -4,6 +4,59 @@ The runners start isolated local servers and check real HTTP responses. Manual
 suites use production binaries and local weights. Devlab CI downloads only its
 selected models from pinned revisions.
 
+## Qwen4 phase-aware quality comparison
+
+Use [thinking_temperature_bench.py](thinking_temperature_bench.py) with a dedicated
+loopback Gufo instance serving Orca Mix-33G or Unsloth UD-Q4_K_XL. It compares
+fixed temperatures 0.60, 0.90 and 1.00 with thinking temperatures 0.90 and 0.93
+that use 0.60 for the answer. Every condition uses the same question, seed,
+top-p 0.95, top-k 20 and high reasoning effort. Requests run one at a time,
+rotate condition order across items and disable prompt caching. Start each model in a separate run with the
+same decode mode and server settings. This is an opt-in quality benchmark
+outside Devlab and the regular functional suite.
+
+| Suite | Questions | Completion cap | Default seeds | Requests per model |
+| --- | ---: | ---: | ---: | ---: |
+| AIME 2024 full split | 30 | 32,768 | 3 | 450 |
+| GPQA Diamond full split | 198 | 16,384 | 1 | 990 |
+
+AIME uses the same public [HuggingFaceH4/aime_2024](https://huggingface.co/datasets/HuggingFaceH4/aime_2024)
+split and generation cap as the [SmallTide benchmark](https://github.com/raspy135/SmallTide/blob/main/docs/qwen4-benchmarks.md).
+For GPQA, obtain the official [gpqa_diamond.csv](https://huggingface.co/datasets/Idavidrein/gpqa/tree/main)
+with approved dataset access and pass it via `--suite gpqa-diamond --gpqa-csv /path/to/gpqa_diamond.csv`.
+Choice order is reproducible and shared within each pair. Keep GPQA questions,
+answers and raw trial files local under the dataset's terms. The original
+SmallTide numbers come from NVFP4/FP8 and DFlash2, and its headline AIME score
+used thinking temperature 0.90. The matched arms measure the effect on the
+selected Gufo checkpoint.
+
+Prepare all prompts and inspect the planned number and maximum generation cost
+with `--plan-only`. The planning command does not need the inference server.
+
+```sh
+python3 tests/functional/thinking_temperature_bench.py \
+  --suite aime-2024 --base-url http://127.0.0.1:18147 --model orca \
+  --output /tmp/orca-aime-2024 --plan-only
+```
+
+For the inference run, remove `--plan-only` after starting the candidate on
+that port with enough context and output capacity. For AIME, use
+`--context 65536 --max-tokens 32768 --request-timeout-ms 3600000`.
+The preflight verifies the model, token budget and that the server validates
+`thinking_temperature` through its input-token counting endpoint.
+Run again with the same command and server configuration to resume missing
+trials. Use one process per output directory and a separate directory for
+each checkpoint or decode mode. `--seeds 42 12345 2026` selects the seed list.
+
+`summary.json` reports pass@1 over all questions, correctness among completed
+responses, unparsed answers, length stops, draft usage, mean reasoning and
+completion lengths, per-seed scores, seed standard deviation when available
+and paired outcomes. Numeric or letter answers must come from the final answer
+field of a completed response. Interrupted requests leave a partial report and
+can resume. The reasoning repetition measures use lexical 8-grams and obvious
+adjacent repeats. SmallTide publishes its own loop and token repetition measures.
+The dataset snapshot, settings and raw API trials remain in the output directory.
+
 ## Loom package smoke check
 
 `family_smoke.py loom` serves a Loom package with its GGUF downloaded

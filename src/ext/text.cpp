@@ -142,6 +142,9 @@ TextModelRunner::BuildReasoningBudget(std::size_t tokens,
     if (opened != prompt.rend())
       budget->prompt.assign(opened.base(), prompt.end());
   }
+  if (tokens == sampling::ReasoningBudget::kUnlimited &&
+      initial != ext::InitialOutputState::kAuto)
+    return budget;
   const std::lock_guard lock(constraint_mutex_);
   if (!partial_utf8_ && VocabularySize() != 0) {
     auto partial = std::make_shared<std::vector<bool>>(VocabularySize());
