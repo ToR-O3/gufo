@@ -4,8 +4,11 @@
 #include <array>
 #include <charconv>
 #include <filesystem>
+#include <gufo/ext/families/qwen/models/qwen4_35b_a3b/routed_iq4.hpp>
 #include <optional>
 #include <string>
+
+#include "src/models/qwen4_35b_a3b/traits.hpp"
 
 namespace gufo::models::qwen4_35b_a3b {
 
@@ -49,6 +52,19 @@ bool ProbeQwen4Gguf(const core::GgufReader& reader) {
         name != ".ffn_down_exps.weight") {
       continue;
     }
+    if (tensor.type == core::GgmlType::kIQ4_XS &&
+        (name == ".ffn_gate_exps.weight" || name == ".ffn_up_exps.weight") &&
+        tensor.dimensions.size() == 3 && tensor.dimensions[0] == 2048 &&
+        tensor.dimensions[1] == 512 && tensor.dimensions[2] == 256 &&
+        ext::qwen::qwen4::GetRoutedIq4()) {
+      const auto* pair = reader.FindTensor("blk." + std::to_string(layer) +
+                                           (name == ".ffn_gate_exps.weight"
+                                                ? ".ffn_up_exps.weight"
+                                                : ".ffn_gate_exps.weight"));
+      if (pair && pair->type == tensor.type &&
+          pair->dimensions == tensor.dimensions)
+        continue;
+    }
     if (std::find(kExpertFormats.begin(), kExpertFormats.end(), tensor.type) ==
         kExpertFormats.end()) {
       return false;
@@ -58,27 +74,12 @@ bool ProbeQwen4Gguf(const core::GgufReader& reader) {
 }
 
 std::optional<sampling::TextSamplingDefaults> Qwen4SamplingDefaults() {
-  return sampling::PresetDefaults(sampling::TextModelPreset::kQwen38);
+  return Traits().SamplingDefaults();
 }
 
 std::optional<sampling::TextSamplingDefaults> Qwen4SamplingDefaults(
     const core::GgufReader&) {
   return Qwen4SamplingDefaults();
-}
-
-std::string ResolveMtpPath(const core::GgufReader& reader,
-                           const std::string& model_path,
-                           const std::string& requested) {
-  if (!requested.empty())
-    return requested;
-  const auto blocks = reader.GetMetadataUint32("qwen4exp.block_count");
-  const auto nextn =
-      reader.GetMetadataUint32("qwen4exp.nextn_predict_layers").value_or(0);
-  if (!blocks || nextn != 1 || *blocks == 0)
-    return {};
-  const std::string name =
-      "blk." + std::to_string(*blocks - 1) + ".nextn.eh_proj.weight";
-  return reader.FindTensor(name) != nullptr ? model_path : std::string{};
 }
 
 bool ProbeQwen4(std::string_view model_root) {

@@ -1389,6 +1389,7 @@ endfunction()
   add_subdirectory(tests/models/deepseek_v4_flash)
   add_subdirectory(tests/models/qwen38_flash_next)
   if(TARGET gufo_qwen4_35b_a3b)
+    add_subdirectory(tests/families/qwen/qwen4exp)
     add_subdirectory(tests/models/qwen4_35b_a3b)
   endif()
 

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "library",
+  "name": "qwen4_routed_iq4",
+  "version": "0.1.0",
+  "api_version": ">= 0.3.71",
+  "depends": [
+    "qwen4_35b_a3b"
+  ],
+  "platforms": [
+    "linux"
+  ],
+  "targets": {
+    "gufo_qwen4_routed_iq4": {
+      "requires": [
+        "hip"
+      ]
+    },
+    "qwen4_routed_iq4_map_test": {
+      "role": "test",
+      "requires": [
+        "hip",
+        "testing"
+      ]
+    }
+  }
+}

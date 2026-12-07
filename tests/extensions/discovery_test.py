@@ -153,6 +153,24 @@ void {name}_provide(gufo::ext::Registry& r) {{ r.AddProvider(gufo::ext::generate
         self.assertEqual([e["name"] for e in report["excludedExtensions"]], ["beta", "gamma"])
         self.assertEqual(report, self.run_fixture())
 
+    def test_compiled_library_initializer(self):
+        base = self.source / "src/families/test/base"
+        cmake = base / "extension.cmake"
+        cmake.write_text(cmake.read_text().replace("SOURCES", "INITIALIZER base_init SOURCES"))
+        (base / "registration.cpp").write_text("int init_count; void base_init() { ++init_count; }")
+        main = self.source / "main.cpp"
+        main.write_text(main.read_text().replace("int main(", "extern int init_count;\nint main(")
+                        .replace("if (argc > 1)", "if (init_count != 1) return 1;\n  if (argc > 1)"))
+        self.configure("-DGUFO_EXTENSIONS=base")
+        self.assertEqual([e["name"] for e in self.run_fixture()["builtExtensions"]], ["base"])
+        manifest = base / "extension.json"
+        metadata = json.loads(manifest.read_text())
+        metadata["targets"]["base_registration"]["requires"] = ["hip"]
+        manifest.write_text(json.dumps(metadata))
+        self.configure()
+        registry = (self.build / "extensions/fixture/extension_registry.cpp").read_text()
+        self.assertNotIn("base_init", registry)
+
     def test_explicit_empty_selector_selects_none(self):
         # An empty GUFO_EXTENSIONS is a deliberate selection of none, distinct
         # from '*' (discovery) and from the lock-mode conflict case.

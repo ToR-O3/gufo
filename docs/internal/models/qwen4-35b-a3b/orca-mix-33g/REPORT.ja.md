@@ -44,7 +44,7 @@ Unslothの1並列PrefillはOrca外部版の 3.44 倍。8件の入力処理を含
 
 - 全構成で同じGPU、同じ8件のプロンプト、8セッション、コンテキスト4,096、RAMキャッシュ4 GiB。1並列は先頭1件。速度測定はAR・thinking off、seed 19、temperature 0、presence penalty 0。プレフィックスキャッシュを無効にし、各応答のusageで入力2,048、出力128、再利用0を検証した。
 - 外部OrcaとUnslothは同じ実行ファイル。直接版はOrcaと同じHIPカーネルを直接呼び出す。標準Q4_KのPrefillはトークンをエキスパート別にまとめてGPUの行列演算器を使う。外部IQ4_XSの実装はトークンとルートごとに重みを読む。モデル間には重み・量子化の差もあり、各カーネルの寄与率とモデルの回答品質の優劣は測定していない。
-- 上流の共通エンジン `c4724bfc` を基に、Qwen4と外部ライブラリを同時ビルドした。ロード済みサービスへ追加する動的モジュールは対象外。[統合PRの範囲と改修履歴](../ORCA-INTEGRATION.ja.md)
+- 上流の共通エンジン `c4724bfc` を基に、Qwen4と外部ライブラリを同時ビルドした。ロード済みサービスへ追加する動的モジュールは対象外。[外部拡張のソースとビルド手順](../../../../../external/qwen4-routed-iq4/README.md)
 - Unslothは2シャード計36,239,364,384バイト。固定リビジョンのSHA-256に一致したファイルを `<local>//Models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL` に保存した。[配布ファイル](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL)
 - 検証版の実行ファイル・ローカル起動ラッパーは `<local>//Apps/Gufo/deployments/qwen4-orca-iq4-20261205/`。比較用直接版のソース差分・バイナリハッシュも下記の記録に含めた。
 

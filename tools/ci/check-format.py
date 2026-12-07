@@ -16,7 +16,7 @@ def main() -> int:
         "src/models/deepseek_v4_flash/kernels/rocm/",
         "src/models/deepseek_v4_flash/runtime/",
         "src/models/qwen38_flash_next/kernels/rocm/mmq/",
-        "src/models/qwen4_35b_a3b/kernels/rocm/mmq/",
+        "src/families/qwen/qwen4exp_mmq/",
     )
     # END GENERATED VENDORED PATHS
     files = sorted(
