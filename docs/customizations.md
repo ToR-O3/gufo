@@ -28,6 +28,17 @@
 
 gfx1151向けのHIPビルドは、固定したROCm 10.1コンパイラのVOPD命令生成を抑止します。対象は共有ライブラリと拡張を含むHIP翻訳単位です。
 
+## Qwen4-35B-A3B Orca Mix-33G
+
+| 対象 | カスタム |
+|---|---|
+| 読み込み | Gufoと同時にビルドする外部拡張で、Orcaの前半24層のIQ4_XS expertを扱う。 |
+| Prefill | gate/upをWMMA化してSwiGLUを融合し、FP16行をdownに渡す。GPUでexpertタイル一覧を作り、16行以下では小さいタイルを使う。 |
+| 分割時の出力 | 512トークンの分割を使用し、Q4_KとBF16 PLEの積和を固定順に揃える。 |
+| 測定 | Qwen4はOrcaとUnslothの先行実測を保存。共通エンジンへのフォークカスタム移植と、統合版の回帰確認を追跡する。 |
+
+[改修コミットと検査結果](internal/models/qwen4-35b-a3b/ORCA-INTEGRATION.ja.md) · [定例ベンチ](internal/models/qwen4-35b-a3b/benchmark-20261207/report.ja.html)
+
 ## 関連資料
 
 - [v0.40の統合・検証記録](internal/reviews/v0400/README.ja.md)

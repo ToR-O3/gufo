@@ -20,6 +20,14 @@
         "src/runtime/diagnostics/bandwidth.cpp",
         "src/runtime/hip/bandwidth.cpp"
       ],
+      "batch.cpp": [
+        "src/families/qwen/dflash/batch.cpp",
+        "src/families/qwen/qwen4exp_engine/rocm/batch.cpp"
+      ],
+      "executor.cpp": [
+        "src/families/qwen/dflash/executor.cpp",
+        "src/families/qwen/qwen4exp_engine/rocm/executor.cpp"
+      ],
       "image.hpp": [
         "src/formats/image/image.hpp",
         "src/ext/image.hpp"
@@ -52,6 +60,7 @@
       "src/models/"
     ],
     "caps": {
+      "src/families/qwen/qwen4exp_mmq/mmq.hpp": 4335,
       "src/runtime/constraint/json_constraint.cpp": 3497,
       "src/serving/text/component_text_cache.cpp": 4541,
       "src/serving/text/text_generation_scheduler.cpp": 3403
