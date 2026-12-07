@@ -1,6 +1,7 @@
 #include <hip/hip_runtime.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -89,6 +90,80 @@ void Compare(std::span<const float> full, std::span<const float> compact,
   }
 }
 
+void TestPhaseBoundaryInBlock() {
+  constexpr sampling::TokenId close = 3, answer = 4, other = 5;
+  auto budget = std::make_shared<sampling::ReasoningBudget>();
+  budget->tokens = sampling::ReasoningBudget::kUnlimited;
+  budget->forced = {close};
+  budget->ends = {close};
+  const sampling::SamplingConfig config{.temperature = 0.6F,
+                                        .top_k = 4,
+                                        .seed = 197,
+                                        .reasoning_budget = budget,
+                                        .thinking_temperature = 0.9F};
+  constexpr std::size_t vocab = 8;
+  const float masked = -std::numeric_limits<float>::infinity();
+  for (const auto& [proposed, expected] :
+       {std::pair{close, close}, std::pair{close, other},
+        std::pair{other, close}}) {
+    sampling::SamplerState target(config);
+    auto draft = target.WithoutConstraint();
+    std::uint64_t rng = 42;
+    q::MtpCandidateLogits logits;
+    logits.size = vocab;
+    std::iota(logits.ids.begin(), logits.ids.begin() + vocab, 0);
+    logits.logits.fill(masked);
+    logits.logits[proposed] = 1;
+    const auto first = q::SampleMtpProposal(logits, draft, &rng);
+    Require(first.token == proposed && draft.config().temperature == 0.9F,
+            "the draft close is selected at the reasoning temperature");
+    draft.Accept(first.token);
+    Require(draft.config().temperature == (proposed == close ? 0.6F : 0.9F),
+            "tentative draft follows its own accepted tokens");
+    logits.logits.fill(masked);
+    logits.logits[answer] = 1;
+    const auto second = q::SampleMtpProposal(logits, draft, &rng);
+    auto walk = target;
+    const std::array proposals{first, second};
+    const auto result = q::VerifyMtpBlock(
+        vocab, proposals, target,
+        [&](std::size_t row) -> std::optional<sampling::SamplingDistribution> {
+          std::array<float, vocab> values;
+          values.fill(masked);
+          if (row == 0) {
+            Require(walk.config().temperature == 0.9F,
+                    "target verifies the close at the reasoning temperature");
+            values[expected] = 1;
+          } else {
+            walk.Accept(first.token);
+            Require(walk.config().temperature == 0.6F,
+                    "target verifies the next row at the answer temperature");
+            values[answer] = 1;
+          }
+          return walk.Distribution(values);
+        });
+    Require(target.config().temperature == 0.9F,
+            "target phase does not follow uncommitted proposals");
+    if (proposed == expected) {
+      Require(result && result->accepted == 2 && !result->residual,
+              "the block keeps both the close and the first answer token");
+      target.Accept(first.token);
+      target.Accept(second.token);
+    } else {
+      Require(
+          result && result->accepted == 0 && result->residual == expected,
+          "a rejected close or normal token produces the target correction");
+      target.DeferSample(*result->residual);
+      const auto token = target.Sample(std::span(logits.logits).first(vocab));
+      Require(token == expected && target.config().temperature == 0.9F,
+              "a correction changes the phase only after it is accepted");
+      target.Accept(token);
+    }
+    Require(target.config().temperature == (expected == close ? 0.6F : 0.9F),
+            "the committed prefix determines the target phase");
+  }
+}
+
 void Run(unsigned vocab, unsigned rows, unsigned mode, bool bench) {
   constexpr auto keep = q::kMtpCandidates;
   const auto stride = q::rocm::MtpCandidateWorkspaceSize(vocab);
@@ -117,8 +192,18 @@ void Run(unsigned vocab, unsigned rows, unsigned mode, bool bench) {
   std::vector<sampling::TokenId> history(std::min(vocab, 300U));
   for (unsigned i = 0; i < history.size(); ++i)
     history[i] = (i * 17) % vocab;
+  if (mode == 7) {
+    auto budget = std::make_shared<sampling::ReasoningBudget>();
+    budget->tokens = sampling::ReasoningBudget::kUnlimited;
+    budget->forced = {16};
+    budget->ends = {16};
+    config.reasoning_budget = budget;
+    config.temperature = 0.6F;
+    config.thinking_temperature = 0.9F;
+  }
   sampling::SamplerState state(config, history);
-  state.Accept(history);
+  if (mode != 7)
+    state.Accept(history);
   for (unsigned row = 0; row < rows; ++row) {
     states.push_back(state);
     const auto counts = state.penalties();
@@ -195,6 +280,25 @@ void Run(unsigned vocab, unsigned rows, unsigned mode, bool bench) {
               "candidate logit bits changed");
       reconstructed[candidate.token] = candidate.value;
     }
+    if (mode == 7) {
+      const float temperature = row < 2 ? 0.9F : 0.6F;
+      Require(states[row].config().temperature == temperature,
+              "the closing token is the final reasoning draw");
+      auto fixed = config;
+      fixed.temperature = temperature;
+      fixed.reasoning_budget.reset();
+      fixed.thinking_temperature.reset();
+      sampling::SamplerState reference(fixed, history);
+      for (unsigned previous = 0; previous < row; ++previous)
+        reference.Accept((previous * 13 + 3) % vocab);
+      const auto expected = reference.Distribution(full);
+      const auto actual = states[row].DistributionFromCandidates(result);
+      Require(actual.entries().size() == expected.entries().size(),
+              "phase target support differs from fixed reference");
+      for (const auto& entry : expected.entries())
+        Require(entry.value == actual.probability(entry.token),
+                "GPU candidates did not use the phase temperature");
+    }
     Compare(full, reconstructed, result, states[row]);
   }
   if (bench) {
@@ -248,9 +352,10 @@ int main(int argc, char** argv) {
       for (unsigned rows : {1, 3, 7})
         Run(248320, rows, 1, true);
     } else {
+      TestPhaseBoundaryInBlock();
       for (unsigned vocab : {67, 1023, 1025, 248320})
         for (unsigned rows = 1; rows <= 7; ++rows)
-          for (unsigned mode = 0; mode < 7; ++mode)
+          for (unsigned mode = 0; mode < 8; ++mode)
             Run(vocab, rows, mode, false);
       std::cout
           << "Exact candidate union, target probabilities and rejection "

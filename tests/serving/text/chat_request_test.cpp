@@ -244,6 +244,8 @@ std::string Describe(const gufo::sampling::SamplingConfig& s) {
     out << " logprobs=" << *s.logprobs;
   if (s.temperature != d.temperature)
     out << " t=" << s.temperature;
+  if (s.thinking_temperature)
+    out << " think_t=" << *s.thinking_temperature;
   if (s.top_k != d.top_k)
     out << " k=" << s.top_k;
   if (s.top_p != d.top_p)
@@ -356,7 +358,7 @@ const std::vector<Case>& ChatCases() {
          "stream":true,"stream_options":{"include_usage":true},
          "stop":["a","b"],
          "response_format":{"type":"json_schema","json_schema":{"name":"n","description":"fd","schema":{"type":"object"}}},
-         "temperature":0.5,"top_p":0.9,"top_k":4,"seed":3,
+         "temperature":0.5,"thinking_temperature":0.9,"top_p":0.9,"top_k":4,"seed":3,
          "logprobs":true,"top_logprobs":2,
          "cache_prompt":false,"cache_persist":false,"return_progress":true})",
        "accepted model=alias max=2 stream usage\n"
@@ -383,7 +385,7 @@ const std::vector<Case>& ChatCases() {
        "  stop a\n"
        "  stop b\n"
        "  format fd\n"
-       "  sampling logprobs=2 t=0.5 k=4 p=0.9 seed=3\n"
+       "  sampling logprobs=2 t=0.5 think_t=0.9 k=4 p=0.9 seed=3\n"
        "log: model:alias image:u1 image:u2 "
        "schema:{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\","
        "\"minimum\":1.0}}}"},

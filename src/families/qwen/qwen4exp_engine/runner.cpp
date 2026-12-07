@@ -374,6 +374,7 @@ public:
                 .prefill_alignment =
                     std::max<std::size_t>(1, model_->config().compress_ratio),
                 .max_in_pass_checkpoints = rocm::kMaxPassCheckpoints,
+                .phase_aware_sampling = true,
             },
         .sampling_defaults = model_->traits().SamplingDefaults(),
         .scheduling =

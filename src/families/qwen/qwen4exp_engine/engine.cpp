@@ -1537,7 +1537,7 @@ Dflash2::Request Session::D2Request(const PendingDecode& pending,
   rq.sampled = pending.sampled;
   if (pending.sampled) {
     const auto& cfg = sampler.config();
-    rq.temperature = cfg.temperature;
+    rq.temperature = pending.draft_sampler->config().temperature;
     rq.top_p = cfg.top_p > 0 && cfg.top_p < 1 ? cfg.top_p : 1.0F;
     rq.min_p = cfg.min_p > 0 ? cfg.min_p : 0.0F;
     // the proposal stream's own uniforms (PrepareDecode's draft_rng)
@@ -1709,13 +1709,13 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   // peers to delay, so it drafts as on one session. Every request keeps the
   // established length controller and AR backoff.
   const bool allow_subset = speculative::DraftSubsetAllowed(
-      sampler.config().uses_random_sampling(), model_->DecodeConcurrency(),
-      occupancy, batch_drafts.has_value());
+      sampler.may_use_random_sampling(), model_->DecodeConcurrency(), occupancy,
+      batch_drafts.has_value());
   pending->policy_concurrency = MtpPolicyConcurrency(
-      sampler.config().uses_random_sampling(), sampler.config().seed >= 0,
+      sampler.may_use_random_sampling(), sampler.config().seed >= 0,
       batch_drafts.has_value(), occupancy);
   pending->planned_greedy =
-      batch_drafts.has_value() && !sampler.config().uses_random_sampling();
+      batch_drafts.has_value() && !sampler.may_use_random_sampling();
   // Every chain ends after its first proposal below the gate (greedy: the
   // head's confidence, read back with each draft token in every path;
   // sampled: host-side q). An unplanned cycle drafts to its budget; a jointly
@@ -1762,8 +1762,8 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   }
 
   const std::uint32_t base = static_cast<std::uint32_t>(tokens_.size());
-  const bool sampled = sampler.config().uses_random_sampling();
-  const bool gpu_greedy = sampler.config().temperature == 0.0F;
+  const bool sampled = sampler.may_use_random_sampling();
+  const bool gpu_greedy = !sampled && sampler.config().temperature == 0.0F;
   const bool gpu_verification =
       gpu_greedy || rocm::Executor::CanCompactMtpVerification(sampler);
   // A cycle-local proposal stream needs no pending RNG state in snapshots.
@@ -2369,7 +2369,7 @@ bool Session::DecodeBatchImpl(std::span<const DecodeRequest> requests,
   if (std::ranges::all_of(
           requests, [](const auto& r) { return r.session->MtpEnabled(); }) &&
       std::ranges::none_of(requests, [](const auto& request) {
-        return request.sampler->config().uses_random_sampling();
+        return request.sampler->may_use_random_sampling();
       })) {
     std::array<MtpBatchController::Row, 8> rows{};
     for (std::size_t i = 0; i < requests.size(); ++i) {

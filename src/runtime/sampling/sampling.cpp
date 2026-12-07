@@ -246,6 +246,11 @@ void SamplingConfig::Validate() const {
     throw std::invalid_argument("sampling constraint is incomplete");
   if (reasoning_budget && reasoning_budget->forced.empty())
     throw std::invalid_argument("reasoning budget has no forced end");
+  if (thinking_temperature &&
+      (!std::isfinite(*thinking_temperature) || *thinking_temperature < 0.0F)) {
+    throw std::invalid_argument(
+        "thinking temperature must be finite and nonnegative");
+  }
   if (!std::isfinite(temperature) || temperature < 0.0F) {
     throw std::invalid_argument(
         "sampling temperature must be finite and nonnegative");
@@ -426,12 +431,14 @@ SamplingDistribution BuildDistribution(
 SamplerState::SamplerState(SamplingConfig config,
                            std::span<const TokenId> initial_history)
     : config_(config),
+      answer_temperature_(config.temperature),
       history_(initial_history.begin(), initial_history.end()),
       rng_state_(InitialRngState(config.seed)) {
   config_.Validate();
   if (config_.constraint)
     constraint_state_ = config_.constraint->grammar->Start();
   StartReasoning();
+  UpdateTemperature();
   TrimHistory();
   RebuildPenaltyCounts();
 }
@@ -497,6 +504,22 @@ const SamplingConfig& SamplerState::config() const noexcept {
   return config_;
 }
 
+bool SamplerState::may_use_random_sampling() const noexcept {
+  if (!config_.thinking_temperature || reasoning_phase_ == ReasoningPhase::kOff)
+    return config_.uses_random_sampling();
+  return (answer_temperature_ > 0.0F || *config_.thinking_temperature > 0.0F) &&
+         (config_.top_k != 1 || config_.min_keep > 1);
+}
+
+void SamplerState::UpdateTemperature() noexcept {
+  if (!config_.thinking_temperature)
+    return;
+  const bool thinking = reasoning_phase_ != ReasoningPhase::kOff &&
+                        reasoning_phase_ != ReasoningPhase::kWaitingOpen;
+  config_.temperature =
+      thinking ? *config_.thinking_temperature : answer_temperature_;
+}
+
 std::span<const TokenId> SamplerState::history() const noexcept {
   return history_;
 }
@@ -525,6 +548,7 @@ void SamplerState::ResetHistory(std::span<const TokenId> tokens) {
   constraint_mask_.reset();
   pending_sample_.reset();
   StartReasoning();
+  UpdateTemperature();
   penalty_counts_.clear();
   history_.assign(tokens.begin(), tokens.end());
   TrimHistory();
@@ -590,6 +614,8 @@ void SamplerState::AdvanceReasoning(TokenId token) {
     reasoning_phase_ = ReasoningPhase::kOff;
     return;
   }
+  if (budget.tokens == ReasoningBudget::kUnlimited)
+    return;
   const bool complete = !budget.partial_utf8 ||
                         token >= budget.partial_utf8->size() ||
                         !(*budget.partial_utf8)[token];
@@ -618,6 +644,7 @@ void SamplerState::Accept(std::span<const TokenId> tokens) {
     if (config_.constraint && !config_.constraint->grammar->InReasoning(next))
       reasoning_phase_ = ReasoningPhase::kOff;
   }
+  UpdateTemperature();
   if (next != constraint_state_) {
     constraint_state_ = std::move(next);
     constraint_mask_.reset();

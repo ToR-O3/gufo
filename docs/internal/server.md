@@ -427,6 +427,17 @@ must also be positive. The server does not automatically reserve part of
 `max_tokens` for the answer: clients must set a smaller reasoning budget when
 they need that room.
 
+Qwen4 and Qwen3.8 Flash-Next accept a per-request `thinking_temperature`.
+The sampler draws the reasoning end token at the thinking temperature and
+uses `temperature` for the next token. With thinking disabled or
+`thinking_temperature` omitted, the whole reply uses `temperature`. Both
+temperatures accept values from 0 (greedy) to 2. Ordinary generation and MTP
+use the active temperature for each decision, and parallel requests track
+their own reasoning boundaries.
+
+Models that think again after part of an answer return their reasoning and
+answer segments in order. See [Inkling 2 Mini](../models/inkling-2-mini.md#thinking).
+
 Keep `reasoning_effort` (Chat) or `output_config.effort` (Messages) consistent
 across turns while thinking is enabled: Qwen and DeepSeek render the effort
 instruction into the prompt, so changing it changes the prompt prefix and can
@@ -1085,6 +1096,8 @@ ordinary continuation.
   requests that keep it reuse the whole prompt
 - `max_tokens` or `max_completion_tokens`
 - `temperature`
+- `thinking_temperature` for runners with phase-aware sampling. See
+  [Reasoning controls](../server.md#reasoning-controls) for request behavior.
 - `top_p`
 - `seed`
 - `stop`: null, one string, or an array of up to four strings

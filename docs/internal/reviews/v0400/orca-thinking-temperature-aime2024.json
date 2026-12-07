@@ -1,0 +1,1376 @@
+{
+  "suite": "aime-2024",
+  "dataset_source": "https://datasets-server.huggingface.co/rows?dataset=HuggingFaceH4%2Faime_2024&config=default&split=train&offset=0&length=30",
+  "dataset_sha256": "08c171b07987f1043876d28f45a653501451063b0cfd08ac5b1e63040acd9e2f",
+  "original_summary_sha256": "6697bd647cab8742276984df21b40e054edaff369b48ce76f99beec428ca109a",
+  "completed_at": "2026-12-07T23:39:46+09:00",
+  "benchmark_build": "0.40.0 (thinking-temperature-17e4a029)",
+  "main_base": "17e4a029ac990564a4da039ced4b815ac8cf2701",
+  "candidate_binary_sha256": "3ef19ce6014d762f37b6dabdabb5c4d83aa63d398e311929febfd6de1e1ef576",
+  "model": "Qwen4-35B-A3B-abliterated-Mix-33G",
+  "device": "AMD Strix Halo gfx1151",
+  "runtime": "AlmaLinux 10 WSL2, ROCm 10.1",
+  "speculative": "mtp",
+  "sessions": 1,
+  "context_tokens": 65536,
+  "seeds": [
+    42
+  ],
+  "max_completion_tokens": 32768,
+  "attempts": 150,
+  "reused_before_normal_start": 10,
+  "new_exclusive_responses": 140,
+  "common_sampling": {
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "repeat_penalty": 1.0,
+    "presence_penalty": 0.0,
+    "frequency_penalty": 0.0,
+    "reasoning_effort": "high",
+    "cache_prompt": false,
+    "cache_persist": false
+  },
+  "conditions": {
+    "fixed-060": {
+      "thinking_temperature": 0.6,
+      "answer_temperature": 0.6,
+      "attempts": 30,
+      "correct": 26,
+      "length": 2,
+      "accuracy": 0.8666666666666667,
+      "mean_reasoning_tokens": 6178.633333333333,
+      "mean_completion_tokens": 6780.4,
+      "obvious_loops": 1,
+      "reviewed_wrong": 2,
+      "reviewed_unparsed": 0,
+      "reviewed_obvious_loops": 0
+    },
+    "fixed-090": {
+      "thinking_temperature": 0.9,
+      "answer_temperature": 0.9,
+      "attempts": 30,
+      "correct": 27,
+      "length": 2,
+      "accuracy": 0.9,
+      "mean_reasoning_tokens": 7149.3,
+      "mean_completion_tokens": 7754.133333333333,
+      "obvious_loops": 0,
+      "reviewed_wrong": 1,
+      "reviewed_unparsed": 0,
+      "reviewed_obvious_loops": 0
+    },
+    "fixed-100": {
+      "thinking_temperature": 1.0,
+      "answer_temperature": 1.0,
+      "attempts": 30,
+      "correct": 27,
+      "length": 3,
+      "accuracy": 0.9,
+      "mean_reasoning_tokens": 7904.533333333334,
+      "mean_completion_tokens": 8501.966666666667,
+      "obvious_loops": 0,
+      "reviewed_wrong": 0,
+      "reviewed_unparsed": 0,
+      "reviewed_obvious_loops": 0
+    },
+    "phase-090": {
+      "thinking_temperature": 0.9,
+      "answer_temperature": 0.6,
+      "attempts": 30,
+      "correct": 27,
+      "length": 2,
+      "accuracy": 0.9,
+      "mean_reasoning_tokens": 7149.3,
+      "mean_completion_tokens": 7771.266666666666,
+      "obvious_loops": 0,
+      "reviewed_wrong": 1,
+      "reviewed_unparsed": 0,
+      "reviewed_obvious_loops": 0
+    },
+    "phase-093": {
+      "thinking_temperature": 0.93,
+      "answer_temperature": 0.6,
+      "attempts": 30,
+      "correct": 27,
+      "length": 2,
+      "accuracy": 0.9,
+      "mean_reasoning_tokens": 6400.266666666666,
+      "mean_completion_tokens": 7015.9,
+      "obvious_loops": 1,
+      "reviewed_wrong": 1,
+      "reviewed_unparsed": 0,
+      "reviewed_obvious_loops": 0
+    }
+  },
+  "questions": [
+    {
+      "id": "60",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_1",
+      "expected": "204",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 204,
+          "reasoning_tokens": 181,
+          "completion_tokens": 559,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 204,
+          "reasoning_tokens": 183,
+          "completion_tokens": 591,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 204,
+          "reasoning_tokens": 221,
+          "completion_tokens": 632,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 204,
+          "reasoning_tokens": 183,
+          "completion_tokens": 527,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 204,
+          "reasoning_tokens": 204,
+          "completion_tokens": 557,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "61",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_10",
+      "expected": "113",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 113,
+          "reasoning_tokens": 3513,
+          "completion_tokens": 4308,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 113,
+          "reasoning_tokens": 6320,
+          "completion_tokens": 7254,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 113,
+          "reasoning_tokens": 4643,
+          "completion_tokens": 5269,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 113,
+          "reasoning_tokens": 6320,
+          "completion_tokens": 7271,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 113,
+          "reasoning_tokens": 1075,
+          "completion_tokens": 1631,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "62",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_11",
+      "expected": "371",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 371,
+          "reasoning_tokens": 16661,
+          "completion_tokens": 17597,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 371,
+          "reasoning_tokens": 31101,
+          "completion_tokens": 32016,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 371,
+          "reasoning_tokens": 24408,
+          "completion_tokens": 25300,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 371,
+          "reasoning_tokens": 31101,
+          "completion_tokens": 31975,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "63",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_12",
+      "expected": "385",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": true,
+          "reviewed_loop": false,
+          "review_note": "Enumeration of alternating function values"
+        },
+        "fixed-090": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "wrong",
+          "final_answer": 384,
+          "reasoning_tokens": 27195,
+          "completion_tokens": 28237,
+          "obvious_loop_flag": true,
+          "reviewed_loop": false,
+          "review_note": "Enumeration of alternating function values"
+        }
+      }
+    },
+    {
+      "id": "64",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_13",
+      "expected": "110",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 110,
+          "reasoning_tokens": 3009,
+          "completion_tokens": 3959,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 110,
+          "reasoning_tokens": 3323,
+          "completion_tokens": 4165,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 110,
+          "reasoning_tokens": 1704,
+          "completion_tokens": 2686,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 110,
+          "reasoning_tokens": 3323,
+          "completion_tokens": 4120,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 110,
+          "reasoning_tokens": 2382,
+          "completion_tokens": 3311,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "65",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_14",
+      "expected": "104",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 1093,
+          "completion_tokens": 1776,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 1271,
+          "completion_tokens": 1955,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 908,
+          "completion_tokens": 1510,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 1271,
+          "completion_tokens": 1967,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 768,
+          "completion_tokens": 1416,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "66",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_15",
+      "expected": "721",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 721,
+          "reasoning_tokens": 5782,
+          "completion_tokens": 6548,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 721,
+          "reasoning_tokens": 7942,
+          "completion_tokens": 8746,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 721,
+          "reasoning_tokens": 1862,
+          "completion_tokens": 2522,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 721,
+          "reasoning_tokens": 7942,
+          "completion_tokens": 8771,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 721,
+          "reasoning_tokens": 6770,
+          "completion_tokens": 7555,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "67",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_2",
+      "expected": "025",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 25,
+          "reasoning_tokens": 514,
+          "completion_tokens": 840,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 25,
+          "reasoning_tokens": 484,
+          "completion_tokens": 754,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 25,
+          "reasoning_tokens": 421,
+          "completion_tokens": 791,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 25,
+          "reasoning_tokens": 484,
+          "completion_tokens": 767,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 25,
+          "reasoning_tokens": 230,
+          "completion_tokens": 454,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "68",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_3",
+      "expected": "809",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "wrong",
+          "final_answer": 808,
+          "reasoning_tokens": 627,
+          "completion_tokens": 1568,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "unparsed",
+          "final_answer": null,
+          "reasoning_tokens": 3384,
+          "completion_tokens": 4111,
+          "obvious_loop_flag": false,
+          "reviewed_outcome": "wrong",
+          "reviewed_final_answer": 1215
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 809,
+          "reasoning_tokens": 703,
+          "completion_tokens": 1558,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "unparsed",
+          "final_answer": null,
+          "reasoning_tokens": 3384,
+          "completion_tokens": 4159,
+          "obvious_loop_flag": false,
+          "reviewed_outcome": "wrong",
+          "reviewed_final_answer": 1215
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 809,
+          "reasoning_tokens": 557,
+          "completion_tokens": 1267,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "69",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_4",
+      "expected": "116",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 116,
+          "reasoning_tokens": 182,
+          "completion_tokens": 538,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 116,
+          "reasoning_tokens": 279,
+          "completion_tokens": 611,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 116,
+          "reasoning_tokens": 262,
+          "completion_tokens": 546,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 116,
+          "reasoning_tokens": 279,
+          "completion_tokens": 607,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 116,
+          "reasoning_tokens": 245,
+          "completion_tokens": 573,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "70",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_5",
+      "expected": "104",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 13355,
+          "completion_tokens": 14123,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 4607,
+          "completion_tokens": 5265,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 4569,
+          "completion_tokens": 5256,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 4607,
+          "completion_tokens": 5324,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 104,
+          "reasoning_tokens": 9317,
+          "completion_tokens": 10100,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "71",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_6",
+      "expected": "294",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 294,
+          "reasoning_tokens": 10062,
+          "completion_tokens": 10546,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 294,
+          "reasoning_tokens": 4290,
+          "completion_tokens": 4689,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 294,
+          "reasoning_tokens": 11643,
+          "completion_tokens": 12132,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 294,
+          "reasoning_tokens": 4290,
+          "completion_tokens": 4704,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 294,
+          "reasoning_tokens": 6158,
+          "completion_tokens": 6660,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "72",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_7",
+      "expected": "540",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 540,
+          "reasoning_tokens": 337,
+          "completion_tokens": 822,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 540,
+          "reasoning_tokens": 326,
+          "completion_tokens": 775,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 540,
+          "reasoning_tokens": 375,
+          "completion_tokens": 955,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 540,
+          "reasoning_tokens": 326,
+          "completion_tokens": 754,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 540,
+          "reasoning_tokens": 405,
+          "completion_tokens": 828,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "73",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_8",
+      "expected": "197",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 197,
+          "reasoning_tokens": 6807,
+          "completion_tokens": 7566,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 197,
+          "reasoning_tokens": 8682,
+          "completion_tokens": 9464,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 197,
+          "reasoning_tokens": 9280,
+          "completion_tokens": 10027,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 197,
+          "reasoning_tokens": 8682,
+          "completion_tokens": 9427,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 197,
+          "reasoning_tokens": 3572,
+          "completion_tokens": 4259,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "74",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I_Problems/Problem_9",
+      "expected": "480",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 480,
+          "reasoning_tokens": 1957,
+          "completion_tokens": 2698,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 480,
+          "reasoning_tokens": 1250,
+          "completion_tokens": 1990,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 480,
+          "reasoning_tokens": 1040,
+          "completion_tokens": 1698,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 480,
+          "reasoning_tokens": 1250,
+          "completion_tokens": 2047,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 480,
+          "reasoning_tokens": 1422,
+          "completion_tokens": 2249,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "75",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_1",
+      "expected": "073",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 73,
+          "reasoning_tokens": 634,
+          "completion_tokens": 1074,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 73,
+          "reasoning_tokens": 573,
+          "completion_tokens": 1034,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 73,
+          "reasoning_tokens": 1584,
+          "completion_tokens": 2127,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 73,
+          "reasoning_tokens": 573,
+          "completion_tokens": 1029,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 73,
+          "reasoning_tokens": 632,
+          "completion_tokens": 1069,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "76",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_10",
+      "expected": "468",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 468,
+          "reasoning_tokens": 1327,
+          "completion_tokens": 1961,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 468,
+          "reasoning_tokens": 2244,
+          "completion_tokens": 2950,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 468,
+          "reasoning_tokens": 1799,
+          "completion_tokens": 2524,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 468,
+          "reasoning_tokens": 2244,
+          "completion_tokens": 3009,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 468,
+          "reasoning_tokens": 1523,
+          "completion_tokens": 2340,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "77",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_11",
+      "expected": "601",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 601,
+          "reasoning_tokens": 900,
+          "completion_tokens": 1496,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 601,
+          "reasoning_tokens": 1722,
+          "completion_tokens": 2519,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 601,
+          "reasoning_tokens": 1206,
+          "completion_tokens": 1832,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 601,
+          "reasoning_tokens": 1722,
+          "completion_tokens": 2512,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 601,
+          "reasoning_tokens": 1179,
+          "completion_tokens": 2024,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "78",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_12",
+      "expected": "023",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 23,
+          "reasoning_tokens": 4941,
+          "completion_tokens": 5773,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 23,
+          "reasoning_tokens": 6408,
+          "completion_tokens": 7250,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 23,
+          "reasoning_tokens": 4202,
+          "completion_tokens": 5036,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 23,
+          "reasoning_tokens": 6408,
+          "completion_tokens": 7299,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 23,
+          "reasoning_tokens": 7689,
+          "completion_tokens": 8577,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "79",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_13",
+      "expected": "321",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 321,
+          "reasoning_tokens": 402,
+          "completion_tokens": 877,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 321,
+          "reasoning_tokens": 2217,
+          "completion_tokens": 2869,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 321,
+          "reasoning_tokens": 547,
+          "completion_tokens": 1104,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 321,
+          "reasoning_tokens": 2217,
+          "completion_tokens": 2847,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 321,
+          "reasoning_tokens": 1953,
+          "completion_tokens": 2484,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "80",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_14",
+      "expected": "211",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "wrong",
+          "final_answer": 193,
+          "reasoning_tokens": 244,
+          "completion_tokens": 893,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 211,
+          "reasoning_tokens": 5483,
+          "completion_tokens": 6285,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 211,
+          "reasoning_tokens": 14709,
+          "completion_tokens": 15618,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 211,
+          "reasoning_tokens": 5483,
+          "completion_tokens": 6325,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 211,
+          "reasoning_tokens": 13651,
+          "completion_tokens": 14741,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "81",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_15",
+      "expected": "315",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "82",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_2",
+      "expected": "236",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 236,
+          "reasoning_tokens": 2313,
+          "completion_tokens": 3011,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 236,
+          "reasoning_tokens": 3057,
+          "completion_tokens": 3688,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "length",
+          "final_answer": null,
+          "reasoning_tokens": 32768,
+          "completion_tokens": 32768,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 236,
+          "reasoning_tokens": 3057,
+          "completion_tokens": 3787,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 236,
+          "reasoning_tokens": 2963,
+          "completion_tokens": 3625,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "83",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_3",
+      "expected": "045",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 45,
+          "reasoning_tokens": 1206,
+          "completion_tokens": 1903,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 45,
+          "reasoning_tokens": 927,
+          "completion_tokens": 1463,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 45,
+          "reasoning_tokens": 1898,
+          "completion_tokens": 2602,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 45,
+          "reasoning_tokens": 927,
+          "completion_tokens": 1448,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 45,
+          "reasoning_tokens": 1332,
+          "completion_tokens": 1927,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "84",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_4",
+      "expected": "033",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 33,
+          "reasoning_tokens": 415,
+          "completion_tokens": 890,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 33,
+          "reasoning_tokens": 419,
+          "completion_tokens": 846,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 33,
+          "reasoning_tokens": 771,
+          "completion_tokens": 1328,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 33,
+          "reasoning_tokens": 419,
+          "completion_tokens": 849,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 33,
+          "reasoning_tokens": 368,
+          "completion_tokens": 839,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "85",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_5",
+      "expected": "080",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 80,
+          "reasoning_tokens": 9383,
+          "completion_tokens": 10063,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 80,
+          "reasoning_tokens": 21864,
+          "completion_tokens": 22508,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 80,
+          "reasoning_tokens": 21292,
+          "completion_tokens": 22224,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 80,
+          "reasoning_tokens": 21864,
+          "completion_tokens": 22585,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 80,
+          "reasoning_tokens": 5599,
+          "completion_tokens": 6377,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "86",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_6",
+      "expected": "055",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 55,
+          "reasoning_tokens": 476,
+          "completion_tokens": 826,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 55,
+          "reasoning_tokens": 403,
+          "completion_tokens": 862,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 55,
+          "reasoning_tokens": 396,
+          "completion_tokens": 829,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 55,
+          "reasoning_tokens": 403,
+          "completion_tokens": 859,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 55,
+          "reasoning_tokens": 478,
+          "completion_tokens": 860,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "87",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_7",
+      "expected": "699",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 699,
+          "reasoning_tokens": 5196,
+          "completion_tokens": 5954,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 699,
+          "reasoning_tokens": 8231,
+          "completion_tokens": 8963,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 699,
+          "reasoning_tokens": 4842,
+          "completion_tokens": 5584,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 699,
+          "reasoning_tokens": 8231,
+          "completion_tokens": 9061,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 699,
+          "reasoning_tokens": 7725,
+          "completion_tokens": 8433,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "88",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_8",
+      "expected": "127",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 127,
+          "reasoning_tokens": 21614,
+          "completion_tokens": 22266,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 127,
+          "reasoning_tokens": 12998,
+          "completion_tokens": 13650,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 127,
+          "reasoning_tokens": 10886,
+          "completion_tokens": 11637,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 127,
+          "reasoning_tokens": 12998,
+          "completion_tokens": 13781,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 127,
+          "reasoning_tokens": 10399,
+          "completion_tokens": 11063,
+          "obvious_loop_flag": false
+        }
+      }
+    },
+    {
+      "id": "89",
+      "source": "https://artofproblemsolving.com/wiki/index.php/2024_AIME_II_Problems/Problem_9",
+      "expected": "902",
+      "conditions": {
+        "fixed-060": {
+          "outcome": "correct",
+          "final_answer": 902,
+          "reasoning_tokens": 6692,
+          "completion_tokens": 7441,
+          "obvious_loop_flag": false
+        },
+        "fixed-090": {
+          "outcome": "correct",
+          "final_answer": 902,
+          "reasoning_tokens": 8955,
+          "completion_tokens": 9815,
+          "obvious_loop_flag": false
+        },
+        "fixed-100": {
+          "outcome": "correct",
+          "final_answer": 902,
+          "reasoning_tokens": 12661,
+          "completion_tokens": 13428,
+          "obvious_loop_flag": false
+        },
+        "phase-090": {
+          "outcome": "correct",
+          "final_answer": 902,
+          "reasoning_tokens": 8955,
+          "completion_tokens": 9791,
+          "obvious_loop_flag": false
+        },
+        "phase-093": {
+          "outcome": "correct",
+          "final_answer": 902,
+          "reasoning_tokens": 10681,
+          "completion_tokens": 11485,
+          "obvious_loop_flag": false
+        }
+      }
+    }
+  ]
+}

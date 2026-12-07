@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -23,6 +24,8 @@ using TokenId = std::uint32_t;
 /// constraint grammar leaving its reasoning phase. Later tokens are answer
 /// content, including literal reasoning tags, as in Gufo's response framing.
 struct ReasoningBudget {
+  /// Track the reasoning boundary without forcing an end.
+  static constexpr auto kUnlimited = std::numeric_limits<std::size_t>::max();
   std::size_t tokens{0};
   std::vector<TokenId> forced;
   std::vector<TokenId> ends;
@@ -56,6 +59,8 @@ struct SamplingConfig {
   std::shared_ptr<const TokenConstraint> constraint;
   /// Set only for requests whose output starts in, or may open, reasoning.
   std::shared_ptr<const ReasoningBudget> reasoning_budget;
+  /// If supplied, use this temperature while the request is in reasoning.
+  std::optional<float> thinking_temperature;
 
   void Validate() const;
 
@@ -138,7 +143,11 @@ public:
   SamplerState(SamplerState&&) noexcept = default;
   SamplerState& operator=(SamplerState&&) noexcept = default;
 
+  /// Effective config for the next token, including its active temperature.
   [[nodiscard]] const SamplingConfig& config() const noexcept;
+  /// True if a speculative block may need sampled verification, including
+  /// after a reasoning boundary changes its temperature.
+  [[nodiscard]] bool may_use_random_sampling() const noexcept;
   /// Draft q may remain unconstrained; target p always uses this request's
   /// grammar.
   [[nodiscard]] SamplerState WithoutConstraint() const;
@@ -236,8 +245,10 @@ private:
   void StartReasoning();
   void OpenReasoning();
   void AdvanceReasoning(TokenId token);
+  void UpdateTemperature() noexcept;
 
   SamplingConfig config_;
+  float answer_temperature_;
   JsonConstraint::State constraint_state_;
   mutable std::shared_ptr<const std::vector<std::uint8_t>> constraint_mask_;
   mutable bool constraint_restricts_{false};

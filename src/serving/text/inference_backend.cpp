@@ -11,6 +11,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -582,6 +583,32 @@ void InferenceBackend::set_reasoning_defaults(
 #endif
 }
 
+#if defined(ENGINE_ENABLE_HIP)
+namespace {
+
+void ConfigureReasoningSampling(const ext::TextModelRunner& runner,
+                                const ChatRequest& request,
+                                std::span<const ext::TextRunnerToken> prompt,
+                                ext::InitialOutputState initial,
+                                sampling::SamplingConfig& config) {
+  if (TextGenerationBackend::IsContent(initial))
+    return;
+  if (config.thinking_temperature &&
+      !runner.Descriptor().capabilities.phase_aware_sampling)
+    throw std::invalid_argument(
+        "model does not support 'thinking_temperature'");
+  if (const auto limit = request.reasoning.budget_tokens;
+      limit || config.thinking_temperature) {
+    config.reasoning_budget = runner.BuildReasoningBudget(
+        limit.value_or(sampling::ReasoningBudget::kUnlimited), prompt, initial);
+    if (config.thinking_temperature && !config.reasoning_budget)
+      throw std::invalid_argument("model cannot resolve reasoning boundaries");
+  }
+}
+
+}  // namespace
+#endif
+
 InferenceBackend::Result InferenceBackend::complete(
     std::string_view prompt, std::size_t max_tokens,
     const sampling::SamplingConfig& sampling_config,
@@ -634,11 +661,8 @@ InferenceBackend::Result InferenceBackend::chat(
   }
   const auto initial =
       state->scheduler->runner().InitialOutputState(effective_request);
-  if (request.reasoning.budget_tokens &&
-      !TextGenerationBackend::IsContent(initial))
-    effective_sampling.reasoning_budget =
-        state->scheduler->runner().BuildReasoningBudget(
-            *request.reasoning.budget_tokens, prompt->tokens, initial);
+  ConfigureReasoningSampling(state->scheduler->runner(), request,
+                             prompt->tokens, initial, effective_sampling);
   return impl_->GenerateScheduled(
       state, std::move(prompt->tokens), request_start, max_tokens,
       effective_sampling, is_cancelled, on_token, request.client_id,
@@ -725,11 +749,8 @@ InferenceBackend::start_chat(const ChatRequest& request, std::size_t max_tokens,
 
   const auto initial =
       state->scheduler->runner().InitialOutputState(effective_request);
-  if (request.reasoning.budget_tokens &&
-      !TextGenerationBackend::IsContent(initial))
-    effective_sampling.reasoning_budget =
-        state->scheduler->runner().BuildReasoningBudget(
-            *request.reasoning.budget_tokens, prompt->tokens, initial);
+  ConfigureReasoningSampling(state->scheduler->runner(), request,
+                             prompt->tokens, initial, effective_sampling);
   const std::string client_id =
       request.client_id.empty() ? "anonymous" : request.client_id;
   auto scheduled_request = state->scheduler->Submit(

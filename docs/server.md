@@ -72,9 +72,8 @@ tools such as `web_search` are rejected.
 
 ## Reasoning controls
 
-Models that think before answering have a default; `--think` and
-`--reasoning-effort` change it for the server, and a request changes it for
-itself:
+Use `--think` and `--reasoning-effort` for server defaults. A request can
+override them.
 
 | Control | Chat Completions | Responses | Messages |
 | --- | --- | --- | --- |
@@ -82,18 +81,19 @@ itself:
 | Effort | `reasoning_effort` | `reasoning.effort` | `output_config.effort` |
 | Token budget | `reasoning_budget_tokens` | `reasoning_budget_tokens` | `thinking.budget_tokens` |
 
+On Qwen4 and Qwen3.8 Flash-Next, `thinking_temperature` applies during
+reasoning. A Chat Completions request can use `{"temperature": 0.6, "thinking_temperature": 0.93}`.
+See the [reasoning reference](internal/server.md#reasoning-controls) for the boundary and defaults.
+
 Effort is one of `minimal`, `low`, `medium`, `high`, `xhigh` and `max`; it is an
 instruction to the model, not a limit. Some models can't switch thinking off
 (Inkling 2 Mini): for them, thinking off selects the lowest effort, and a short
 thought may still come back. The budget forces the end of reasoning
 after that many tokens; `--reasoning-budget` sets the server default.
 
-Reasoning comes back separately from the answer: as `reasoning_content` in
-Chat Completions, `reasoning` items in Responses and `thinking` blocks in
-Messages. Keep the effort the same across a conversation: it's part of the
-prompt, so changing it means processing the whole conversation again. Models
-that think again after part of an answer return the thoughts and the answer
-text in order ([Inkling 2 Mini](models/inkling-2-mini.md#thinking)).
+Reasoning is returned separately as `reasoning_content` in Chat Completions,
+`reasoning` items in Responses and `thinking` blocks in Messages. Keep the
+effort consistent across turns to preserve the cached prompt.
 
 ## Tools and structured output
 
