@@ -1,0 +1,1 @@
+Qwen4 routed IQ4_XS projection extensions can register a prompt-only kernel. The caller lends the next down projection's unused output as bounded scratch on the caller's HIP stream. The existing projection callback continues to handle decoding and extensions without the optional callback.

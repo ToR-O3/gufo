@@ -100,6 +100,11 @@ is audited like those: the check stops there, so its usage requirements,
 private include paths included, reach the dependent. An external extension's
 export is checked like any other external target.
 
+A compiled-in library extension can pass `INITIALIZER my_initialize` to
+`gufo_extension_target`. Define a global C++ `void my_initialize()`.
+Gufo calls it during registry setup when the target is enabled. Keep the
+function idempotent so it can initialize a second registry.
+
 ## Modules
 
 `GUFO_EXTENSION_MODULES=<names>` builds those extensions as

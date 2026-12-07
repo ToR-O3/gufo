@@ -18,3 +18,6 @@ accepted). An AR decode step reads about 3.0 GB of weights (about 170 GB/s at
 MTP over the same bench text (`-p 2048 -n 128 -r 3`): the model file's own
 Q5_K MTP block (re-encoded as Q8_0 at upload) 82.1 tok/s with 56 of 100
 drafts accepted; the separate Q8_0 sidecar 75.9 tok/s, 47 of 93.
+
+
+December 7, 2026. [Orca Mix-33G integration and benchmark history](ORCA-INTEGRATION.ja.md) links to the [Japanese benchmark report](benchmark-20261207/report.ja.html) and the [BF16 PLE investigation](benchmark-20261207/diagnosis.ja.md).
