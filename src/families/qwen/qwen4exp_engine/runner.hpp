@@ -78,7 +78,8 @@ std::shared_ptr<ext::TextModelRunner> CreateQwen4expTextRunner(
     std::string artifact_fingerprint = {},
     std::string draft_artifact_fingerprint = {},
     std::string_view artifact_scheme = ext::kGgufIdentityScheme,
-    std::string_view draft_scheme = ext::kGgufIdentityScheme);
+    std::string_view draft_scheme = ext::kGgufIdentityScheme,
+    std::string ple_artifact_fingerprint = {});
 
 /// The `gufo bench`, `gufo prompt` and `gufo chat` drivers of the model
 /// `traits` describes; each model's TextProvider wraps them with its own.

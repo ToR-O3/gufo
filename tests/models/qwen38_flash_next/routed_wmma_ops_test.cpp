@@ -12,11 +12,11 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
 #include "src/runtime/quant/ggml_dequant.hpp"
 #include "tests/models/qwen38_flash_next/iq_expert_test.hpp"
 
-namespace q = gufo::models::qwen38_flash_next::rocm;
+namespace q = gufo::models::qwen4exp::rocm;
 namespace {
 
 void CheckHip(hipError_t error, const char* operation) {
@@ -460,10 +460,11 @@ Result Run(q::WeightType type, std::size_t n_tokens, std::size_t used,
   std::vector<float> zero_out(slots * m, 0.0F);
   float* d_mmq = Upload(zero_out);
 
-  const auto mmq_raw = type == q::WeightType::kQ4_K   ? qfn_mmq_q4_K_moe_raw
-                       : type == q::WeightType::kQ5_K ? qfn_mmq_q5_K_moe_raw
-                       : type == q::WeightType::kQ5_1 ? qfn_mmq_q5_1_moe_raw
-                                                      : qfn_mmq_q8_0_moe_raw;
+  const auto mmq_raw =
+      type == q::WeightType::kQ4_K   ? qwen4exp_mmq_q4_K_moe_raw
+      : type == q::WeightType::kQ5_K ? qwen4exp_mmq_q5_K_moe_raw
+      : type == q::WeightType::kQ5_1 ? qwen4exp_mmq_q5_1_moe_raw
+                                     : qwen4exp_mmq_q8_0_moe_raw;
   const int rc =
       packed_quant
           ? gufo::test::NativeExpertProjection(
@@ -799,8 +800,8 @@ void ReportVectorAccuracy() {
         auto* dx = Upload(x);
         auto* di = Upload(ids);
         auto* dout = Upload(std::vector<float>(ids.size() * rows, 0.0F));
-        if (qfn_mmq_moe_vec(static_cast<int>(type), dw, dx, di, dout, rows,
-                            cols, n, experts, used, nullptr))
+        if (qwen4exp_mmq_moe_vec(static_cast<int>(type), dw, dx, di, dout, rows,
+                                 cols, n, experts, used, nullptr))
           throw std::runtime_error("vector accuracy launch failed");
         const auto out = Download(dout, ids.size() * rows);
         const auto xq = Q8_1Activations(x);
@@ -922,17 +923,18 @@ void CheckVectorGrouping(bool down = false) {
                          hipMemcpyHostToDevice),
                "poison scalar output");
       for (int t = 0; t < tokens; ++t)
-        if (qfn_mmq_moe_vec(static_cast<int>(formats[f]), w, dx + t * cols,
-                            di + t * used, scalar + guard + t * used * rows,
-                            rows, cols, 1, experts, used, nullptr))
+        if (qwen4exp_mmq_moe_vec(static_cast<int>(formats[f]), w, dx + t * cols,
+                                 di + t * used,
+                                 scalar + guard + t * used * rows, rows, cols,
+                                 1, experts, used, nullptr))
           throw std::runtime_error("scalar routed vector launch failed");
       const auto reference = check_output(scalar, tokens);
       CheckHip(hipMemcpy(paired_scalar, dirty.data(),
                          dirty.size() * sizeof(float), hipMemcpyHostToDevice),
                "poison paired reference");
-      if (qfn_mmq_moe_vec(static_cast<int>(formats[f]), wb, dx, di,
-                          paired_scalar + guard, rows, cols, tokens, experts,
-                          used, nullptr))
+      if (qwen4exp_mmq_moe_vec(static_cast<int>(formats[f]), wb, dx, di,
+                               paired_scalar + guard, rows, cols, tokens,
+                               experts, used, nullptr))
         throw std::runtime_error("paired reference projection failed");
       const auto reference_b = check_output(paired_scalar, tokens);
       const auto widths =
@@ -943,9 +945,9 @@ void CheckVectorGrouping(bool down = false) {
         CheckHip(hipMemcpy(batch, dirty.data(), dirty.size() * sizeof(float),
                            hipMemcpyHostToDevice),
                  "poison batched output");
-        if (qfn_mmq_moe_vec(static_cast<int>(formats[f]), w, dx, di,
-                            batch + guard, rows, cols, n, experts, used,
-                            nullptr))
+        if (qwen4exp_mmq_moe_vec(static_cast<int>(formats[f]), w, dx, di,
+                                 batch + guard, rows, cols, n, experts, used,
+                                 nullptr))
           throw std::runtime_error("batched routed vector launch failed");
         const auto output = check_output(batch, n);
         if (std::memcmp(reference.data() + guard, output.data() + guard,
@@ -961,9 +963,9 @@ void CheckVectorGrouping(bool down = false) {
         CheckHip(hipMemcpy(paired_batch, dirty.data(),
                            dirty.size() * sizeof(float), hipMemcpyHostToDevice),
                  "poison paired up");
-        if (qfn_mmq_moe_vec(static_cast<int>(formats[f]), w, dx, di,
-                            batch + guard, rows, cols, n, experts, used,
-                            nullptr, wb, paired_batch + guard))
+        if (qwen4exp_mmq_moe_vec(static_cast<int>(formats[f]), w, dx, di,
+                                 batch + guard, rows, cols, n, experts, used,
+                                 nullptr, wb, paired_batch + guard))
           throw std::runtime_error("paired vector projection failed");
         const auto gate = check_output(batch, n);
         const auto up = check_output(paired_batch, n);
@@ -989,9 +991,9 @@ void CheckVectorGrouping(bool down = false) {
           CheckHip(hipMemcpy(batch, dirty.data(), dirty.size() * sizeof(float),
                              hipMemcpyHostToDevice),
                    "poison gated output");
-          if (qfn_mmq_moe_gated_vec(static_cast<int>(formats[f]), w, wb, dx, di,
-                                    batch + guard, rows, cols, n, experts, used,
-                                    nullptr))
+          if (qwen4exp_mmq_moe_gated_vec(static_cast<int>(formats[f]), w, wb,
+                                         dx, di, batch + guard, rows, cols, n,
+                                         experts, used, nullptr))
             throw std::runtime_error("gated vector launch failed");
           const auto gated = check_output(batch, n);
           if (std::memcmp(gated_reference.data() + guard, gated.data() + guard,
@@ -1055,19 +1057,20 @@ void CheckPairedMmq(q::WeightType type) {
   auto* pa = Upload(zeros);
   auto* pb = Upload(zeros);
   const auto separate = [&](const void* weights, float* out) {
-    const auto raw = type == q::WeightType::kQ4_K      ? qfn_mmq_q4_K_moe_raw
-                     : type == q::WeightType::kQ5_K    ? qfn_mmq_q5_K_moe_raw
-                     : type == q::WeightType::kQ8_0    ? qfn_mmq_q8_0_moe_raw
-                     : type == q::WeightType::kIQ2_S   ? qfn_mmq_iq2_s_moe_raw
-                     : type == q::WeightType::kIQ3_XXS ? qfn_mmq_iq3_xxs_moe_raw
-                     : type == q::WeightType::kIQ3_S   ? qfn_mmq_iq3_s_moe_raw
-                                                       : qfn_mmq_iq4_xs_moe_raw;
+    const auto raw =
+        type == q::WeightType::kQ4_K      ? qwen4exp_mmq_q4_K_moe_raw
+        : type == q::WeightType::kQ5_K    ? qwen4exp_mmq_q5_K_moe_raw
+        : type == q::WeightType::kQ8_0    ? qwen4exp_mmq_q8_0_moe_raw
+        : type == q::WeightType::kIQ2_S   ? qwen4exp_mmq_iq2_s_moe_raw
+        : type == q::WeightType::kIQ3_XXS ? qwen4exp_mmq_iq3_xxs_moe_raw
+        : type == q::WeightType::kIQ3_S   ? qwen4exp_mmq_iq3_s_moe_raw
+                                          : qwen4exp_mmq_iq4_xs_moe_raw;
     return raw(weights, dx, di, out, rows, cols, tokens, experts, used,
                nullptr);
   };
   if (separate(wa, ra) || separate(wb, rb) ||
-      qfn_mmq_moe_pair(static_cast<int>(type), wa, wb, dx, di, pa, pb, rows,
-                       cols, tokens, experts, used, nullptr)) {
+      qwen4exp_mmq_moe_pair(static_cast<int>(type), wa, wb, dx, di, pa, pb,
+                            rows, cols, tokens, experts, used, nullptr)) {
     throw std::runtime_error("paired MMQ launch failed");
   }
   const bool equal = Download(ra, zeros.size()) == Download(pa, zeros.size()) &&
@@ -1135,15 +1138,15 @@ void CheckGroupedIqPair() {
                  "poison grouped IQ output");
       for (int first = 0; first < tokens; first += chunk) {
         const std::size_t offset = guard + first * stride;
-        if (qfn_mmq_moe_vec(static_cast<int>(type), wa, dx + first * cols,
-                            di + first * used, ref_gate + offset, rows, cols,
-                            std::min(chunk, tokens - first), experts, used,
-                            nullptr, wb, ref_up + offset) != 0)
+        if (qwen4exp_mmq_moe_vec(static_cast<int>(type), wa, dx + first * cols,
+                                 di + first * used, ref_gate + offset, rows,
+                                 cols, std::min(chunk, tokens - first), experts,
+                                 used, nullptr, wb, ref_up + offset) != 0)
           throw std::runtime_error("chunked IQ gate/up launch failed");
       }
-      if (qfn_mmq_moe_vec(static_cast<int>(type), wa, dx, di, gate + guard,
-                          rows, cols, tokens, experts, used, nullptr, wb,
-                          up + guard, true) != 0)
+      if (qwen4exp_mmq_moe_vec(static_cast<int>(type), wa, dx, di, gate + guard,
+                               rows, cols, tokens, experts, used, nullptr, wb,
+                               up + guard, true) != 0)
         throw std::runtime_error("grouped IQ gate/up launch failed");
       compare(ref_gate, gate, type, tokens, "gate");
       compare(ref_up, up, type, tokens, "up");
@@ -1194,15 +1197,16 @@ void CheckGatedDecodeShape() {
     auto* single = Upload(std::vector<float>(count, 0.0F));
     auto* batch = Upload(std::vector<float>(count, 0.0F));
     for (int t = 0; t < tokens; ++t)
-      if (qfn_mmq_moe_gated_vec(static_cast<int>(type), wa, wb, dx + t * cols,
-                                di + t * used,
-                                single + std::size_t{t} * used * rows, rows,
-                                cols, 1, experts, used, nullptr))
+      if (qwen4exp_mmq_moe_gated_vec(static_cast<int>(type), wa, wb,
+                                     dx + t * cols, di + t * used,
+                                     single + std::size_t{t} * used * rows,
+                                     rows, cols, 1, experts, used, nullptr))
         throw std::runtime_error("single-token gated launch failed");
     const auto reference = Download(single, count);
     for (int n = 2; n <= tokens; ++n) {
-      if (qfn_mmq_moe_gated_vec(static_cast<int>(type), wa, wb, dx, di, batch,
-                                rows, cols, n, experts, used, nullptr))
+      if (qwen4exp_mmq_moe_gated_vec(static_cast<int>(type), wa, wb, dx, di,
+                                     batch, rows, cols, n, experts, used,
+                                     nullptr))
         throw std::runtime_error("multi-token gated launch failed");
       const auto out = Download(batch, count);
       if (std::memcmp(reference.data(), out.data(),

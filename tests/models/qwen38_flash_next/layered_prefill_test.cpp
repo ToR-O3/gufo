@@ -1,3 +1,4 @@
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 // Layered prefill on real weights: a prompt's passes split into layer groups,
 // with another session decoding between them, must leave every token and
 // log-probability of both unchanged (gufo::test::CheckLayeredPrefill).
@@ -9,11 +10,11 @@
 #include <string_view>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/engine.hpp"
 #include "src/models/qwen38_flash_next/runner.hpp"
 #include "tests/support/layered_prefill_conformance.hpp"
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 
 namespace {
 
@@ -71,7 +72,7 @@ int main(int argc, char** argv) {
   }
   try {
     std::string error;
-    auto model = qfn::Model::Load(
+    auto model = flash_next_test::Load(
         first,
         {.max_context = kContext, .mtp_model_path = mtp, .max_draft_tokens = 7},
         &error);
@@ -93,9 +94,9 @@ int main(int argc, char** argv) {
 
     gufo::ext::TextSpeculativeConfig speculative;
     speculative.backend = gufo::ext::TextSpeculativeBackend::kMtp;
-    const auto ar = qfn::CreateQwenFlashNextTextRunner(model, kContext);
+    const auto ar = flash_next_test::CreateRunner(model, kContext);
     const auto with_mtp =
-        qfn::CreateQwenFlashNextTextRunner(model, kContext, speculative);
+        flash_next_test::CreateRunner(model, kContext, speculative);
     bool passed = true;
     // Three decoders batched in every round, as the profile lets the host
     // run them: batched AR and batched MTP chains inside the hook.

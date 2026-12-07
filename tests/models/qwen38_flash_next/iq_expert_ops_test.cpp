@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
+#include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
 
 namespace {
 void Require(bool ok, const char* message) {
@@ -40,11 +40,11 @@ using Projection = int (*)(const void*, const float*, const int32_t*, float*,
 Projection TiledProjection(int type) {
   switch (type) {
     case 21:
-      return qfn_mmq_iq3_s_moe_raw;
+      return qwen4exp_mmq_iq3_s_moe_raw;
     case 20:
-      return qfn_mmq_iq4_nl_moe_raw;
+      return qwen4exp_mmq_iq4_nl_moe_raw;
     case 23:
-      return qfn_mmq_iq4_xs_moe_raw;
+      return qwen4exp_mmq_iq4_xs_moe_raw;
     default:
       throw std::runtime_error("unexpected fixture type");
   }
@@ -75,10 +75,11 @@ void Case(int type, int cols, int rows, const std::vector<std::uint8_t>& packed,
   for (bool tiled : {false, true})
     for (int n : {1, 8, 9, 32, 33}) {
       // The vector adapter has optional pair arguments; call it explicitly.
-      int rc = tiled ? TiledProjection(type)(
-                           w.p, x.As<float>(), ids.As<std::int32_t>(),
-                           y.As<float>(), rows, cols, n, experts, used, nullptr)
-                     : qfn_mmq_moe_vec(type, w.p, x.As<float>(),
+      int rc =
+          tiled ? TiledProjection(type)(w.p, x.As<float>(),
+                                        ids.As<std::int32_t>(), y.As<float>(),
+                                        rows, cols, n, experts, used, nullptr)
+                : qwen4exp_mmq_moe_vec(type, w.p, x.As<float>(),
                                        ids.As<std::int32_t>(), y.As<float>(),
                                        rows, cols, n, experts, used, nullptr);
       Require(rc == 0, "native expert dispatch failed");
@@ -114,7 +115,7 @@ void Case(int type, int cols, int rows, const std::vector<std::uint8_t>& packed,
 }  // namespace
 int main() {
   try {
-    Require(qfn_mmq_init(0) == 0, "MMQ init");
+    Require(qwen4exp_mmq_init(0) == 0, "MMQ init");
     std::ifstream in(
         std::filesystem::path(GUFO_QUANT_FIXTURES) / "iq_expert.bin",
         std::ios::binary);

@@ -1,3 +1,4 @@
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 // End-to-end check of RAM-cache relief under host memory pressure (#932) on
 // the real Flash-Next runner, without starving the host: the pool's host
 // sample is replaced to report a shortfall, while the memory released, the
@@ -21,11 +22,11 @@
 #include <vector>
 
 #include "src/ext/host_budget.hpp"
-#include "src/models/qwen38_flash_next/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/engine.hpp"
 #include "src/models/qwen38_flash_next/runner.hpp"
 #include "src/serving/text/text_model_runner.hpp"
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace server = gufo::server;
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -80,11 +81,10 @@ int main(int argc, char** argv) {
     const std::size_t prompts = argc > 2 ? std::stoul(argv[2]) : 6;
     const std::size_t length = argc > 3 ? std::stoul(argv[3]) : 16000;
     std::string error;
-    auto model = qfn::Model::Load(
+    auto model = flash_next_test::Load(
         argv[1], {.max_context = 65536, .decode_concurrency = 2}, &error);
     Require(bool(model), error);
-    server::TextRunnerPool pool(
-        qfn::CreateQwenFlashNextTextRunner(model, 65536), 2);
+    server::TextRunnerPool pool(flash_next_test::CreateRunner(model, 65536), 2);
     std::atomic<std::uint64_t> shortfall{0};
     pool.SetHostSampler([&] {
       auto sample = gufo::ext::SampleHostMemory();

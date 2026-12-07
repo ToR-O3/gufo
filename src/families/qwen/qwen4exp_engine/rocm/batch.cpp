@@ -9,6 +9,7 @@
 #include "src/families/qwen/qwen4exp_engine/mtp_sampling.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/native_quant.hpp"
 #include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
 
 namespace gufo::models::qwen4exp::rocm {
@@ -44,21 +45,6 @@ bool AnyActive(std::span<const Item> items) {
   for (const auto& item : items)
     active |= item.session->CheckCancellation(nullptr);
   return active;
-}
-
-WeightType EmbeddingType(core::GgmlType type) {
-  switch (type) {
-    case core::GgmlType::kBF16:
-      return WeightType::kBF16;
-    case core::GgmlType::kF16:
-      return WeightType::kF16;
-    case core::GgmlType::kQ8_0:
-      return WeightType::kQ8_0;
-    case core::GgmlType::kF32:
-      return WeightType::kF32;
-    default:
-      throw std::logic_error("unsupported qwen4exp embedding format");
-  }
 }
 
 }  // namespace
@@ -344,9 +330,8 @@ bool Executor::MtpForwardBatch(std::span<const MtpBatchItem> items,
                               hipMemcpyHostToDevice, stream_),
                error))
       return false;
-    EmbedTokens(model_->token_embd().data,
-                EmbeddingType(model_->token_embd().type), base.tokens,
-                base.mtp_embd, rows, c.hidden_size, 1, stream_);
+    EmbedTokens(model_->token_embd().data, SmallType(model_->token_embd().type),
+                base.tokens, base.mtp_embd, rows, c.hidden_size, 1, stream_);
     RmsNormRows(base.mtp_embd, l.nextn_enorm.f32(), base.mtp_embd, rows,
                 c.hidden_size, 1, c.rms_eps, stream_);
     for (std::size_t i = 0; i < items.size(); ++i) {
@@ -805,9 +790,13 @@ bool Executor::DenseBatch(const DeviceTensor& w, const float* x, float* out,
   if (rows <= kDecodeRows || w.format_state != nullptr ||
       (&w == &model_->output() && !model_->output_q6k().empty()))
     return Dense(w, x, out, rows, error);
+  if (IsNativeQuantDense(w.type)) {
+    NativeQuantDense(w.data, w.type, x, nullptr, out, rows, w.rows, w.cols,
+                     false, stream_);
+    return true;
+  }
   if (w.type != core::GgmlType::kQ8_0) {
-    SmallGemm(w.data, EmbeddingType(w.type), x, out, rows, w.rows, w.cols,
-              stream_);
+    SmallGemm(w.data, SmallType(w.type), x, out, rows, w.rows, w.cols, stream_);
     return true;
   }
   // More rows than the scratch quantizes at once: project them in chunks
@@ -907,7 +896,8 @@ bool Executor::GatedDenseBatch(const DeviceTensor& up, const DeviceTensor& gate,
 }
 
 bool Executor::MoeBatch(const DeviceLayer& l, const float* x, float* out,
-                        std::uint32_t rows, std::string* error) const {
+                        std::uint32_t rows, std::string* error,
+                        bool group_iq) const {
   if (rows <= kDecodeRows)
     return Moe(l, x, out, rows, error);
   const auto& c = config();
@@ -948,11 +938,27 @@ bool Executor::MoeBatch(const DeviceLayer& l, const float* x, float* out,
                 c.num_experts_used, c.hidden_size, stream_);
     return true;
   }
+  const auto type = l.ffn_gate_exps.type;
+  const bool grouped_iq =
+      group_iq && c.num_experts_used <= 32 && l.ffn_up_exps.type == type &&
+      (type == core::GgmlType::kIQ2_S || type == core::GgmlType::kIQ3_XXS ||
+       type == core::GgmlType::kIQ4_XS);
+  if (grouped_iq) {
+    if (qwen4exp_mmq_moe_vec(static_cast<int>(type), l.ffn_gate_exps.data, x,
+                             base.ids, base.gate_e, c.expert_ff, c.hidden_size,
+                             rows, c.num_experts, c.num_experts_used, stream_,
+                             l.ffn_up_exps.data, base.up_e, true) != 0) {
+      return Fail(error, "batched IQ gate/up projection failed");
+    }
+    Swiglu(base.gate_e, base.up_e,
+           std::size_t{rows} * c.num_experts_used * c.expert_ff, stream_);
+  }
   for (std::uint32_t r = 0; r < rows; r += kDecodeRows) {
     UseScratch(RowScratch(base, r));
-    const bool ok = MoeExperts(l, x + std::size_t{r} * c.hidden_size,
-                               out + std::size_t{r} * c.hidden_size,
-                               std::min(kDecodeRows, rows - r), error);
+    const bool ok =
+        MoeExperts(l, x + std::size_t{r} * c.hidden_size,
+                   out + std::size_t{r} * c.hidden_size,
+                   std::min(kDecodeRows, rows - r), error, grouped_iq);
     UseScratch(base);
     if (!ok)
       return false;
@@ -985,8 +991,13 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
   // Batched GatedDeltaNet launches chain each request's recurrent state as
   // the single-request decode route does (GdnBatchItem::ring); every other
   // pass reads the recurrent state as it is.
+  const bool single_token_ar = std::ranges::all_of(items, [](const auto& item) {
+    return item.tokens.size() == 1 && !item.speculative;
+  });
   const bool batch_gdn =
-      items.size() > 1 && c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
+      items.size() > 1 &&
+      (c.hidden_size != kFlashNextGeometry.hidden || !single_token_ar) &&
+      c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
   const bool chain_gdn = batch_gdn && !wide && lazy_rollback_;
   for (const auto& item : items) {
     if (item.session == nullptr)
@@ -1229,9 +1240,9 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
                error)) {
       return false;
     }
-    EmbedTokens(model_->token_embd().data,
-                EmbeddingType(model_->token_embd().type), base.tokens, base.res,
-                rows, c.hidden_size, c.hc_count, stream_);
+    EmbedTokens(model_->token_embd().data, SmallType(model_->token_embd().type),
+                base.tokens, base.res, rows, c.hidden_size, c.hc_count,
+                stream_);
     for (std::size_t i = 0; i < items.size(); ++i) {
       items[i].session->vision_input_.Inject(
           base.res + std::size_t{offsets[i]} * c.HcDim(),
@@ -1446,7 +1457,8 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
                         error))
           return false;
       }
-      if (!MoeBatch(l, base.mixed, base.block_out, rows, error))
+      if (!MoeBatch(l, base.mixed, base.block_out, rows, error,
+                    items.size() > 1))
         return false;
       const float* next_norm =
           il + 1 < c.num_layers

@@ -342,6 +342,8 @@ void ContinuationAdapter::PrefillThrough(
     throw std::runtime_error("component in-pass prefill failed: " + error);
 }
 std::optional<cache::CostEstimate> ContinuationAdapter::Cost() const {
+  if (model_->HasDflash2())
+    return std::nullopt;
   // Fixed least-squares fit of the retained gfx1151 depth sweep; see this
   // model's BENCHMARKS.md. Restore rates are shared measured hardware controls.
   return mode_ == core::SessionMode::kSpeculative && model_->HasMtp()

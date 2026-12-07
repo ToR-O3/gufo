@@ -28,6 +28,20 @@
 
 gfx1151向けのHIPビルドは、固定したROCm 10.1コンパイラのVOPD命令生成を抑止します。対象は共有ライブラリと拡張を含むHIP翻訳単位です。
 
+## Flash-Nextと共通エンジン
+
+Flash-Nextのモデル登録、形状、MTPコスト表はモデル拡張に置き、推論と継続キャッシュをQwen4と同じ `qwen4exp` エンジンに接続します。
+
+| 対象 | 共通エンジンでの扱い |
+|---|---|
+| 内蔵・外部PLE | 内蔵テーブルを既定とし、外部テーブルは `--ple-model` で指定する。外部ファイルの識別値をディスクキャッシュキーに含める。 |
+| 並列AR | Flash-Nextで全リクエストが単一トークンの非投機生成なら、GDNの状態更新をセッション別に実行する。 |
+| DFlash2 | IQ4_XS埋め込み、Q6_K出力、Q8_0ドラフトを扱う。復元時にターゲットとドラフトの状態を同じトークン位置へ戻す。 |
+| 量子化・Prefill | Flash-Nextの形状でQ/IQ形式、HC/GDNのFP16入力再利用、BF16積和の順序を使う。Qwen4向けIQ4_XS gate/upはOrca用拡張が扱う。 |
+| WSL | Flash-Nextのデコードをeagerで実行し、重みの先読みはGPUグラフを使う場合に限る。 |
+
+[Flash-Nextの旧版との実機比較](internal/reviews/v0400/flash-next-shared-engine.ja.md)
+
 ## Qwen4-35B-A3B Orca Mix-33G
 
 | 対象 | カスタム |

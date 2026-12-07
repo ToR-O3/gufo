@@ -1,4 +1,4 @@
-#include "src/models/qwen38_flash_next/kernels/rocm/float_upload.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/float_upload.hpp"
 
 #include <array>
 #include <bit>
@@ -6,7 +6,7 @@
 #include <iostream>
 #include <vector>
 
-using namespace gufo::models::qwen38_flash_next;
+using namespace gufo::models::qwen4exp;
 
 int main() {
   using gufo::core::GgmlType;

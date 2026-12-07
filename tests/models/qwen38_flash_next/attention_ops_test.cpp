@@ -14,12 +14,12 @@
 #include <type_traits>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/cpu_ops.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
-#include "src/models/qwen38_flash_next/rope_scaling.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_model/cpu_ops.hpp"
+#include "src/families/qwen/qwen4exp_model/rope_scaling.hpp"
 
-namespace q = gufo::models::qwen38_flash_next::rocm;
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp::rocm;
+namespace qfn = gufo::models::qwen4exp;
 namespace {
 
 // The model's full-attention geometry: 24 query heads over 2 KV heads,

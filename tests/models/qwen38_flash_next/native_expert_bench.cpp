@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
+#include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
 
 namespace {
 void Check(hipError_t e) {
@@ -67,7 +67,7 @@ int main(int argc, char** argv) try {
       out(max_tokens * m * 4);
   Check(hipMemcpy(w.p, weights.data(), weights.size(), hipMemcpyHostToDevice));
   Check(hipMemcpy(x.p, input.data(), input.size() * 4, hipMemcpyHostToDevice));
-  if (qfn_mmq_init(0) != 0)
+  if (qwen4exp_mmq_init(0) != 0)
     throw std::runtime_error("MMQ initialization failed");
   hipEvent_t begin, end;
   Check(hipEventCreate(&begin));
@@ -82,8 +82,9 @@ int main(int argc, char** argv) try {
         Check(hipMemcpy(ids.p, routing.data(), routing.size() * 4,
                         hipMemcpyHostToDevice));
         Check(hipEventRecord(begin));
-        if (qfn_mmq_moe_vec(type, w.p, x.As<float>(), ids.As<std::int32_t>(),
-                            out.As<float>(), m, k, tokens, experts, 1, nullptr))
+        if (qwen4exp_mmq_moe_vec(type, w.p, x.As<float>(),
+                                 ids.As<std::int32_t>(), out.As<float>(), m, k,
+                                 tokens, experts, 1, nullptr))
           throw std::runtime_error("expert-vector launch failed");
         Check(hipEventRecord(end));
         Check(hipEventSynchronize(end));

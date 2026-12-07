@@ -19,7 +19,7 @@ bool Executor::Run(Session& session, std::uint64_t key, bool graph,
   };
   // A batch shape runs eagerly once before it is captured: the first pass
   // grows the GEMM tier's arena, which capture forbids.
-  if (graph && session.warmed_.contains(key)) {
+  if (use_graphs_ && graph && session.warmed_.contains(key)) {
     hipGraphExec_t exec = nullptr;
     bool enqueued = false;
     if (const auto it = session.graphs_.find(key);
@@ -639,12 +639,14 @@ bool Executor::ForwardBody(Session& session, std::uint32_t n,
                                  embeddings_ready, checkpoints)) {
       return false;
     }
-    // Both stacked SSM projections consume the same F16 input. Avoid writing
-    // unused F32/Q8 copies when the wide mixer can supply that input directly.
-    const bool half_only = WidePrefill(n) && n <= options_.max_batch &&
-                           l.linear && DenseF16Route(l.ssm_in, n) &&
-                           l.ssm_alpha_beta.type == GgmlType::kF16 &&
-                           l.ssm_alpha_beta.cols == l.ssm_in.cols;
+    // Only omit the F32 and tiled-Q8 mix if every GDN projection reads F16.
+    const bool half_only = options_.stages == nullptr && WidePrefill(n) &&
+                           n <= options_.max_batch && l.linear &&
+                           ((DenseF16Route(l.ssm_in, n) &&
+                             l.ssm_alpha_beta.type == GgmlType::kF16 &&
+                             l.ssm_alpha_beta.cols == l.ssm_in.cols) ||
+                            (c.hidden_size <= model_->max_half_cols() &&
+                             SplitGdnF16Input(l, c.hidden_size)));
     mix_next_ = l.linear ? &l.ssm_in : &l.attn_qkv;
     const bool mixed_ok = HcMix(l.hc_attn, s_.res, normed, s_.mixed, s_.inject,
                                 n, error_msg, half_only);
@@ -698,18 +700,38 @@ bool Executor::ForwardBody(Session& session, std::uint32_t n,
     const auto finish = [&](std::uint32_t rows) {
       defer_residual_ =
           stages_->MoeDefersEpilogue(StageCtx(&l, rows, error_msg));
-      // The wide FFN reads the mix only through its F16 rows (router, routed
-      // experts) and tiled Q8 rows (shared expert).
-      const bool no_f32 = prefill_phase && defer_residual_ &&
-                          rows <= options_.max_batch &&
-                          l.router.type == GgmlType::kF16 &&
-                          l.shexp_gate.type == GgmlType::kQ8_0 &&
-                          l.shexp_up.type == GgmlType::kQ8_0;
+      const bool half_consumers =
+          options_.stages == nullptr && prefill_phase && defer_residual_ &&
+          rows <= options_.max_batch && l.router.type == GgmlType::kF16 &&
+          l.router.cols == c.hidden_size;
+      // GatedDense must leave the routed input in x_half intact. These
+      // down routes use the private shared-expert staging buffer; other
+      // formats may overwrite x_half and need the F32 mix for rebuilding it.
+      const bool shared_preserves_half =
+          l.shexp_down.cols == l.shexp_up.rows &&
+          (DenseF16Route(l.shexp_down, rows) ||
+           (l.shexp_down.type == GgmlType::kIQ4_NL &&
+            NativeQuantDenseF16Route(l.shexp_down.type, l.shexp_down.rows,
+                                     l.shexp_down.cols)));
+      const bool shared_half =
+          half_consumers && shared_preserves_half &&
+          NativeQuantDenseF16Route(l.shexp_gate.type, l.shexp_gate.rows,
+                                   l.shexp_gate.cols) &&
+          NativeQuantDenseF16Route(l.shexp_up.type, l.shexp_up.rows,
+                                   l.shexp_up.cols) &&
+          l.shexp_gate.cols == c.hidden_size &&
+          l.shexp_up.cols == c.hidden_size;
+      // Router, routed experts and native shared projections consume the
+      // same F16 rows. Q8 shared projections still need the tiled Q8 copy.
+      const bool no_f32 =
+          half_consumers && shared_preserves_half &&
+          (shared_half || (l.shexp_gate.type == GgmlType::kQ8_0 &&
+                           l.shexp_up.type == GgmlType::kQ8_0));
       Combine(s_.res, l.hc_ffn.norm.f32(), rows, InjectWeights(l.hc_ffn),
               &l.hc_ffn);
       mix_next_ = &l.router;
       const bool mixed_ok = HcMix(l.hc_ffn, s_.res, true, s_.mixed, s_.inject,
-                                  rows, error_msg, false, no_f32);
+                                  rows, error_msg, shared_half, no_f32);
       mix_next_ = nullptr;
       // A decode pass's MoE epilogue runs in the next layer's fused mixer
       // when the combine below joins it.
@@ -729,7 +751,8 @@ bool Executor::ForwardBody(Session& session, std::uint32_t n,
       // The next layer's mixer follows in this pass (without a PLE step:
       // next_norm is null before a PLE layer).
       Combine(s_.res, next_norm, rows, next_inject,
-              il + 1 < end_layer ? &layers[il + 1].hc_attn : nullptr);
+              next_norm != nullptr ? &layers[il + 1].hc_attn : nullptr,
+              next_norm == nullptr || il + 1 < end_layer);
       return true;
     };
     if (skipped != 0) {
@@ -2323,8 +2346,8 @@ bool Executor::MtpBody(Session& session, std::uint32_t n, std::uint32_t pos,
       return false;
   }
   // A trace reads the residual before the mixer.
-  Combine(s_.mtp_res, l.hc_ffn.norm.f32(), tail_rows, nullptr,
-          trace == nullptr ? &l.hc_ffn : nullptr);
+  Combine(s_.mtp_res, l.hc_ffn.norm.f32(), tail_rows, nullptr, &l.hc_ffn,
+          trace == nullptr);
   if (trace && !copy_trace(s_.mtp_res + tail_last, trace->attention))
     return false;
   if (!session.CheckCancellation(error_msg))
@@ -2348,7 +2371,8 @@ bool Executor::MtpBody(Session& session, std::uint32_t n, std::uint32_t pos,
   if (!Moe(l, s_.mixed, s_.block_out, tail_rows, error_msg, last_only)) {
     return false;
   }
-  Combine(s_.mtp_res, nullptr, tail_rows);
+  Combine(s_.mtp_res, nullptr, tail_rows, nullptr, nullptr,
+          trace == nullptr || trace->ffn_output.empty());
   if (trace &&
       !copy_trace(s_.block_out +
                       static_cast<std::size_t>(tail_rows - 1) * c.hidden_size,

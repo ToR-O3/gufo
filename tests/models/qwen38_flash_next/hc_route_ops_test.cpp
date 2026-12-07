@@ -34,10 +34,10 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/device_model.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/device_model.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
 
-namespace q = gufo::models::qwen38_flash_next::rocm;
+namespace q = gufo::models::qwen4exp::rocm;
 namespace {
 
 constexpr std::uint32_t kHidden = 2560;
@@ -259,7 +259,8 @@ void Mixer(Weights* w, HipBuffer<__half>* xn, HipBuffer<std::uint8_t>* xq,
            HipBuffer<float>* inject) {
   const std::size_t lo_count = std::size_t{n} * kRank;
   if (n >= 96) {
-    if (!q::HcDownF16Gemm(w->down.get(), xq->get(), lo->get(), n, nullptr) ||
+    if (!q::HcDownF16Gemm(w->down.get(), xq->get(), lo->get(), n, kRank, kDim,
+                          nullptr) ||
         !q::HcMixF16Gemm(w->up.get(), lo->get(), xn->get(),
                          inject_done ? nullptr : inject_w, mixed->get(),
                          mixed_half->get(), mixed_q8->get(), inject->get(), n,

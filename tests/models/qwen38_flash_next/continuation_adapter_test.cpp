@@ -1,4 +1,4 @@
-#include "src/models/qwen38_flash_next/continuation_adapter.hpp"
+#include "src/families/qwen/qwen4exp_engine/continuation_adapter.hpp"
 
 #include <hip/hip_fp16.h>
 
@@ -21,27 +21,28 @@
 #include <thread>
 #include <vector>
 
+#include "src/families/qwen/qwen4exp_engine/dflash2.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
 #include "src/families/qwen/text/chat_template.hpp"
-#include "src/models/qwen38_flash_next/dflash2.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
 #include "src/runtime/cache/slot.hpp"
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 #include "tests/models/qwen38_flash_next/split_plan.hpp"
 #include "tests/support/source_path.hpp"
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace cache = gufo::cache;
 namespace sampling = gufo::sampling;
 void FailNextResetSubmission();
 void FailNextTransferWait();
 void LimitReportedDeviceFree(std::size_t bytes);
-namespace gufo::models::qwen38_flash_next {
+namespace gufo::models::qwen4exp {
 struct PeerCaptureTestAccess {
   static hipStream_t ExecutionStream(const Model& model) {
     return model.executor_->stream();
   }
 };
-}  // namespace gufo::models::qwen38_flash_next
+}  // namespace gufo::models::qwen4exp
 namespace {
 void Require(bool ok, const std::string& message) {
   if (!ok)
@@ -1357,7 +1358,7 @@ int main(int argc, char** argv) {
     }
     try {
       std::string error;
-      auto model = qfn::Model::Load(
+      auto model = flash_next_test::Load(
           path, {.max_context = 4096, .decode_concurrency = 8}, &error);
       Require(bool(model), error);
       CheckPreparedAr(model,
@@ -1378,7 +1379,7 @@ int main(int argc, char** argv) {
     }
     try {
       std::string error;
-      auto model = qfn::Model::Load(
+      auto model = flash_next_test::Load(
           first, {.max_context = 16384, .dflash_model_path = dflash}, &error);
       Require(bool(model), error);
       CheckPeerGraphCapture(model);
@@ -1436,7 +1437,7 @@ int main(int argc, char** argv) {
     std::string error;
     if (yarn_only) {
       // The fractional ceiling is the common shape: --context 409600 is 1.5625.
-      auto model = qfn::Model::Load(
+      auto model = flash_next_test::Load(
           argv[2],
           {.max_context = kYarnContext,
            .mtp_model_path = argv[4],
@@ -1448,7 +1449,7 @@ int main(int argc, char** argv) {
       CheckDynamicYarn(model, true);
       return 0;
     }
-    auto model = qfn::Model::Load(
+    auto model = flash_next_test::Load(
         argv[2],
         {.max_context = prepared_prose || prepared_ar ? 4096U : 16384U,
          .mtp_model_path = prepared_ar ? "" : argv[4],

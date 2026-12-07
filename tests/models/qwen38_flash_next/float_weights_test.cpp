@@ -1,4 +1,4 @@
-#include "src/models/qwen38_flash_next/float_weights.hpp"
+#include "src/families/qwen/qwen4exp_model/float_weights.hpp"
 
 #include <array>
 #include <bit>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace q = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp;
 
 int main() {
   const std::array<std::pair<float, std::uint16_t>, 10> cases{

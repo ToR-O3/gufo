@@ -58,6 +58,11 @@
       "mode": "dspark",
       "vision": false
     },
+    "flash-next-q4/mtp": {
+      "model": "flash-next-q4",
+      "mode": "mtp",
+      "vision": true
+    },
     "inkling-2-mini/dflash2": {
       "model": "inkling-2-mini",
       "mode": "dflash2",
@@ -76,11 +81,6 @@
     "qwen4-35b-a3b-q4/off": {
       "model": "qwen4-35b-a3b-q4",
       "mode": "off",
-      "vision": true
-    },
-    "flash-next-q4/mtp": {
-      "model": "flash-next-q4",
-      "mode": "mtp",
       "vision": true
     }
   },
@@ -1440,7 +1440,8 @@
     {
       "id": "flash-next-runtime",
       "paths": [
-        "src/models/qwen38_flash_next/**"
+        "src/models/qwen38_flash_next/**",
+        "src/families/qwen/qwen4exp_*/**"
       ],
       "priority": 10,
       "profiles": [
@@ -1517,18 +1518,17 @@
     {
       "id": "dflash2",
       "paths": [
-        "src/models/qwen/hip/dflash/**",
-        "src/models/qwen/hip/dflash.hpp",
-        "src/models/qwen/dflash_*",
-        "src/families/qwen/kernels/dflash_kernels.*",
-        "src/families/qwen/dflash/**"
+        "src/families/qwen/dflash/**",
+        "src/families/qwen/kernels/dflash_kernels.*"
       ],
       "priority": 20,
       "profiles": [
         "qwen27-q4/off",
         "qwen27-q4/dflash2",
         "qwen27-q8/off",
-        "qwen27-q8/dflash2"
+        "qwen27-q8/dflash2",
+        "flash-next-q4/off",
+        "flash-next-q4/dflash2"
       ],
       "affects": [
         "*"
@@ -1541,7 +1541,8 @@
     {
       "id": "flash-next-continuation",
       "paths": [
-        "src/models/qwen38_flash_next/continuation_*"
+        "src/models/qwen38_flash_next/continuation_*",
+        "src/families/qwen/qwen4exp_engine/continuation_*"
       ],
       "priority": 20,
       "profiles": [
@@ -1689,38 +1690,6 @@
       "ignored": false
     },
     {
-      "id": "inkling2-runtime",
-      "paths": [
-        "src/models/inkling2/**"
-      ],
-      "priority": 10,
-      "profiles": [
-        "inkling-2-mini/off",
-        "inkling-2-mini/dflash2"
-      ],
-      "affects": [
-        "*"
-      ],
-      "obligations": [],
-      "ignored": false
-    },
-    {
-      "id": "qwen4-35b-a3b-runtime",
-      "paths": [
-        "src/models/qwen4_35b_a3b/**"
-      ],
-      "priority": 10,
-      "profiles": [
-        "qwen4-35b-a3b-q4/off",
-        "qwen4-35b-a3b-q4/mtp"
-      ],
-      "affects": [
-        "*"
-      ],
-      "obligations": [],
-      "ignored": false
-    },
-    {
       "id": "flash-private-quant",
       "paths": [
         "src/models/qwen38_flash_next/kernels/rocm/native_quant.*",
@@ -1770,6 +1739,56 @@
       "obligations": [
         "Run the independent quantization fixture and Flash-Next GPU projection checks."
       ],
+      "ignored": false
+    },
+    {
+      "id": "inkling2-runtime",
+      "paths": [
+        "src/models/inkling2/**"
+      ],
+      "priority": 10,
+      "profiles": [
+        "inkling-2-mini/off",
+        "inkling-2-mini/dflash2"
+      ],
+      "affects": [
+        "*"
+      ],
+      "obligations": [],
+      "ignored": false
+    },
+    {
+      "id": "qwen4-35b-a3b-continuation",
+      "paths": [
+        "src/models/qwen4_35b_a3b/continuation_*",
+        "src/families/qwen/qwen4exp_engine/continuation_*"
+      ],
+      "priority": 20,
+      "profiles": [
+        "qwen4-35b-a3b-q4/off",
+        "qwen4-35b-a3b-q4/mtp"
+      ],
+      "affects": [
+        "continuation"
+      ],
+      "obligations": [],
+      "ignored": false
+    },
+    {
+      "id": "qwen4-35b-a3b-runtime",
+      "paths": [
+        "src/models/qwen4_35b_a3b/**",
+        "src/families/qwen/qwen4exp_*/**"
+      ],
+      "priority": 10,
+      "profiles": [
+        "qwen4-35b-a3b-q4/off",
+        "qwen4-35b-a3b-q4/mtp"
+      ],
+      "affects": [
+        "*"
+      ],
+      "obligations": [],
       "ignored": false
     }
   ],

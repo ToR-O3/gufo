@@ -24,15 +24,16 @@
 #include <utility>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/device_model.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/executor.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
-#include "src/models/qwen38_flash_next/ngram.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/device_model.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
+#include "src/families/qwen/qwen4exp_model/ngram.hpp"
+#include "src/models/qwen38_flash_next/kernels/rocm/model_ops.hpp"
 #include "src/platform/os/fs.hpp"
 #include "tests/support/temporary_directory.hpp"
 
-namespace gufo::models::qwen38_flash_next::rocm {
+namespace gufo::models::qwen4exp::rocm {
 
 using core::GgmlType;
 
@@ -291,6 +292,8 @@ struct DeviceModelTestAccess {
 
 // Test-only access: production has no switch for disabling graphs or overlap.
 struct ExecutorTestAccess {
+  static void EnableGraphs(Executor& exec) { exec.use_graphs_ = true; }
+
   static void CheckMixedHc(Executor& exec, DeviceModel& model,
                            const DeviceMixer& bf16) {
     DeviceModelTestAccess weights{model, 0xC011};
@@ -381,7 +384,8 @@ struct ExecutorTestAccess {
     auto& s = exec.s_;
     if (hipMemsetAsync(s.ids, 0, n * sizeof(std::int32_t), exec.stream_) !=
             hipSuccess ||
-        qfn_mmq_quantize_q8_1(input.f32(), s.mixed_q8_1, n, k, exec.stream_))
+        qwen4exp_mmq_quantize_q8_1(input.f32(), s.mixed_q8_1, n, k,
+                                   exec.stream_))
       throw std::runtime_error("IQ ready fixture initialization");
 
     const auto run = [&](const DeviceTensor& gate, const DeviceTensor& up,
@@ -490,10 +494,10 @@ struct ExecutorTestAccess {
         weights.Upload(std::vector<std::uint8_t>(8 * sizeof(std::int32_t))));
     for (const auto rows : {1U, 8U}) {
       if (!exec.Dense(prefix, x, out, rows, &error) ||
-          qfn_mmq_moe_vec(static_cast<int>(prefix.type), prefix.data, x, ids,
-                          reference, static_cast<int>(prefix.rows),
-                          static_cast<int>(prefix.cols), rows, 1, 1,
-                          exec.stream_) != 0)
+          qwen4exp_mmq_moe_vec(static_cast<int>(prefix.type), prefix.data, x,
+                               ids, reference, static_cast<int>(prefix.rows),
+                               static_cast<int>(prefix.cols), rows, 1, 1,
+                               exec.stream_) != 0)
         throw std::runtime_error("draft head dispatch failed: " + error);
       const auto actual = read(out, rows * prefix.rows);
       const auto expected = read(reference, rows * prefix.rows);
@@ -635,11 +639,11 @@ struct ExecutorTestAccess {
   }
 };
 
-}  // namespace gufo::models::qwen38_flash_next::rocm
+}  // namespace gufo::models::qwen4exp::rocm
 
 namespace {
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace rocm = qfn::rocm;
 using rocm::Executor;
 using rocm::Session;
@@ -1014,7 +1018,8 @@ int main(int argc, char** argv) {
     }
     auto exec = Executor::Create(
         *model, ngram.get(),
-        {.max_batch = focused || dense_only || hc_only ? 128U : 2048U,
+        {.ops = &gufo::models::qwen38_flash_next::rocm::Ops(),
+         .max_batch = focused || dense_only || hc_only ? 128U : 2048U,
          .max_logit_rows = 8,
          .max_speculative = 8},
         &error);
@@ -1038,6 +1043,7 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (graph_only) {
+      rocm::ExecutorTestAccess::EnableGraphs(*exec);
       DecodeGraphChecks(*exec);
       return 0;
     }

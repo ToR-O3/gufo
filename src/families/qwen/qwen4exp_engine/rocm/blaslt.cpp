@@ -30,9 +30,12 @@ bool OwnF16(hipDataType type, int k) {
 }
 
 bool OwnBf16(hipDataType type, int m, int k) {
-  // The indexer query and key projections, and a TP2 rank's halves.
-  return type == HIP_R_16BF && IsHiddenWidth(k) &&
-         (m == 512 || m == 256 || m == 128 || m == 64);
+  // Indexer query/key projections, HC and PLE keep the same K reduction
+  // across token widths and unaligned prefix-cache boundaries.
+  return type == HIP_R_16BF &&
+         ((IsHiddenWidth(k) && (m == 512 || m == 256 || m == 128 || m == 64)) ||
+          (k == 2560 && (m == 10240 || m == 2560)) ||
+          (k == 10240 && m == 320) || (k == 320 && m == 10240));
 }
 
 }  // namespace

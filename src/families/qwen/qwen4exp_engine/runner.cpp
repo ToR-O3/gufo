@@ -274,7 +274,8 @@ public:
       bool use_mtp, std::uint32_t max_draft_tokens,
       std::string artifact_fingerprint = {}, std::string mtp_fingerprint = {},
       std::string_view artifact_scheme = ext::kGgufIdentityScheme,
-      std::string_view draft_scheme = ext::kGgufIdentityScheme)
+      std::string_view draft_scheme = ext::kGgufIdentityScheme,
+      std::string ple_fingerprint = {})
       : model_(std::move(model)),
         max_context_(max_context),
         dialect_(model_->traits().chat_dialect()),
@@ -291,11 +292,22 @@ public:
           use_mtp_ ? mtp_fingerprint : std::string{}, use_mtp_, max_context_,
           max_draft_tokens_, model_->DecodeConcurrency(),
           models::qwen4exp::RopePositionPolicy(model_->config().rope_scaling),
-          artifact_scheme, draft_scheme);
+          artifact_scheme, draft_scheme, ple_fingerprint);
     } else {
       component_identity_ = Qwen4expProcessIdentity(
           model_.get(), max_context_, use_mtp_, max_draft_tokens_,
           model_->DecodeConcurrency());
+    }
+    if (model_->HasDflash2()) {
+      if (!artifact_fingerprint.empty() && !IsSha256Hex(mtp_fingerprint))
+        throw std::invalid_argument(
+            "Flash-Next DFlash2 requires a draft fingerprint");
+      const auto draft_identity =
+          "draft_backend=qfn-dflash2-window-v1\ndraft_artifact=" +
+          mtp_fingerprint +
+          "\ndraft_tokens=" + std::to_string(max_draft_tokens_) + "\n";
+      component_identity_.insert(component_identity_.end(),
+                                 draft_identity.begin(), draft_identity.end());
     }
   }
 
@@ -842,13 +854,15 @@ std::shared_ptr<ext::TextModelRunner> CreateQwen4expTextRunner(
     std::shared_ptr<Model> model, std::uint32_t max_context,
     const ext::TextSpeculativeConfig& speculative_config,
     std::string artifact_fingerprint, std::string draft_artifact_fingerprint,
-    std::string_view artifact_scheme, std::string_view draft_scheme) {
+    std::string_view artifact_scheme, std::string_view draft_scheme,
+    std::string ple_artifact_fingerprint) {
   const bool use_mtp =
       speculative_config.backend == ext::TextSpeculativeBackend::kMtp;
   return std::make_shared<Qwen4expTextRunner>(
       std::move(model), max_context, use_mtp,
       speculative_config.max_draft_tokens, std::move(artifact_fingerprint),
-      std::move(draft_artifact_fingerprint), artifact_scheme, draft_scheme);
+      std::move(draft_artifact_fingerprint), artifact_scheme, draft_scheme,
+      std::move(ple_artifact_fingerprint));
 }
 
 namespace {
@@ -905,6 +919,9 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
           " MTP decoding requires --mtp-model or a GGUF with its MTP block";
     return nullptr;
   }
+  const auto* ple_model =
+      ext::FindOption<std::string>(options.provider_options, "--ple-model");
+  const std::string& ple_path = ple_model ? *ple_model : options.ple_model_path;
   std::string load_error;
   auto model = Model::Load(
       options.model_path,
@@ -914,6 +931,7 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
           .dflash_model_path =
               use_dflash ? options.speculative.draft_model_path : std::string{},
           .vision_model_path = options.vision_model_path,
+          .ple_model_path = ple_path,
           .decode_concurrency =
               DecodeConcurrencyForSessions(options.session_count),
           .rope_scaling = rope_scaling,
@@ -977,9 +995,23 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   if (!options.disk_cache.directory.empty() &&
       !fingerprints(*model, use_mtp, &ids, error))
     return nullptr;
-  return CreateQwen4expTextRunner(std::move(model), max_context,
-                                  options.speculative, ids.model, ids.draft,
-                                  ids.model_scheme, ids.draft_scheme);
+  std::string ple_fingerprint;
+  if (!options.disk_cache.directory.empty() && !ple_path.empty()) {
+    auto reader = core::GgufReader::OpenFile(ple_path, error);
+    if (!reader)
+      return nullptr;
+    try {
+      ple_fingerprint = core::GgufIdentityHex(*reader);
+    } catch (const std::exception& e) {
+      if (error)
+        *error =
+            std::string("PLE disk cache fingerprinting failed: ") + e.what();
+      return nullptr;
+    }
+  }
+  return CreateQwen4expTextRunner(
+      std::move(model), max_context, options.speculative, ids.model, ids.draft,
+      ids.model_scheme, ids.draft_scheme, std::move(ple_fingerprint));
 }
 
 }  // namespace
@@ -1032,12 +1064,16 @@ std::shared_ptr<ext::TextModelRunner> CreateQwen4expTextRunner(
       const std::string seed = *model_fingerprint + ":mtp";
       *draft_fingerprint = crypto::Sha256Hex(
           {reinterpret_cast<const std::uint8_t*>(seed.data()), seed.size()});
-    } else if (use_mtp && draft_fingerprint->empty()) {
+    } else if ((use_mtp || options.speculative.backend ==
+                               ext::TextSpeculativeBackend::kDFlash) &&
+               draft_fingerprint->empty()) {
       std::string mtp_error;
-      auto mtp_reader = core::GgufReader::OpenFile(gguf_mtp_path, &mtp_error);
+      auto mtp_reader = core::GgufReader::OpenFile(
+          use_mtp ? gguf_mtp_path : options.speculative.draft_model_path,
+          &mtp_error);
       if (!mtp_reader) {
         if (fingerprint_error)
-          *fingerprint_error = "Failed to open MTP model: " + mtp_error;
+          *fingerprint_error = "Failed to open draft model: " + mtp_error;
         return false;
       }
       try {

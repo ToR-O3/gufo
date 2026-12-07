@@ -1,13 +1,13 @@
 // The DFlash2 width policy (dflash2_policy.hpp): calibration, cost tables and
 // single and batched width choices.
-#include "src/models/qwen38_flash_next/dflash2_policy.hpp"
+#include "src/families/qwen/qwen4exp_engine/dflash2_policy.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <random>
 #include <vector>
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 
 namespace {
 int g_fail = 0;

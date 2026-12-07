@@ -14,15 +14,16 @@
 #include <vector>
 
 #include "src/families/qwen/draft_vocab/draft_vocab.hpp"
+#include "src/families/qwen/qwen4exp_engine/engine.hpp"
 #include "src/families/qwen/text/chat_template.hpp"
-#include "src/models/qwen38_flash_next/engine.hpp"
 #include "src/models/qwen38_flash_next/runner.hpp"
 #include "src/serving/text/inference_backend.hpp"
 #include "src/serving/text/text_model_runner.hpp"
 #include "tests/models/qwen27b/sampling_cases.hpp"
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 #include "tests/models/qwen38_flash_next/mtp_replay.hpp"
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace sampling = gufo::sampling;
 
 void Require(bool condition, const std::string& message) {
@@ -376,8 +377,7 @@ void CheckUnalignedContinuationPasses(
   namespace server = gufo::server;
   std::string error;
   const std::size_t ratio = model->config().compress_ratio;
-  server::TextRunnerPool pool(qfn::CreateQwenFlashNextTextRunner(model, 6145),
-                              1);
+  server::TextRunnerPool pool(flash_next_test::CreateRunner(model, 6145), 1);
   const auto pattern = model->Tokenize(
       "Virtual memory maps pages to physical storage. "
       "A train travels sixty kilometers per hour. ");
@@ -1758,7 +1758,7 @@ void CheckServingEos(const std::shared_ptr<qfn::Model>& model) {
   std::string error;
   server::TextSpeculativeConfig options;
   options.backend = server::TextSpeculativeBackend::kMtp;
-  Require(backend.load(qfn::CreateQwenFlashNextTextRunner(model, 128, options),
+  Require(backend.load(flash_next_test::CreateRunner(model, 128, options),
                        &error, 2),
           error);
   // Synthetic grammar pieces make the boundary deterministic: any ordinary
@@ -1857,13 +1857,13 @@ void CheckServingSampling(const std::shared_ptr<qfn::Model>& model) {
   using Backend = server::InferenceBackend;
   Backend ar, mtp;
   std::string error;
-  Require(ar.load(qfn::CreateQwenFlashNextTextRunner(model, 6145), &error, 2),
+  Require(ar.load(flash_next_test::CreateRunner(model, 6145), &error, 2),
           error);
   server::TextSpeculativeConfig options;
   options.backend = server::TextSpeculativeBackend::kMtp;
-  Require(mtp.load(qfn::CreateQwenFlashNextTextRunner(model, 6145, options),
-                   &error, 2),
-          error);
+  Require(
+      mtp.load(flash_next_test::CreateRunner(model, 6145, options), &error, 2),
+      error);
   struct Reference {
     gufo::test::SamplingCase test;
     std::string prompt;
@@ -2076,8 +2076,8 @@ void CheckPreallocatedStateClaim(const std::shared_ptr<qfn::Model>& model) {
   speculative.backend = gufo::ext::TextSpeculativeBackend::kMtp;
   for (const bool mtp : {false, true}) {
     const auto runner =
-        mtp ? qfn::CreateQwenFlashNextTextRunner(model, 6145, speculative)
-            : qfn::CreateQwenFlashNextTextRunner(model, 6145);
+        mtp ? flash_next_test::CreateRunner(model, 6145, speculative)
+            : flash_next_test::CreateRunner(model, 6145);
     const auto claim = runner->ResourceClaim();
     Require(claim.per_request_state_bytes.value_or(0) > 0,
             "Flash-Next claims its full-context session state");
@@ -2102,7 +2102,7 @@ int CheckDFlashPair(unsigned target_width, bool snapshot_only = false) {
   model_options.max_draft_tokens = 7;
   model_options.decode_concurrency = 2;
   model_options.dflash_model_path = draft;
-  auto model = qfn::Model::Load(target, model_options, &error);
+  auto model = flash_next_test::Load(target, model_options, &error);
   Require(model && model->HasDflash2(), error);
   const std::array<std::string, 2> prompts{
       "The three main causes of inflation are", "With open(path, encoding="};
@@ -2258,7 +2258,7 @@ int CheckDFlashPair(unsigned target_width, bool snapshot_only = false) {
   server::TextSpeculativeConfig options;
   options.backend = server::TextSpeculativeBackend::kDFlash;
   options.max_draft_tokens = 7;
-  auto runner = qfn::CreateQwenFlashNextTextRunner(model, 256, options);
+  auto runner = flash_next_test::CreateRunner(model, 256, options);
   const auto caps = runner->Descriptor().capabilities;
   Require(caps.multi_token_decode && caps.batched_multi_token_decode &&
               caps.batched_multi_token_decode_max_width >= 2,
@@ -2355,7 +2355,7 @@ int main(int argc, char** argv) {
   }
   try {
     std::string error;
-    auto model = qfn::Model::Load(
+    auto model = flash_next_test::Load(
         argv[2],
         {.max_context = execution_only ? execution_tokens + 16 : 6145,
          .mtp_model_path = argv[4],
@@ -2422,12 +2422,12 @@ int main(int argc, char** argv) {
     // draft-head check two.
     const auto load = [&](std::uint32_t decode_concurrency) {
       model.reset();
-      model = qfn::Model::Load(argv[2],
-                               {.max_context = 6145,
-                                .mtp_model_path = argv[4],
-                                .max_draft_tokens = 7,
-                                .decode_concurrency = decode_concurrency},
-                               &error);
+      model = flash_next_test::Load(argv[2],
+                                    {.max_context = 6145,
+                                     .mtp_model_path = argv[4],
+                                     .max_draft_tokens = 7,
+                                     .decode_concurrency = decode_concurrency},
+                                    &error);
       Require(model != nullptr, error);
     };
     load(1);
@@ -2595,12 +2595,12 @@ int main(int argc, char** argv) {
     // Recreate device weights, executor and plans. Reverse request order so
     // a previous shape cannot silently determine this request's arithmetic.
     model.reset();
-    model = qfn::Model::Load(argv[2],
-                             {.max_context = 6145,
-                              .mtp_model_path = argv[4],
-                              .max_draft_tokens = 7,
-                              .decode_concurrency = 8},
-                             &error);
+    model = flash_next_test::Load(argv[2],
+                                  {.max_context = 6145,
+                                   .mtp_model_path = argv[4],
+                                   .max_draft_tokens = 7,
+                                   .decode_concurrency = 8},
+                                  &error);
     Require(model != nullptr, error);
     std::reverse(replays.begin(), replays.end());
     for (const auto& saved : replays) {

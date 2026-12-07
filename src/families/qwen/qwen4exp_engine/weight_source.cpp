@@ -18,8 +18,9 @@ namespace {
 /// sidecar, bound from their headers and uploaded from their mappings.
 class GgufWeightSource final : public WeightSource {
 public:
-  explicit GgufWeightSource(std::string fallback_name)
-      : fallback_name_(std::move(fallback_name)) {}
+  GgufWeightSource(std::string fallback_name, std::string ple_model_path)
+      : fallback_name_(std::move(fallback_name)),
+        ple_model_path_(std::move(ple_model_path)) {}
 
   [[nodiscard]] bool Probe(const std::string& model_path) const override {
     std::error_code ec;
@@ -66,6 +67,12 @@ public:
 
   std::unique_ptr<NgramTable> Ngram(const ModelWeights& weights,
                                     std::string* error) override {
+    if (!ple_model_path_.empty()) {
+      ple_reader_ = core::GgufReader::OpenFile(ple_model_path_, error);
+      if (!ple_reader_)
+        return nullptr;
+      return NgramTable::Open(*ple_reader_, *reader_, error);
+    }
     const auto& t = weights.ple_table;
     return NgramTable::Open(
         reader_->GetMappedRegions()[t.shard].file_descriptor, t.file_offset,
@@ -87,6 +94,8 @@ public:
 
 private:
   std::string fallback_name_;
+  std::string ple_model_path_;
+  std::unique_ptr<core::GgufReader> ple_reader_;
   std::unique_ptr<core::GgufReader> reader_;
   std::unique_ptr<core::GgufReader> mtp_reader_;
 };
@@ -94,8 +103,9 @@ private:
 }  // namespace
 
 std::unique_ptr<WeightSource> CreateGgufWeightSource(
-    std::string fallback_name) {
-  return std::make_unique<GgufWeightSource>(std::move(fallback_name));
+    std::string fallback_name, std::string ple_model_path) {
+  return std::make_unique<GgufWeightSource>(std::move(fallback_name),
+                                            std::move(ple_model_path));
 }
 
 }  // namespace gufo::ext::qwen::qwen4exp

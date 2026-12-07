@@ -94,11 +94,18 @@ void RestoreGdnState(float* state, RollbackRows snapshots, std::uint32_t keep,
 enum class WeightType : std::uint32_t {
   kF32 = 0,
   kF16 = 1,
+  kQ5_0 = 6,
   kQ5_1 = 7,
   kQ8_0 = 8,
   kQ4_K = 12,
   kQ5_K = 13,
+  kIQ3_XXS = 18,
+  kIQ4_NL = 20,
+  kIQ3_S = 21,
+  kIQ2_S = 22,
+  kIQ4_XS = 23,
   kBF16 = 30,
+  kQ2_0 = 42,
 };
 
 /// Byte ranges a decode pass reads soon (weights): PrefetchRanges reads them
@@ -146,6 +153,13 @@ void HcMixEpilogueVec4(const float* xn, const float* gate,
                        const float* inject_w, float* mixed, float* inject,
                        std::uint32_t n_tokens, std::uint32_t hidden,
                        std::uint32_t streams, hipStream_t stream);
+/// Preserve the F32 mix and also write its F16 copy for the next projection.
+/// `mixed_half` must hold n_tokens * hidden elements.
+void HcMixEpilogueVec4(const float* xn, const float* gate,
+                       const float* inject_w, float* mixed, __half* mixed_half,
+                       float* inject, std::uint32_t n_tokens,
+                       std::uint32_t hidden, std::uint32_t streams,
+                       hipStream_t stream);
 /// The vec4 epilogue over an F16 `xn` (the F16 mixer input route); the
 /// four-stream geometry is the caller's contract. Non-null `mixed_half` /
 /// `mixed_q8` also receive the mixed rows as F16 and in the W8A8 tiled Q8
@@ -161,11 +175,12 @@ void HcMixEpilogueVec4F16(const __half* xn, const float* gate,
 /// updated residual into `xn`.
 /// `inject` is [t][s][inject_parts] partial sums (1 part for a plain GEMM).
 /// Concatenated decode requests retain scalar reduction with `decode=true`.
+/// Prefill retains the vector reduction even for a one-token final chunk.
 void HcCombine(float* res, const float* block_out, const float* inject,
                std::uint32_t inject_parts, const float* gamma, float* xn,
                std::uint32_t n_tokens, std::uint32_t hidden,
                std::uint32_t streams, float eps, hipStream_t stream,
-               bool decode = false);
+               bool decode = false, bool prefill = false);
 /// The one-block-per-stream HcCombine that also writes xn's Q8_1 rows (as
 /// qwen4exp_mmq_quantize_q8_1 would) to `xn_q8` for a small-batch mixer down
 /// projection. False, with nothing launched, without `gamma` or unless
@@ -230,6 +245,11 @@ void Swiglu(float* gate, const float* up, std::size_t count,
 /// out[i] = silu(gate[i]) * up[i] as F16 (`count` elements).
 void SwigluHalf(const float* gate, const float* up, __half* out,
                 std::size_t count, hipStream_t stream);
+/// IQ4 staging: preserve Swiglu followed by NarrowActivations bitwise,
+/// including signed zeros and the intermediate F32 rounding boundary.
+/// Existing callers keep the original contraction through the overload above.
+void SwigluHalf(const float* gate, const float* up, __half* out,
+                std::size_t count, bool preserve_f32, hipStream_t stream);
 /// silu(gate) * up over n_rows rows of k elements, written only into the
 /// W8A8 tiled Q8 layout `out_q8`; false (nothing launched) unless k % 32 == 0.
 bool SwigluQ8Tiled(const float* gate, const float* up, void* out_q8,
@@ -832,6 +852,11 @@ void VerificationCandidates(const float* logits, GreedyPenaltyRows penalties,
 /// ggml's reference quantize_row_q4_K_ref arithmetic on the dequantized
 /// values. One launch; the result depends only on the input bytes.
 void QuantizeQ8_0ToQ4K(const void* q8, void* q4k, std::size_t rows,
+                       std::uint32_t cols, hipStream_t stream);
+
+/// The same Q4_K reference arithmetic on Q6_K rows, using the shared Q6_K
+/// decoder without an intermediate weight allocation or quantization.
+void QuantizeQ6_KToQ4K(const void* q6, void* q4k, std::size_t rows,
                        std::uint32_t cols, hipStream_t stream);
 
 /// Two-bit codes of 32 draft-head weights: weight 16 h + 4 s + b is bits

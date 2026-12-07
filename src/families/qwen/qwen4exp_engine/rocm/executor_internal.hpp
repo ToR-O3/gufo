@@ -19,6 +19,7 @@
 #include <gufo/ext/experimental/managed_alloc.hpp>
 #include <gufo/ext/experimental/snapshot_transfer.hpp>
 #include <gufo/ext/experimental/state_memory.hpp>
+#include <gufo/ext/platform/os_info.hpp>
 #include <gufo/ext/platform/pages.hpp>
 #include <limits>
 #include <memory>
@@ -34,6 +35,7 @@
 #include "src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/native_quant.hpp"
 #include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
 
 namespace gufo::models::qwen4exp::rocm {
@@ -80,21 +82,6 @@ T* Alloc(std::vector<void*>& allocations, std::size_t count,
   if (allocated_bytes)
     *allocated_bytes += bytes;
   return static_cast<T*>(p);
-}
-
-inline WeightType SmallType(GgmlType type) {
-  switch (type) {
-    case GgmlType::kBF16:
-      return WeightType::kBF16;
-    case GgmlType::kF16:
-      return WeightType::kF16;
-    case GgmlType::kQ8_0:
-      return WeightType::kQ8_0;
-    case GgmlType::kF32:
-      return WeightType::kF32;
-    default:
-      throw std::logic_error("unsupported qwen4exp matrix format");
-  }
 }
 
 // The tier's tiled kernels compute whole column tiles; below this width the

@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/blaslt.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/blaslt.hpp"
 
 namespace {
 
@@ -43,7 +43,7 @@ struct Buffer {
 };
 
 void CheckBf16Chunks(bool compare_library = false) {
-  using gufo::models::qwen38_flash_next::rocm::BlasLt;
+  using gufo::models::qwen4exp::rocm::BlasLt;
   std::string error;
   auto blas = BlasLt::Create(nullptr, &error);
   Require(blas != nullptr, error);
@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
     }
     Require(argc == 1, "usage: blaslt_ops_test [--compare]");
     CheckBf16Chunks();
-    using gufo::models::qwen38_flash_next::rocm::BlasLt;
+    using gufo::models::qwen4exp::rocm::BlasLt;
     std::string error;
     auto warmed = BlasLt::Create(nullptr, &error);
     Require(warmed != nullptr, error);

@@ -9,6 +9,7 @@
 #include <string>
 
 #include "src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp"
+#include "src/families/qwen/hip_common/quant_ops.hpp"
 
 namespace gufo::models::qwen4exp::d2 {
 namespace {
@@ -162,22 +163,32 @@ __global__ void __launch_bounds__(256)
     act_q32(q, y, i / kFf, (i % kFf) / 32, kFf / 32);
 }
 
+// Read shared target tensors at their native precision. The draft shortlist
+// and its exact rescore both read the same output matrix.
+__device__ __forceinline__ float target_value(const uint8_t* data, size_t row,
+                                               int col, int width, int type) {
+  if (type == 8) {
+    const uint8_t* block = data + (row * (width / 32) + col / 32) * 34;
+    return __half2float(*(const __half*)block) * (float)(int8_t)block[2 + col % 32];
+  }
+  const auto format = static_cast<core::GgmlType>(type);
+  const auto* weights = data + row * ::gufo::hip::QuantRowBytes(format, width);
+  return ::gufo::hip::QuantBlockElement(format, weights, col);
+}
+
 // Embed: block per row (8 per session); row 0 the anchor's embedding (Q8_0)
 __global__ void __launch_bounds__(256)
     k_embed(const uint8_t* __restrict__ emb, const int* __restrict__ anchor,
             const float* __restrict__ mask, const float* __restrict__ w,
-            float* x, float* h, _Float16* h16, float eps, KqOut q) {
+            float* x, float* h, _Float16* h16, float eps, KqOut q, int type) {
   __shared__ float red[8];
   const int row = blockIdx.x, r = row % kBlock, g = row / kBlock;
   float v[kE256], ss = 0.f;
   if (r == 0) {
-    const uint8_t* er = emb + (size_t)anchor[g] * (kEmbd / 32) * 34;
 #pragma unroll
     for (int t = 0; t < kE256; ++t) {
-      const int c = threadIdx.x + 256 * t, b = c / 32, i = c % 32;
-      const uint8_t* blk = er + (size_t)b * 34;
-      const float d = __half2float(*(const __half*)blk);
-      v[t] = d * (float)(int8_t)blk[2 + i];
+      const int c = threadIdx.x + 256 * t;
+      v[t] = target_value(emb, anchor[g], c, kEmbd, type);
       ss += v[t] * v[t];
     }
   } else {
@@ -203,12 +214,9 @@ __global__ void __launch_bounds__(256)
 }
 __global__ void __launch_bounds__(256)
     k_embed_row(const uint8_t* __restrict__ emb, const int* __restrict__ id,
-                float* x) {
-  const uint8_t* er = emb + (size_t)*id * (kEmbd / 32) * 34;
-  for (int c = threadIdx.x; c < kEmbd; c += 256) {
-    const uint8_t* blk = er + (size_t)(c / 32) * 34;
-    x[c] = __half2float(*(const __half*)blk) * (float)(int8_t)blk[2 + c % 32];
-  }
+                float* x, int type) {
+  for (int c = threadIdx.x; c < kEmbd; c += 256)
+    x[c] = target_value(emb, *id, c, kEmbd, type);
 }
 
 // QuantF32: thread per value (k % 256 == 0: whole waves of one 32-value block)
@@ -1094,6 +1102,41 @@ __global__ void __launch_bounds__(NW * 32)
 // 4) - 32 with scale sc[8n + 2r + l / 16]. Each 16 values of a 32-value block
 // share one scale: one WMMA per scale, the signed 6-bit values as int8.
 typedef int v4i_a2 __attribute__((ext_vector_type(4), aligned(2)));
+// Consume the same prequantized activation tiles as the K-quant projections.
+template<int NW, int Tiles, int Outputs>
+__global__ void __launch_bounds__(NW * 32)
+    k_gemv_q8(Q4kSet set, int k, const v4i* qa, const float* qs, int rows) {
+  const int wave = threadIdx.x / 32, lane = threadIdx.x % 32;
+  const int col = lane & 15, half = lane >> 4;
+  int tile = blockIdx.x, matrix = 0;
+  while (matrix + 1 < set.n && tile >= set.blocks[matrix])
+    tile -= set.blocks[matrix++];
+  const int first = tile * 16, blocks = k / 32;
+  const uint8_t* weights = set.w[matrix] + (size_t)(first + col) * blocks * 34;
+  float acc[Tiles][Outputs] = {};
+  const v8i zero = {};
+  for (int b = wave; b < blocks; b += NW) {
+    const auto* block = weights + b * 34;
+    const float scale = __half2float(*(const __half*)block);
+    const v4i lo = *(const v4i_a2*)(block + 2);
+    const v4i hi = *(const v4i_a2*)(block + 18);
+#pragma unroll
+    for (int t = 0; t < Tiles; ++t) {
+      const size_t idx = (size_t)t * blocks + b;
+      v8i sums = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(
+          true, qa[idx * 32 + col], true, lo, zero, false);
+      sums = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(
+          true, qa[idx * 32 + col + 16], true, hi, sums, false);
+      float scales[Outputs];
+      row_vals<Outputs>(qs, idx, half, scales);
+#pragma unroll
+      for (int i = 0; i < Outputs; ++i)
+        acc[t][i] += scale * scales[i] * (float)sums[i];
+    }
+  }
+  reduce_store<NW, Tiles, Outputs>(acc, set.y[matrix], set.m[matrix], first, rows);
+}
+
 __device__ __forceinline__ v4i q6_bytes(v4i lo, v4i hb, int r) {
   const int m4 = 0x0F0F0F0F, m2 = 0x03030303, one = 0x01010101;
   const v4i q = ((lo >> (4 * (r >> 1))) & m4) | (((hb >> (2 * r)) & m2) << 4);
@@ -1370,7 +1413,7 @@ __global__ void __launch_bounds__(NW * 32)
 // Q8_0 -> Q2_K, block per superblock, thread per value: group of 16 = value /
 // 16 (scale (max - min) / 3, minimum -min, both 4-bit against d and dmin).
 __global__ void __launch_bounds__(256)
-    k_q8_to_q2k(const uint8_t* __restrict__ src, int k, uint8_t* dst) {
+    k_q8_to_q2k(const uint8_t* __restrict__ src, int k, uint8_t* dst, int type) {
   __shared__ float scale[16], mins[16];
   __shared__ int scq[16], mq[16];
   __shared__ float dd[2];
@@ -1378,9 +1421,7 @@ __global__ void __launch_bounds__(256)
   const int nsb = k / 256;
   const size_t row = blockIdx.x / nsb;
   const int sb = blockIdx.x % nsb, t = threadIdx.x, g = t / 16;
-  const uint8_t* b8 = src + (row * (k / 32) + sb * 8 + t / 32) * 34;
-  const float x =
-      __half2float(*(const __half*)b8) * (float)(int8_t)b8[2 + t % 32];
+  const float x = target_value(src, row, sb * 256 + t, k, type);
   float mn = x, mx = x;
 #pragma unroll
   for (int o = 8; o > 0; o >>= 1) {
@@ -1436,18 +1477,15 @@ __global__ void __launch_bounds__(256)
 __global__ void __launch_bounds__(256)
     k_rescore(const uint8_t* __restrict__ head, const _Float16* __restrict__ h,
               const int* __restrict__ ids, int per_row, int total,
-              float* __restrict__ out) {
+              float* __restrict__ out, int type) {
   const int wid = blockIdx.x * 8 + threadIdx.x / 32, l = threadIdx.x % 32;
   if (wid >= total)
     return;
   const int r = wid / per_row;
-  const uint8_t* w = head + (size_t)ids[wid] * (kEmbd / 32) * 34;
   const _Float16* x = h + (size_t)r * kEmbd;
   float acc = 0.f;
   for (int b = 0; b < kEmbd / 32; ++b) {
-    const uint8_t* blk = w + b * 34;
-    acc += __half2float(*(const __half*)blk) * (float)(int8_t)blk[2 + l] *
-           (float)x[b * 32 + l];
+    acc += target_value(head, ids[wid], b * 32 + l, kEmbd, type) * (float)x[b * 32 + l];
   }
   acc = wsum(acc);
   if (l == 0)
@@ -1458,20 +1496,17 @@ __global__ void __launch_bounds__(256)
 __global__ void __launch_bounds__(256)
     k_rescore_table(const uint8_t* __restrict__ head,
                     const _Float16* __restrict__ h, TableBatch tb,
-                    float* __restrict__ out) {
+                    float* __restrict__ out, int type) {
   const int g = blockIdx.y, l = threadIdx.x % 32;
   const TableSeq& q = tb.seq[g];
   const int wid = blockIdx.x * 8 + threadIdx.x / 32;
   if (wid >= q.rows * q.count)
     return;
   const int r = q.row0 + wid / q.count, c = wid % q.count;
-  const uint8_t* w = head + (size_t)q.ids[c] * (kEmbd / 32) * 34;
   const _Float16* x = h + (size_t)r * kEmbd;
   float acc = 0.f;
   for (int b = 0; b < kEmbd / 32; ++b) {
-    const uint8_t* blk = w + b * 34;
-    acc += __half2float(*(const __half*)blk) * (float)(int8_t)blk[2 + l] *
-           (float)x[b * 32 + l];
+    acc += target_value(head, q.ids[c], b * 32 + l, kEmbd, type) * (float)x[b * 32 + l];
   }
   acc = wsum(acc);
   if (l == 0)
@@ -1547,14 +1582,14 @@ void RmsNorm(hipStream_t s, const float* x, const float* w, float* out,
 }
 void Embed(hipStream_t s, const void* token_embd, const int* anchor,
            const float* mask, const float* w, float* x, float* h, _Float16* h16,
-           int sessions, float eps, const KqOut& q) {
+           int sessions, float eps, const KqOut& q, int type) {
   k_embed<<<kBlock * sessions, 256, 0, s>>>(
       static_cast<const uint8_t*>(token_embd), anchor, mask, w, x, h, h16, eps,
-      q);
+      q, type);
   Chk("embed");
 }
-void EmbedRow(hipStream_t s, const void* token_embd, const int* id, float* x) {
-  k_embed_row<<<1, 256, 0, s>>>(static_cast<const uint8_t*>(token_embd), id, x);
+void EmbedRow(hipStream_t s, const void* token_embd, const int* id, float* x, int type) {
+  k_embed_row<<<1, 256, 0, s>>>(static_cast<const uint8_t*>(token_embd), id, x, type);
   Chk("embed row");
 }
 void QuantF32(hipStream_t s, const float* x, int n, int k, const KqOut& q,
@@ -1630,7 +1665,9 @@ __global__ void __launch_bounds__(256)
                  const int* __restrict__ ids, float* out) {
   const int i = blockIdx.x, t = threadIdx.x;
   float y;
-  if (type == 12) {  // Q4_K: d, dmin, scales[12], qs[128]
+  if (type == 8) {
+    y = target_value(w, ids[i], t, 256, type);
+  } else if (type == 12) {  // Q4_K: d, dmin, scales[12], qs[128]
     const uint8_t* b = w + (size_t)ids[i] * 144;
     const float d = __half2float(*(const __half*)b);
     const float dm = __half2float(*(const __half*)(b + 2));
@@ -1677,7 +1714,7 @@ __global__ void __launch_bounds__(256)
 }
 void DequantRows256(hipStream_t s, int type, const void* w, const int* ids,
                     int n, float* out) {
-  if (type != 12 && type != 14)
+  if (type != 8 && type != 12 && type != 14)
     throw std::runtime_error("flash-next dflash2: codebook type");
   if (n <= 0)
     return;
@@ -1876,7 +1913,7 @@ void LaunchRows(int nrows, F&& f) {
 void GemvK(hipStream_t s, int type, int n, const void* const* w, const int* m,
            int k, const _Float16* x, float* const* y, int nrows, void* qa,
            float* qs, float* xs, float* xs16, bool quantized) {
-  if (type != 10 && type != 12 && type != 14)
+  if (type != 8 && type != 10 && type != 12 && type != 14)
     throw std::runtime_error("flash-next dflash2: k-quant gemv type");
   if (nrows < 1 || nrows > 64 || k % 256 != 0 || n < 1 || n > kMaxGemvMats)
     throw std::runtime_error("flash-next dflash2: k-quant gemv shape");
@@ -1935,6 +1972,13 @@ void GemvK(hipStream_t s, int type, int n, const void* const* w, const int* m,
     Chk("q2k gemv");
     return;
   }
+  if (type == 8) {
+    LaunchRows<4>(nrows, [&]<int W, int T, int I>() {
+      k_gemv_q8<W, T, I><<<blocks, W * 32, 0, s>>>(set, k, qap, qs, nrows);
+    });
+    Chk("q8 gemv");
+    return;
+  }
   if (type == 14) {  // Q6_K
     LaunchRows<NW6>(nrows, [&]<int W, int T, int I>() {
       k_gemv_q6k<W, T, I><<<blocks, W * 32, 0, s>>>(set, k, qap, qs, nrows);
@@ -1960,18 +2004,18 @@ namespace gufo::models::qwen4exp::d2 {
 }  // namespace gufo::models::qwen4exp::d2
 
 namespace gufo::models::qwen4exp::d2 {
-void Q8ToQ2K(hipStream_t s, const void* src, int rows, int k, void* dst) {
+void Q8ToQ2K(hipStream_t s, const void* src, int rows, int k, void* dst, int type) {
   if (k % 256 != 0 || rows < 1 || rows % 16 != 0)
     throw std::runtime_error("flash-next dflash2: q2k requant shape");
   k_q8_to_q2k<<<rows*(k / 256), 256, 0, s>>>(static_cast<const uint8_t*>(src),
-                                             k, static_cast<uint8_t*>(dst));
+                                             k, static_cast<uint8_t*>(dst), type);
   Chk("q2k requant");
 }
 void Rescore(hipStream_t s, const void* head, const _Float16* h, const int* ids,
-             int rows, float* out) {
+             int rows, float* out, int type) {
   const int total = rows * kShortlist;
   k_rescore<<<(total + 7) / 8, 256, 0, s>>>(static_cast<const uint8_t*>(head),
-                                            h, ids, kShortlist, total, out);
+                                            h, ids, kShortlist, total, out, type);
   Chk("rescore");
 }
 void Top16OfList(hipStream_t s, const float* v, const int* id, int rows,
@@ -1981,7 +2025,7 @@ void Top16OfList(hipStream_t s, const float* v, const int* id, int rows,
   Chk("top16 of list");
 }
 void RescoreTable(hipStream_t s, const void* head, const _Float16* h,
-                  const TableBatch& b, float* out) {
+                  const TableBatch& b, float* out, int type) {
   if (b.count < 1 || b.count > kMaxSelect)
     throw std::runtime_error("flash-next dflash2: bad table batch");
   int waves = 0;
@@ -1994,7 +2038,7 @@ void RescoreTable(hipStream_t s, const void* head, const _Float16* h,
   if (waves == 0)
     return;
   k_rescore_table<<<dim3((waves + 7) / 8, b.count), 256, 0, s>>>(
-      static_cast<const uint8_t*>(head), h, b, out);
+      static_cast<const uint8_t*>(head), h, b, out, type);
   Chk("rescore table");
 }
 void Top16OfListTable(hipStream_t s, const float* v, const int* id,

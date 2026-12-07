@@ -11,17 +11,35 @@
 
 #include <cmath>
 #include <cstdint>
+#include <gufo/ext/experimental/ggml_dequant.hpp>
 #include <hipcub/block/block_radix_sort.hpp>
 #include <stdexcept>
 #include <type_traits>
 
+#include "src/families/qwen/hip_common/quant_ops.hpp"
+#include "src/families/qwen/kernels/iq4_half.hpp"
 #include "src/families/qwen/qwen4exp_engine/mtp_sampling.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/iq_prefill.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
 
 namespace gufo::models::qwen4exp::rocm {
 namespace {
 
 constexpr unsigned kThreads = 256;
+constexpr std::size_t kRoutedTileTokens = 16;
+constexpr std::uint32_t kHalfMagic = 0x64646464U;  // 1024.0 high bytes
+
+__device__ __forceinline__ void CodesToHalves(std::uint32_t codes,
+                                              __half2 magic, __half2 scale2,
+                                              __half2 bias2, __half2& lo,
+                                              __half2& hi) {
+  const std::uint32_t p0 =
+      __builtin_amdgcn_perm(codes, kHalfMagic, 0x01050004U);
+  const std::uint32_t p1 =
+      __builtin_amdgcn_perm(codes, kHalfMagic, 0x03070206U);
+  lo = __hfma2(__hadd2(__builtin_bit_cast(__half2, p0), magic), scale2, bias2);
+  hi = __hfma2(__hadd2(__builtin_bit_cast(__half2, p1), magic), scale2, bias2);
+}
 
 // The projection shapes of the known geometries (config.hpp), for the tuned
 // launch orders below; every other shape takes the generic tiles. All
@@ -173,6 +191,8 @@ __device__ __forceinline__ float RowElement(const void* row, WeightType type,
       return Bf16ToF32(static_cast<const std::uint16_t*>(row)[i]);
     case WeightType::kF16:
       return __half2float(static_cast<const __half*>(row)[i]);
+    case WeightType::kIQ4_XS:
+      return gufo::hip::QuantBlockElement(core::GgmlType::kIQ4_XS, row, i);
     case WeightType::kQ8_0: {
       const auto* blk = static_cast<const std::uint8_t*>(row) + (i / 32) * 34;
       const __half d = *reinterpret_cast<const __half*>(blk);
@@ -194,6 +214,8 @@ __device__ __forceinline__ std::size_t RowBytes(WeightType type,
       return static_cast<std::size_t>(k) * 2;
     case WeightType::kQ8_0:
       return static_cast<std::size_t>(k / 32) * 34;
+    case WeightType::kIQ4_XS:
+      return static_cast<std::size_t>(k / 256) * 136;
   }
   return 0;
 }
