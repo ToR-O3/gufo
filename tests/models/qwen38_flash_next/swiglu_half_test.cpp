@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
-namespace r = gufo::models::qwen38_flash_next::rocm;
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+namespace r = gufo::models::qwen4exp::rocm;
 
 #define CHECK(x)                                              \
   do {                                                        \

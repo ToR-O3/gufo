@@ -50,9 +50,10 @@ void FractionalDots() {
     for (float sign : {-1.0F, 1.0F}) {
       input[0] = sign;
       Hip(hipMemcpy(x.p, input.data(), sizeof(input), hipMemcpyHostToDevice));
-      Require(qfn_mmq_moe_vec(type, w.p, x.As<float>(), ids.As<std::int32_t>(),
-                              out.As<float>(), 1, 256, 1, 1, 1, nullptr) == 0,
-              "fractional dot dispatch");
+      Require(
+          qwen4exp_mmq_moe_vec(type, w.p, x.As<float>(), ids.As<std::int32_t>(),
+                               out.As<float>(), 1, 256, 1, 1, 1, nullptr) == 0,
+          "fractional dot dispatch");
       float actual;
       Hip(hipMemcpy(&actual, out.p, sizeof(actual), hipMemcpyDeviceToHost));
       Require(actual == sign * expected,
@@ -91,11 +92,11 @@ void Case(int type, int cols, int rows, const std::vector<std::uint8_t>& packed,
       int rc = tiled ? gufo::test::NativeExpertProjection(
                            type, w.p, x.As<float>(), ids.As<std::int32_t>(),
                            y.As<float>(), rows, cols, n, experts, used, nullptr)
-                     : qfn_mmq_moe_vec(type, w.p, x.As<float>(),
-                                       ids.As<std::int32_t>(), y.As<float>(),
-                                       rows, cols, n, experts, used, nullptr,
-                                       paired ? w.p : nullptr,
-                                       paired ? y_b.As<float>() : nullptr);
+                     : qwen4exp_mmq_moe_vec(
+                           type, w.p, x.As<float>(), ids.As<std::int32_t>(),
+                           y.As<float>(), rows, cols, n, experts, used, nullptr,
+                           paired ? w.p : nullptr,
+                           paired ? y_b.As<float>() : nullptr);
       Require(rc == 0, "native expert dispatch failed");
       std::vector<float> actual(n * used * rows);
       Hip(hipMemcpy(actual.data(), y.p, actual.size() * 4,
@@ -162,7 +163,7 @@ void Q5_0Dots() {
 }  // namespace
 int main() {
   try {
-    Require(qfn_mmq_init(0) == 0, "MMQ init");
+    Require(qwen4exp_mmq_init(0) == 0, "MMQ init");
     Q5_0Dots();
     FractionalDots();
     std::ifstream in(

@@ -136,7 +136,7 @@ public:
   /// re-encoding for the draft tables); empty otherwise.
   const DeviceTensor& output_q6k() const noexcept { return output_q6k_; }
   /// The leading output() rows the MTP draft head scores (see
-  /// draft_vocab.hpp): a Q4_K copy of a Q8_0 head, else those rows in
+  /// draft_vocab.hpp): a Q4_K copy of a Q8_0 or Q6_K head, else those rows in
   /// place; empty when the draft projects the full vocabulary.
   const DeviceTensor& draft_output() const noexcept { return draft_output_; }
   /// A two-bit sketch of a Q4_K draft_output() (SketchQ4K, 2.25 bits per
@@ -170,7 +170,7 @@ public:
   [[nodiscard]] bool UseDraftSource(const DeviceTensor& head,
                                     std::string* error_msg);
   /// Drafts score output() rows [0, prefix_rows) plus a per-session table
-  /// that starts with `specials`. The rows of a Q8_0 head are requantized
+  /// that starts with `specials`. Q8_0 and Q6_K head rows are requantized
   /// to Q4_K once, here; the table keeps the head's format. Draft proposals
   /// only steer speculation: the target still verifies every token, so greedy
   /// text is unchanged. Sampled text can differ: a smaller head changes

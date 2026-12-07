@@ -800,9 +800,9 @@ private:
   bool GatedDense(const DeviceTensor& up, const DeviceTensor& gate,
                   const float* x, float* out, std::uint32_t n_tokens,
                   const DeviceTensor* down, std::string* error_msg) const;
-  /// Reuse or populate the F16 activation staging buffer.
-  void PrepareHalfInput(const float* x, std::uint32_t rows,
-                        std::uint32_t cols) const;
+  /// Reuse or populate the half staging buffer, preserving F16/BF16 identity.
+  void PrepareHalfInput(const float* x, std::uint32_t rows, std::uint32_t cols,
+                        bool bf16 = false) const;
   /// Whether a wide dense Q8_0 projection takes the F16 WMMA GEMM.
   bool DenseF16Route(const DeviceTensor& w, std::uint32_t n_tokens) const;
   void RoutedHints(const DeviceTensor& w, std::uint32_t n_tokens) const;
@@ -838,10 +838,12 @@ private:
   /// mixer's F32 `inject_w`, the fused MoE combine also leaves its inject
   /// partials in s_.inject (inject_fused_). A decode combine whose `next`
   /// mixer HcMix runs immediately after, with nothing reading res or xn in
-  /// between, is left to that mixer's single launch (FusedMixer).
+  /// between, is left to that mixer's single launch (FusedMixer). A trace
+  /// that reads the intermediate output disables fusion.
   void Combine(float* res, const float* gamma, std::uint32_t n_tokens,
                const float* inject_w = nullptr,
-               const DeviceMixer* next = nullptr) const;
+               const DeviceMixer* next = nullptr,
+               bool allow_fusion = true) const;
   /// Whether HcMix runs a decode batch of `m` as one HcMixQ8Fused launch.
   bool FusedMixer(const DeviceMixer& m, std::uint32_t n_tokens) const;
   /// Hashes the batch's n-gram rows and starts reading them from disk, so
@@ -927,10 +929,13 @@ private:
   /// Whether this layer consumes a GPU-built 128-row tile list.
   bool DeviceWideRoutes(const DeviceLayer& l, std::uint32_t n_tokens) const;
   /// Runs routed experts after the router and shared expert are ready.
+  /// gate_ready means gate_e already holds the activated gate/up rows.
   bool MoeExperts(const DeviceLayer& l, const float* x, float* out,
-                  std::uint32_t n_tokens, std::string* error_msg) const;
+                  std::uint32_t n_tokens, std::string* error_msg,
+                  bool gate_ready = false) const;
   bool MoeBatch(const DeviceLayer& l, const float* x, float* out,
-                std::uint32_t rows, std::string* error) const;
+                std::uint32_t rows, std::string* error,
+                bool group_iq = false) const;
   /// Whether a draft of `session` requesting the small head gets it.
   bool UseDraftSubset(const Session& session, bool requested) const noexcept {
     return requested && !model_->draft_output().empty() &&
@@ -1081,8 +1086,8 @@ private:
   [[nodiscard]] bool MaterializeGdnOn(const Session& session,
                                       std::string* error_msg, bool chain,
                                       hipStream_t stream) const;
-  /// Set with decode_overlap_ (Create): both depend on cheap cross-stream
-  /// dependencies inside decode graphs.
+  /// Prefetch weights on a side stream when decode graphs are enabled and
+  /// the shared-expert calibration selects overlap.
   bool decode_prefetch_{false};
   /// Whether 1-8-row decode passes run the shared expert on side_stream_.
   /// Their graphs then fork and join once per MoE layer, and what those two
@@ -1092,6 +1097,7 @@ private:
   /// whole shared expert takes (issue #1107). Create measures both layouts
   /// (CalibrateDecodeOverlap). Wide and prefill passes always overlap.
   bool decode_overlap_{false};
+  bool use_graphs_{true};
   /// True only while Run records a graph. Overlapped launches check capture
   /// membership at the fork; eager/replay tests separately check the results.
   /// False on replay, which executes no host dispatch or membership queries.
@@ -1101,6 +1107,7 @@ private:
   std::unique_ptr<BlasLt> blaslt_;
 
   // Scratch, sized for max_batch tokens. Names follow reference.cpp.
+
   struct Scratch {
     std::int32_t* tokens;
     void* x_half;   ///< activations narrowed to the weight's 16-bit type
@@ -1350,7 +1357,7 @@ private:
   std::int32_t* mtp_token_host_{nullptr};
   MtpCandidateLogits* mtp_candidates_host_{nullptr};
   /// The model geometry allows the wide mixer route (see Combine).
-  bool wide_mixer_{false};
+  bool wide_mixer_geometry_{false};
   /// Set by Moe when its epilogue is left for the combine that follows.
   mutable bool moe_pending_{false};
   /// Set around a decode pass's Moe whose combine joins the next fused

@@ -79,6 +79,17 @@
   },
   "rules": [
     {
+      "id": "shared-qwen4exp",
+      "priority": 40,
+      "paths": [
+        "src/families/qwen/qwen4exp_*/**"
+      ],
+      "owners": [
+        "flash-next-q4",
+        "qwen4-35b-a3b-q4"
+      ]
+    },
+    {
       "id": "private-qwen4-35b-a3b",
       "priority": 20,
       "paths": [

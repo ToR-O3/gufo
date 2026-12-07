@@ -2,7 +2,10 @@
 # it compiles continuation_identity.cpp itself for its own fixture path and
 # a HIP-free compile, instead of linking gufo_serving.
 add_executable(qwen38_flash_next_continuation_identity_test continuation_identity_test.cpp
-  ${PROJECT_SOURCE_DIR}/src/models/qwen38_flash_next/continuation_identity.cpp)
+  ${PROJECT_SOURCE_DIR}/src/families/qwen/qwen4exp_engine/continuation_identity.cpp
+  ${PROJECT_SOURCE_DIR}/src/models/qwen38_flash_next/traits.cpp)
+target_link_libraries(qwen38_flash_next_continuation_identity_test PRIVATE
+  gufo_qwen_qwen4exp_model)
 target_include_directories(qwen38_flash_next_continuation_identity_test PRIVATE ${PROJECT_SOURCE_DIR})
 target_compile_definitions(qwen38_flash_next_continuation_identity_test PRIVATE
   GUFO_IDENTITY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/continuation_identity")
@@ -27,25 +30,20 @@ add_qwen38_flash_next_test(runner_options gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(probe gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(config gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(float_weights gufo_qwen38_flash_next "cpu;quant")
-add_qwen38_flash_next_test(native_quant gufo_qwen38_flash_next_reference "cpu;quant")
+add_qwen38_flash_next_test(native_quant gufo_qwen_qwen4exp_reference "cpu;quant")
 target_link_libraries(qwen38_flash_next_native_quant_test PRIVATE gufo_test_source_path)
 target_compile_definitions(qwen38_flash_next_native_quant_test PRIVATE
   GUFO_NATIVE_QUANT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/native_quant.bin")
 add_qwen38_flash_next_test(continuation_layout gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(ngram gufo_qwen38_flash_next "cpu")
-add_qwen38_flash_next_test(mtp_sampling gufo_core "cpu")
+add_qwen38_flash_next_test(mtp_sampling gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(dflash2_policy gufo_core "cpu")
 add_qwen38_flash_next_test(rope_scaling gufo_qwen38_flash_next "cpu")
 # The HF-oracle/off-bit-identity checks link the scalar model oracle, so
 # (like ngram) this stays out of cmake/Checks.cmake's hosted check-pr set.
 add_qwen38_flash_next_test(rope_scaling_oracle
-  gufo_qwen38_flash_next_reference "cpu")
+  gufo_qwen_qwen4exp_reference "cpu")
 add_qwen38_flash_next_test(prompt_lookup gufo_core "cpu")
-
-add_executable(qwen38_flash_next_reference_probe EXCLUDE_FROM_ALL reference_probe.cpp)
-target_link_libraries(qwen38_flash_next_reference_probe PRIVATE
-  gufo_qwen38_flash_next_reference)
-set_source_files_properties(reference_probe.cpp PROPERTIES COMPILE_OPTIONS "-O2")
 
 add_executable(qwen38_flash_next_weights_probe EXCLUDE_FROM_ALL weights_probe.cpp)
 target_link_libraries(qwen38_flash_next_weights_probe PRIVATE gufo_qwen38_flash_next)
@@ -53,7 +51,7 @@ target_link_libraries(qwen38_flash_next_weights_probe PRIVATE gufo_qwen38_flash_
 if (ENGINE_ENABLE_HIP)
   add_library(qwen38_flash_next_test_hip INTERFACE)
   target_link_libraries(qwen38_flash_next_test_hip INTERFACE
-    gufo_qwen38_flash_next_hip gufo_qwen38_flash_next_mmq hip::host)
+    gufo_qwen38_flash_next_hip gufo_qwen_qwen4exp_mmq hip::host)
   target_compile_definitions(qwen38_flash_next_test_hip INTERFACE ENGINE_ENABLE_HIP=1)
   target_link_libraries(qwen38_flash_next_runner_options_test PRIVATE
     gufo_serving qwen38_flash_next_test_hip)
@@ -67,7 +65,7 @@ if (ENGINE_ENABLE_HIP)
     target_compile_definitions(qwen38_flash_next_${name}_test PRIVATE
       GUFO_QUANT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
   endforeach()
-  add_qwen38_flash_next_test(native_quant_ops gufo_qwen38_flash_next_reference "hip;gpu;gfx1151;quant")
+  add_qwen38_flash_next_test(native_quant_ops gufo_qwen_qwen4exp_reference "hip;gpu;gfx1151;quant")
   add_dependencies(qwen38_flash_next_native_quant_ops_test gufo_qwen38_flash_next_hip)
   target_link_libraries(qwen38_flash_next_native_quant_ops_test PRIVATE qwen38_flash_next_test_hip)
   set_property(TEST qwen38_flash_next.native_quant qwen38_flash_next.native_quant_ops
@@ -89,7 +87,7 @@ if (ENGINE_ENABLE_HIP)
     LABELS "qwen38_flash_next;hip;gpu;gfx1151")
   # The rope phase and RMS checks compare against the scalar CPU oracle.
   target_link_libraries(qwen38_flash_next_attention_ops_test PRIVATE
-    gufo_qwen38_flash_next_reference)
+    gufo_qwen_qwen4exp_reference)
 
   add_executable(qwen38_flash_next_host_pressure_probe EXCLUDE_FROM_ALL
     host_pressure_probe.cpp)
@@ -209,8 +207,4 @@ if (ENGINE_ENABLE_HIP)
   target_link_libraries(qwen38_flash_next_routed_gemm_bench PRIVATE
     qwen38_flash_next_test_hip)
 
-  add_executable(qwen38_flash_next_gpu_probe EXCLUDE_FROM_ALL gpu_probe.cpp
-    mtp_audit.cpp)
-  target_link_libraries(qwen38_flash_next_gpu_probe PRIVATE
-    gufo_qwen38_flash_next_reference qwen38_flash_next_test_hip)
 endif()

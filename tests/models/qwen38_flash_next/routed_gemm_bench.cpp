@@ -24,11 +24,11 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
 
 namespace {
 
-namespace q = gufo::models::qwen38_flash_next::rocm;
+namespace q = gufo::models::qwen4exp::rocm;
 
 constexpr std::uint32_t kExperts = 512;
 constexpr std::uint32_t kUsed = 10;

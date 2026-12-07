@@ -33,7 +33,7 @@
 
 #include <array>
 
-namespace gufo::models::qwen38_flash_next::testing {
+namespace gufo::models::qwen4exp::testing {
 
 struct Golden {
   float factor;
@@ -80,6 +80,6 @@ constexpr std::array<Golden, 3> kGolden{{
      }},
 }};
 
-}  // namespace gufo::models::qwen38_flash_next::testing
+}  // namespace gufo::models::qwen4exp::testing
 
 #endif  // GUFO_TESTS_QWEN38_FLASH_NEXT_ROPE_SCALING_GOLDEN_HPP_

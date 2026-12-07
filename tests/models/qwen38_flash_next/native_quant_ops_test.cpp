@@ -8,12 +8,12 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/cpu_ops.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/native_quant.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/native_quant.hpp"
+#include "src/families/qwen/qwen4exp_model/cpu_ops.hpp"
 #include "src/runtime/quant/ggml_dequant.hpp"
 
-namespace q = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp;
 namespace r = q::rocm;
 using gufo::core::GgmlType;
 namespace {

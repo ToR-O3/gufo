@@ -19,13 +19,13 @@
 #include <string>
 #include <vector>
 
+#include "src/families/qwen/qwen4exp_model/ngram.hpp"
+#include "src/families/qwen/qwen4exp_model/reference.hpp"
+#include "src/families/qwen/qwen4exp_model/weights.hpp"
 #include "src/families/qwen/text/tokenizer.hpp"
 #include "src/formats/gguf/cpp/gguf_reader.hpp"
-#include "src/models/qwen38_flash_next/ngram.hpp"
-#include "src/models/qwen38_flash_next/reference.hpp"
-#include "src/models/qwen38_flash_next/weights.hpp"
 
-namespace q = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp;
 
 namespace {
 

@@ -111,7 +111,7 @@ struct Dflash2::Impl {
             const _Float16* x16, float* const* y, int rows,
             bool ready = false) {
     bool quantized = ready;
-    for (const int type : {12, 14}) {
+    for (const int type : {8, 12, 14}) {
       const void* p[d2::kMaxGemvMats] = {};
       int mm[d2::kMaxGemvMats] = {};
       float* yy[d2::kMaxGemvMats] = {};
@@ -218,10 +218,11 @@ std::unique_ptr<Dflash2> Dflash2::Open(const std::string& path,
       const GgufTensorInfo* t = r.FindTensor(n);
       if (t == nullptr)
         throw std::runtime_error("missing tensor " + std::string(n));
-      if ((t->type != GgmlType::kQ4_K && t->type != GgmlType::kQ6_K) ||
+      if ((t->type != GgmlType::kQ8_0 && t->type != GgmlType::kQ4_K &&
+           t->type != GgmlType::kQ6_K) ||
           t->ElementCount() != rows * cols)
         throw std::runtime_error("unexpected tensor " + std::string(n) +
-                                 " (the Q4_K_M recipe: Q4_K or Q6_K)");
+                                 " (expected Q8_0, Q4_K or Q6_K)");
       return Mat{upload(*t), static_cast<int>(t->type)};
     };
     const std::uint64_t V = static_cast<std::uint64_t>(target.vocab);
@@ -283,7 +284,8 @@ std::unique_ptr<Dflash2> Dflash2::Open(const std::string& path,
     D.logits = D.Alloc<float>(R * static_cast<std::size_t>(D.head_rows));
     D.head2 =
         D.Alloc<char>(static_cast<std::size_t>(D.head_rows) * (kE / 256) * 84);
-    d2::Q8ToQ2K(nullptr, target.output, D.head_rows, kE, D.head2);
+    d2::Q8ToQ2K(nullptr, target.output, D.head_rows, kE, D.head2,
+                target.output_type);
     D.cand_v = D.Alloc<float>(R * d2::kShortlist);
     D.cand_x = D.Alloc<float>(R * d2::kShortlist);
     D.cand_i = D.Alloc<int>(R * d2::kShortlist);
@@ -319,7 +321,8 @@ std::unique_ptr<Dflash2> Dflash2::Open(const std::string& path,
     // The mask row: the target's embedding of the mask token.
     Check(hipMemcpy(D.d_anchor, &D.mask_id, sizeof(int), hipMemcpyHostToDevice),
           "mask");
-    d2::EmbedRow(nullptr, target.token_embd, D.d_anchor, D.mask);
+    d2::EmbedRow(nullptr, target.token_embd, D.d_anchor, D.mask,
+                 target.embedding_type);
     Check(hipDeviceSynchronize(), "mask");
     for (const auto& region : D.reader->GetMappedRegions())
       ::gufo::platform::ReleaseMappedPages(region.data, region.size);
@@ -414,6 +417,15 @@ void Dflash2::Truncate(State& st, std::size_t pos) noexcept {
 
 Dflash2::Window Dflash2::LiveWindow(const State& st) noexcept {
   Window w;
+  if (st.pending != 0) {
+    w.header.end = st.pending_end;
+    w.header.rows = static_cast<std::uint32_t>(st.pending);
+    w.data[0] = st.restore;
+    w.bytes[0] = st.pending * kWindowRowBytes;
+    return w;
+  }
+  if (!st.ctx)
+    return w;
   const std::size_t lo =
       std::max(st.first, st.valid > kWindow ? st.valid - kWindow : 0);
   const std::size_t rows = st.valid - lo;
@@ -542,7 +554,7 @@ void Dflash2::Propose(hipStream_t s, std::span<Request> req) {
   // Every matrix is a K-quant: each producer writes the int8 copy its
   // consumer reads, no F16 copies.
   d2::Embed(s, D.target.token_embd, D.d_anchor, D.mask, D.layer[0].attn_norm,
-            D.x, D.h, nullptr, ns, D.eps, D.Kq());
+            D.x, D.h, nullptr, ns, D.eps, D.Kq(), D.target.embedding_type);
   for (int l = 0; l < kLayers; ++l) {
     const auto& Y = D.layer[l];
     // attention, wrapped in the attention convolution
@@ -636,7 +648,8 @@ void Dflash2::Propose(hipStream_t s, std::span<Request> req) {
     d2::GemvK(s, 10, 1, &w, &m, kE, hh, &y, hrows, D.qa, D.qs, D.xs, D.xs16);
     d2::TopK(s, D.logits, m, n, hrows, D.tk_ws, D.cand_v, D.cand_i,
              d2::kShortlist);
-    d2::Rescore(s, D.target.output, hh, D.cand_i, hrows, D.cand_x);
+    d2::Rescore(s, D.target.output, hh, D.cand_i, hrows, D.cand_x,
+                D.target.output_type);
     if (subset) {
       d2::TableBatch tb{};
       for (int g = 0; g < ns; ++g)
@@ -646,7 +659,8 @@ void Dflash2::Propose(hipStream_t s, std::span<Request> req) {
               .count = static_cast<int>(req[g].st->table_count),
               .row0 = off[g],
               .rows = req[g].n};
-      d2::RescoreTable(s, D.target.output, hh, tb, D.tab_x);
+      d2::RescoreTable(s, D.target.output, hh, tb, D.tab_x,
+                       D.target.output_type);
       d2::Top16OfListTable(s, D.cand_x, D.cand_i, D.tab_x, tb, hrows, D.tk_vals,
                            D.tk_ids);
     } else {

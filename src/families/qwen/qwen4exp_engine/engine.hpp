@@ -64,6 +64,7 @@ struct ModelOptions {
   /// Maximum proposals per cycle; acceptance history selects the length.
   std::uint32_t max_draft_tokens = kMaxMtpDraftTokens;
   std::string vision_model_path;
+  std::string ple_model_path{};
   /// Fixed serving capacity used by the calibrated MTP cost model. Keeping
   /// it independent of scheduler timing preserves seeded request replay.
   std::uint32_t decode_concurrency = 1;
@@ -218,6 +219,7 @@ private:
 
   friend class Session;
   friend class ContinuationAdapter;
+  friend struct PeerCaptureTestAccess;
 };
 
 /// One conversation's context. Sync feeds a prompt (reusing whatever prefix
@@ -396,7 +398,8 @@ private:
   std::unique_ptr<SessionSnapshot> SaveSnapshotImpl(
       const rocm::Session& state, std::span<const std::int32_t> tokens,
       std::span<const float> logits, std::uint32_t hidden_rows,
-      std::string* error_msg, SnapshotMode mode) const;
+      std::string* error_msg, SnapshotMode mode,
+      const rocm::PrefillCheckpoint* checkpoint = nullptr) const;
   bool RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
                            const rocm::SnapshotState* deferred,
                            std::string* error_msg);

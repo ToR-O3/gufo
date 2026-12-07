@@ -2,9 +2,9 @@
 #include <map>
 #include <stdexcept>
 
-#include "src/models/qwen38_flash_next/weights.hpp"
+#include "src/families/qwen/qwen4exp_model/weights.hpp"
 
-namespace q = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp;
 using gufo::core::GgmlType;
 int main(int argc, char** argv) {
   if (argc != 3 && argc != 4) {

@@ -163,7 +163,7 @@ public:
 /// ModelName() reports `general.name`, else `fallback_name` (the model's
 /// display name).
 [[nodiscard]] std::unique_ptr<WeightSource> CreateGgufWeightSource(
-    std::string fallback_name);
+    std::string fallback_name, std::string ple_model_path = {});
 
 }  // namespace gufo::ext::qwen::qwen4exp
 

@@ -3,6 +3,7 @@
 # binding, the PLE n-gram table and ModelTraits. CPU only.
 add_library(gufo_qwen_qwen4exp_model STATIC
   config.cpp
+  float_weights.cpp
   model_traits.cpp
   ngram.cpp
   rope_scaling.cpp

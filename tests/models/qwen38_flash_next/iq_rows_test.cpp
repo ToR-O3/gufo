@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/cpu_ops.hpp"
+#include "src/families/qwen/qwen4exp_model/cpu_ops.hpp"
 
 namespace {
 void Require(bool ok, const char* message) {
@@ -24,7 +24,7 @@ void Read(std::ifstream& in, void* dst, std::size_t bytes) {
 
 int main() {
   try {
-    using namespace gufo::models::qwen38_flash_next;
+    using namespace gufo::models::qwen4exp;
     std::ifstream in(std::filesystem::path(__FILE__).parent_path() /
                          "fixtures/iq_expert.bin",
                      std::ios::binary);

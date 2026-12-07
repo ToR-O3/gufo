@@ -25,19 +25,32 @@ int qwen4exp_mmq_q8_0_dense(
     int           K,
     hipStream_t  stream);
 
-int qwen4exp_mmq_q4_K_moe_pair_unique(const void* W_a, const void* W_b,
+// Same-format gate/up projections share routing and activation quantization.
+int qwen4exp_mmq_moe_pair(int weight_type, const void* W_a, const void* W_b,
                                  const float* X_f32, const int32_t* ids,
                                  float* out_a, float* out_b, int M, int K,
                                  int n_tokens, int n_experts, int n_expert_used,
                                  hipStream_t stream);
 
-// Routed vector projection for GGML Q4_K/Q5_K/Q5_1/Q8_0. Optional paired
-// weights use the same shape, routing and quantized input; both outputs are
+// Routed vector projection for Q4_K/Q5_K/Q5_0/Q5_1/Q8_0 and
+// IQ2_S/IQ3_XXS/IQ3_S/IQ4_NL/IQ4_XS/Q2_0.
+// Optional paired weights use the same shape, routing and quantized input;
+// both outputs are
 // [n_tokens][n_expert_used][M]. W_b and out_b must be supplied together.
+// group_pair uses compact expert groups for IQ2_S/IQ3_XXS/IQ4_XS with
+// 9–64 tokens. Gate and up retain separate FP32 outputs.
 int qwen4exp_mmq_moe_vec(int weight_type, const void* W, const float* X_f32,
                     const int32_t* ids, float* out, int M, int K, int n_tokens,
                     int n_experts, int n_expert_used, hipStream_t stream,
-                    const void* W_b = nullptr, float* out_b = nullptr);
+                    const void* W_b = nullptr, float* out_b = nullptr,
+                    bool group_pair = false);
+
+// Separate gate/up outputs. An optional caller-owned Q8_1 buffer uses the
+// same padded row layout as qwen4exp_mmq_quantize_q8_1; otherwise x is quantized.
+int qwen4exp_mmq_moe_vec_pair(int type, const void* gate, const void* up,
+                         const float* x, const void* x_q8, const int32_t* ids,
+                         float* gate_out, float* up_out, int m, int k,
+                         int tokens, int experts, int used, hipStream_t stream);
 
 // Q4_K dense projection (the MTP draft head) of 1-8 caller-quantized rows.
 int qwen4exp_mmq_q4_K_dense_vec_preq(const void* W, const void* X_q8, float* out,
@@ -92,7 +105,40 @@ int qwen4exp_mmq_q8_0_moe_raw(
     int M, int K, int n_tokens, int n_experts, int n_expert_used,
     hipStream_t stream);
 
+int qwen4exp_mmq_iq2_s_moe_raw(const void* W, const float* X,
+    const int32_t* ids, float* out, int M, int K,
+    int n_tokens, int n_experts, int n_expert_used, hipStream_t stream);
+
+int qwen4exp_mmq_iq3_xxs_moe_raw(const void* W, const float* X,
+    const int32_t* ids, float* out, int M, int K,
+    int n_tokens, int n_experts, int n_expert_used, hipStream_t stream);
+
+// Q2_0 reuses the bounded vector path at every batch width.
+int qwen4exp_mmq_q2_0_moe_raw(const void* W, const float* X,
+    const int32_t* ids, float* out, int M, int K,
+    int n_tokens, int n_experts, int n_expert_used, hipStream_t stream);
+
+int qwen4exp_mmq_iq3_s_moe_raw(
+    const void * W, const float * X_f32, const int32_t * ids, float * out,
+    int M, int K, int n_tokens, int n_experts, int n_expert_used,
+    hipStream_t stream);
+
+int qwen4exp_mmq_iq4_nl_moe_raw(
+    const void * W, const float * X_f32, const int32_t * ids, float * out,
+    int M, int K, int n_tokens, int n_experts, int n_expert_used,
+    hipStream_t stream);
+
+int qwen4exp_mmq_iq4_xs_moe_raw(
+    const void * W, const float * X_f32, const int32_t * ids, float * out,
+    int M, int K, int n_tokens, int n_experts, int n_expert_used,
+    hipStream_t stream);
+
 int qwen4exp_mmq_q4_K_moe_raw(
+    const void * W, const float * X_f32, const int32_t * ids, float * out,
+    int M, int K, int n_tokens, int n_experts, int n_expert_used,
+    hipStream_t stream);
+
+int qwen4exp_mmq_q5_0_moe_raw(
     const void * W, const float * X_f32, const int32_t * ids, float * out,
     int M, int K, int n_tokens, int n_experts, int n_expert_used,
     hipStream_t stream);

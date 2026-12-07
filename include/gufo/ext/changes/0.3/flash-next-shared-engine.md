@@ -1,0 +1,1 @@
+The experimental Flash-Next model, weight-source and stage headers now forward to the shared qwen4exp engine. The common GGUF weight source accepts an optional external PLE artifact and keeps its identity in the continuation cache key. Flash-Next retains its provider name and serve options.

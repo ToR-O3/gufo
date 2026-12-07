@@ -13,6 +13,10 @@
 
 namespace gufo::models::qwen4exp {
 
+/// Read nonnegative GGUF integer arrays independently of their storage width.
+std::optional<std::vector<std::uint64_t>> ReadUnsignedArray(
+    const core::GgufMetadataValue& value);
+
 /// The shape constants that select a `qwen4exp` model's specialized kernels.
 /// Every value is a compile-time constant of some kernel; two artifacts with
 /// the same Geometry run the same kernel instantiations. Usable as a template

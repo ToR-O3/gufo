@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/cpu_ops.hpp"
+#include "src/families/qwen/qwen4exp_model/cpu_ops.hpp"
 #include "src/runtime/quant/ggml_dequant.hpp"
 #include "tests/support/source_path.hpp"
 
@@ -41,18 +41,16 @@ void Q5_0Rows() {
       expected[b * 32 + j] = d * (int(code) - 16);
     }
   }
-  const gufo::models::qwen38_flash_next::TensorRef tensor{
-      .data = packed.data(),
-      .type = GgmlType::kQ5_0,
-      .cols = cols,
-      .rows = rows,
-      .experts = experts};
+  const gufo::models::qwen4exp::TensorRef tensor{.data = packed.data(),
+                                                 .type = GgmlType::kQ5_0,
+                                                 .cols = cols,
+                                                 .rows = rows,
+                                                 .experts = experts};
   Require(tensor.RowBytes() == 44, "Q5_0 row stride");
   std::array<float, cols> actual{};
   for (std::size_t e = 0; e < experts; ++e)
     for (std::size_t r = 0; r < rows; ++r) {
-      gufo::models::qwen38_flash_next::cpu::DequantizeRow(tensor, e, r,
-                                                          actual.data());
+      gufo::models::qwen4exp::cpu::DequantizeRow(tensor, e, r, actual.data());
       for (std::size_t c = 0; c < cols; ++c)
         Require(actual[c] == expected[(e * rows + r) * cols + c],
                 "Q5_0 independent model row decoder mismatch");
@@ -99,15 +97,14 @@ int main() {
       std::vector<float> expected(cols * rows * experts), actual(cols);
       Read(input, packed.data(), packed.size());
       Read(input, expected.data(), expected.size() * sizeof(float));
-      const gufo::models::qwen38_flash_next::TensorRef tensor{
-          .data = packed.data(),
-          .type = f.type,
-          .cols = cols,
-          .rows = rows,
-          .experts = experts};
+      const gufo::models::qwen4exp::TensorRef tensor{.data = packed.data(),
+                                                     .type = f.type,
+                                                     .cols = cols,
+                                                     .rows = rows,
+                                                     .experts = experts};
       std::vector<float> model_row(cols);
       for (std::size_t row = 0; row < rows * experts; ++row) {
-        gufo::models::qwen38_flash_next::cpu::DequantizeRow(
+        gufo::models::qwen4exp::cpu::DequantizeRow(
             tensor, row / rows, row % rows, model_row.data());
         f.decode(packed.data() + row * QuantizedRowBytes(f.type, cols),
                  actual.data(), cols);

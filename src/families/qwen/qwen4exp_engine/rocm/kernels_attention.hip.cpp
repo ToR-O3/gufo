@@ -745,6 +745,8 @@ __global__ void AttentionKernel(
   const std::uint32_t kvh = h0 / (heads / kv_heads);
   const std::uint32_t n_kv = pos + 1;
   const std::uint32_t tail_start = (n_kv / ratio) * ratio;
+  // The device position can change on graph replay. Keep pre-budget rows
+  // on the same dense reduction as a single-token call.
   const std::uint32_t* words =
       mask == nullptr || n_kv <= dense_extent
           ? nullptr

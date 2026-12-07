@@ -1,3 +1,4 @@
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 // Session snapshot round trips: a restored session must continue exactly
 // like the session it was captured from, in memory and through the
 // persistent byte form, at a prompt boundary and mid-decode.
@@ -11,13 +12,13 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/engine.hpp"
 #include "src/runtime/sampling/sampling.hpp"
 #include "tests/models/qwen38_flash_next/split_plan.hpp"
 
 void LimitReportedDeviceFree(std::size_t bytes);
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace sampling = gufo::sampling;
 
 namespace {
@@ -484,7 +485,7 @@ int main(int argc, char** argv) {
   try {
     std::string error;
     const std::uint32_t kContext = extended ? 409600 : deep ? 32768 : 8192;
-    auto model = qfn::Model::Load(
+    auto model = flash_next_test::Load(
         argv[2],
         {.max_context = kContext,
          .mtp_model_path = argv[4],

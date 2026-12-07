@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/mmq/qfn_mmq.h"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.h"
 
 namespace {
 
@@ -121,8 +121,9 @@ Maps Build(const std::vector<std::int32_t>& ids, int n_tokens, int n_used,
            "upload");
   CheckHip(hipMemset(d_src1, 0, rows * 4), "memset");
   CheckHip(hipMemset(d_dst, 0, rows * 4), "memset");
-  if (qfn_mmq_build_ids_maps(d_ids, d_src1, d_dst, d_bounds, kExperts, n_tokens,
-                             n_used, 1, si1, sis1, nullptr) != 0) {
+  if (qwen4exp_mmq_build_ids_maps(d_ids, d_src1, d_dst, d_bounds, kExperts,
+                                  n_tokens, n_used, 1, si1, sis1,
+                                  nullptr) != 0) {
     throw std::runtime_error("id map build failed");
   }
   CheckHip(hipDeviceSynchronize(), "id maps");
@@ -171,7 +172,7 @@ bool Same(const Maps& a, const Maps& b, const char* what) {
 // Check the router independently of the assignment-map builder: softmax,
 // selection without replacement, lowest-index ties, and renormalization.
 void CheckRouter(int tokens, int experts, int used, int pattern) {
-  namespace q = gufo::models::qwen38_flash_next::rocm;
+  namespace q = gufo::models::qwen4exp::rocm;
   const int stride = experts + 1;
   const std::size_t count = static_cast<std::size_t>(tokens) * used;
   constexpr std::int32_t kIdGuard = -771;
@@ -289,9 +290,9 @@ void CheckRouter(int tokens, int experts, int used, int pattern) {
 /// A decode pass's router as one launch (RouterFusedKernel) against SmallGemm
 /// and RouterTopK: every logit, id and weight byte, twice on the same counters.
 template<typename Weight>
-void CheckRouterFused(gufo::models::qwen38_flash_next::rocm::WeightType type,
+void CheckRouterFused(gufo::models::qwen4exp::rocm::WeightType type,
                       std::uint32_t tokens) {
-  namespace q = gufo::models::qwen38_flash_next::rocm;
+  namespace q = gufo::models::qwen4exp::rocm;
   constexpr std::uint32_t kRows = 513;
   constexpr std::uint32_t kCols = 2560;
   constexpr std::uint32_t kExperts = 512;
@@ -379,7 +380,7 @@ void CheckRouterFused(gufo::models::qwen38_flash_next::rocm::WeightType type,
 int main() {
   try {
     for (std::uint32_t tokens = 1; tokens <= 8; ++tokens) {
-      namespace q = gufo::models::qwen38_flash_next::rocm;
+      namespace q = gufo::models::qwen4exp::rocm;
       CheckRouterFused<float>(q::WeightType::kF32, tokens);
       CheckRouterFused<_Float16>(q::WeightType::kF16, tokens);
     }

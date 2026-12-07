@@ -22,12 +22,12 @@
 #include <string>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/blaslt.hpp"
-#include "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/blaslt.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
 
 namespace {
 
-namespace q = gufo::models::qwen38_flash_next::rocm;
+namespace q = gufo::models::qwen4exp::rocm;
 
 void CheckHip(hipError_t error, const char* operation) {
   if (error != hipSuccess)
@@ -290,7 +290,7 @@ int main(int argc, char** argv) try {
         [&] {
           if (!q::AttentionF16Gemm(w, x, q_gamma, k_gamma, query, gate, keys,
                                    values, tokens, position, 1.0e7F, 1.0e-6F,
-                                   nullptr))
+                                   24, 2560, nullptr))
             throw std::runtime_error("AttentionF16Gemm");
         },
         reps);

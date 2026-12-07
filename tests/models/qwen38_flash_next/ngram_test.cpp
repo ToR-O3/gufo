@@ -1,5 +1,5 @@
 // PLE n-gram hashing and disk row reads, checked without the model.
-#include "src/models/qwen38_flash_next/ngram.hpp"
+#include "src/families/qwen/qwen4exp_model/ngram.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,11 +18,11 @@
 #include <variant>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/ngram_remainder.hpp"
+#include "src/families/qwen/qwen4exp_model/ngram_remainder.hpp"
 #include "src/platform/os/fs.hpp"
 #include "tests/support/temporary_directory.hpp"
 
-namespace q = gufo::models::qwen38_flash_next;
+namespace q = gufo::models::qwen4exp;
 
 namespace {
 std::unique_ptr<q::NgramTable> OpenTable(const std::filesystem::path& path,

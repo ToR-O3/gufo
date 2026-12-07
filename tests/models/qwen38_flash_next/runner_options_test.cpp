@@ -3,12 +3,10 @@
 #include <limits>
 #include <string>
 
-#include "src/models/qwen38_flash_next/engine.hpp"
-#include "src/models/qwen38_flash_next/runner.hpp"
-#include "src/models/qwen38_flash_next/stages.hpp"
-#include "src/models/qwen38_flash_next/weight_source.hpp"
+#include "src/families/qwen/qwen4exp_engine/runner.hpp"
+#include "tests/models/qwen38_flash_next/flash_next_test_options.hpp"
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 
 static_assert(qfn::DecodeConcurrencyForSessions(0) == 1);
 static_assert(qfn::DecodeConcurrencyForSessions(1) == 1);
@@ -26,9 +24,10 @@ int main() {
   qfn::ModelOptions options;
   options.dflash_model_path = "unused-draft.gguf";
   std::string error;
-  auto model = qfn::Model::Load(
+  auto model = flash_next_test::Load(
       "unused-model.gguf", options, nullptr,
-      gufo::ext::qwen::flash_next::CreateGgufWeightSource(), &error);
+      gufo::ext::qwen::qwen4exp::CreateGgufWeightSource("Qwen3.8-Flash-Next"),
+      &error);
   assert(!model);
   assert(error == "DFlash2 is not supported with an external weight source");
 #endif

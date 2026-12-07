@@ -5,7 +5,8 @@
 #include <filesystem>
 #include <string>
 
-#include "src/models/qwen38_flash_next/weights.hpp"
+#include "src/families/qwen/qwen4exp_model/weights.hpp"
+#include "src/models/qwen38_flash_next/traits.hpp"
 
 namespace gufo::models::qwen38_flash_next {
 
@@ -48,8 +49,9 @@ bool ProbeFlashNextGguf(const core::GgufReader& reader) {
         name != ".ffn_down_exps.weight") {
       continue;
     }
-    if (std::find(kRoutedExpertFormats.begin(), kRoutedExpertFormats.end(),
-                  tensor.type) == kRoutedExpertFormats.end()) {
+    if (std::find(qwen4exp::kRoutedExpertFormats.begin(),
+                  qwen4exp::kRoutedExpertFormats.end(),
+                  tensor.type) == qwen4exp::kRoutedExpertFormats.end()) {
       return false;
     }
   }
@@ -57,7 +59,7 @@ bool ProbeFlashNextGguf(const core::GgufReader& reader) {
 }
 
 std::optional<sampling::TextSamplingDefaults> FlashNextSamplingDefaults() {
-  return sampling::PresetDefaults(sampling::TextModelPreset::kQwen38);
+  return Traits().SamplingDefaults();
 }
 
 std::optional<sampling::TextSamplingDefaults> FlashNextSamplingDefaults(

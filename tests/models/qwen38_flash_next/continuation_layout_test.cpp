@@ -1,11 +1,11 @@
-#include "src/models/qwen38_flash_next/continuation_layout.hpp"
+#include "src/families/qwen/qwen4exp_engine/continuation_layout.hpp"
 
 #include <algorithm>
 #include <iostream>
 #include <map>
 #include <stdexcept>
 
-namespace qfn = gufo::models::qwen38_flash_next;
+namespace qfn = gufo::models::qwen4exp;
 namespace cache = gufo::cache;
 
 namespace {

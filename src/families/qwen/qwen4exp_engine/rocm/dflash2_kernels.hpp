@@ -37,9 +37,10 @@ void RmsNorm(hipStream_t s, const float* x, const float* w, float* out,
 /// mask, at rows 8g..8g+7 of x; h = rms_norm(x) * w (F32, F16 and/or q).
 void Embed(hipStream_t s, const void* token_embd, const int* anchor,
            const float* mask, const float* w, float* x, float* h, _Float16* h16,
-           int sessions, float eps, const KqOut& q = {});
+           int sessions, float eps, const KqOut& q = {}, int type = 8);
 /// x[0..kEmbd) = token_embd[*id] (Q8_0 rows), F32.
-void EmbedRow(hipStream_t s, const void* token_embd, const int* id, float* x);
+void EmbedRow(hipStream_t s, const void* token_embd, const int* id, float* x,
+              int type = 8);
 
 /// q rows [row0, row0 + n) = the int8 copy of F16(x), x [n][k] (k % 256 ==
 /// 0).
@@ -138,7 +139,7 @@ inline std::size_t TopKWorkspace(int rows, int n) {
 /// out[r][c] = Q8_0 head row ids[r][c] . h[r] (F16 [rows][2304]), c <
 /// kShortlist.
 void Rescore(hipStream_t s, const void* head, const _Float16* h, const int* ids,
-             int rows, float* out);
+             int rows, float* out, int type = 8);
 /// The 16 best (value, id) of each row's kShortlist pairs.
 void Top16OfList(hipStream_t s, const float* v, const int* id, int rows,
                  float* vals, int* ids);
@@ -193,7 +194,7 @@ struct TableBatch {
 /// out[r][c] = Q8_0 head row ids[c] of row r's table . h[r] (F16
 /// [rows][kEmbd]), c < the table's count; out is [rows][kTableRows].
 void RescoreTable(hipStream_t s, const void* head, const _Float16* h,
-                  const TableBatch& b, float* out);
+                  const TableBatch& b, float* out, int type = 8);
 /// Top16OfList over each row's kShortlist pairs and, for the batch's rows,
 /// its table's scores (`tab` [rows][kTableRows]).
 void Top16OfListTable(hipStream_t s, const float* v, const int* id,
@@ -216,7 +217,8 @@ void GemvK(hipStream_t s, int type, int n, const void* const* w, const int* m,
 /// bytes per 256), plain rounding: a draft-only copy that only ranks
 /// candidates. Tiled per 16 rows and superblock (1344 bytes): the 2-bit bytes
 /// [half][row][32], the scale bytes [half][row][8], then d, dmin [row].
-void Q8ToQ2K(hipStream_t s, const void* src, int rows, int k, void* dst);
+void Q8ToQ2K(hipStream_t s, const void* src, int rows, int k, void* dst,
+             int type = 8);
 
 /// The drafter's target features: out[r * ld + slot * kEmbd + c] = F16 of
 /// the mean over the four hyper-connection streams of res[row0 + r][s][c]

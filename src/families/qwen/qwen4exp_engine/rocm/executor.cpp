@@ -634,6 +634,14 @@ std::unique_ptr<Executor> Executor::Create(const DeviceModel& model,
   e->model_ = &model;
   e->ngram_ = ngram;
   e->options_ = options;
+  const auto host = gufo::platform::QueryHostIdentity();
+  const bool wsl = host && host->sysname == "Linux" &&
+                   (host->release.find("microsoft") != std::string::npos ||
+                    host->release.find("Microsoft") != std::string::npos);
+  // On WSL, replaying a graph can delay later eager batch submissions.
+  // Keep the native capture path and use the same eager dispatch on WSL.
+  e->use_graphs_ =
+      !wsl || model.config().hidden_size != kFlashNextGeometry.hidden;
   e->options_.max_batch = std::max<std::uint32_t>(1, options.max_batch);
   e->narrow_batch_ =
       options.narrow_batch == 0
@@ -854,12 +862,7 @@ std::unique_ptr<Executor> Executor::Create(const DeviceModel& model,
     e->tokens_host_ = static_cast<std::int32_t*>(tokens);
     e->logits_host_ = static_cast<float*>(logits);
   }
-  // The wide mixer route (F16 norm for the epilogue, tiled Q8 norm for the
-  // W8A8 down projection) needs the four-stream geometry, 32-wide blocks and
-  // a Q8_0 down projection.
-  e->wide_mixer_ = c.hc_count == 4 && c.hidden_size % 32 == 0 &&
-                   !model.layers().empty() &&
-                   model.layers()[0].hc_ffn.down.type == GgmlType::kQ8_0;
+  e->wide_mixer_geometry_ = c.hc_count == 4 && c.hidden_size % 32 == 0;
   if (model.has_mtp() || e->dflash2()) {
     s.mtp_argmax = Alloc<ArgmaxCandidate>(a, kArgmaxParts, error_msg);
     // The draft token and its confidence (float bits), one host transfer.
@@ -969,10 +972,10 @@ std::unique_ptr<Executor> Executor::Create(const DeviceModel& model,
   }
   if (!e->CalibrateDecodeOverlap(error_msg))
     return nullptr;
-  // The weight prefetch adds cross-stream dependencies of the same kind as
-  // the shared-expert overlap; where those cost more than the overlap saves
-  // (issue #1107), the prefetch would too.
-  e->decode_prefetch_ = e->decode_overlap_;
+  // The MoE calibration times shared experts alone. WSL submits decode
+  // eagerly: weight prefetch adds a stream fork/join at nearly every layer,
+  // even when only one layer qualifies for shared-expert overlap.
+  e->decode_prefetch_ = e->use_graphs_ && e->decode_overlap_;
   return e;
 }
 

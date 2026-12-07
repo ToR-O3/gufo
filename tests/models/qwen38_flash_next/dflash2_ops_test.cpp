@@ -16,9 +16,9 @@
 #include <random>
 #include <vector>
 
-#include "src/models/qwen38_flash_next/kernels/rocm/dflash2.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp"
 
-namespace d2 = gufo::models::qwen38_flash_next::d2;
+namespace d2 = gufo::models::qwen4exp::d2;
 
 namespace {
 

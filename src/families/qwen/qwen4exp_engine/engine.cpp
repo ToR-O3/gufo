@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <gufo/ext/experimental/snapshot_transfer.hpp>
 #include <gufo/ext/gguf_reader.hpp>
 #include <limits>
 #include <numeric>
@@ -149,10 +150,20 @@ std::shared_ptr<Model> Model::Load(
                                " MTP supports at most seven draft tokens");
     return nullptr;
   }
+  if (weights && !options.dflash_model_path.empty()) {
+    AssignError(error_msg,
+                "DFlash2 is not supported with an external weight source");
+    return nullptr;
+  }
+  if (weights && !options.ple_model_path.empty()) {
+    AssignError(error_msg, "external PLE requires a GGUF weight source");
+    return nullptr;
+  }
   m->options_ = options;
   m->source_ = weights ? std::move(weights)
                        : ext::qwen::qwen4exp::CreateGgufWeightSource(
-                             std::string(options.traits->display_name()));
+                             std::string(options.traits->display_name()),
+                             options.ple_model_path);
   m->stages_ = stages ? std::move(stages)
                       : std::make_unique<ext::qwen::qwen4exp::Stages>();
   m->prefill_chunk_ = m->source_->PreferredPrefillChunk();
@@ -183,6 +194,10 @@ std::shared_ptr<Model> Model::Load(
     AssignError(error_msg, "context exceeds the model's " +
                                std::to_string(c.MaxContextLength()) +
                                " tokens");
+    return nullptr;
+  }
+  if (!options.ple_model_path.empty() && c.ple_layer < 0) {
+    AssignError(error_msg, "PLE sidecar requires an embedded n-gram table");
     return nullptr;
   }
   try {
@@ -253,11 +268,15 @@ std::shared_ptr<Model> Model::Load(
   if (!options.dflash_model_path.empty()) {
     const auto& embd = m->device_->token_embd();
     const auto& head = m->device_->output();
-    if (embd.type != core::GgmlType::kQ8_0 ||
-        head.type != core::GgmlType::kQ8_0 || head.format_state != nullptr ||
+    if ((embd.type != core::GgmlType::kQ8_0 &&
+         embd.type != core::GgmlType::kIQ4_XS) ||
+        (head.type != core::GgmlType::kQ8_0 &&
+         head.type != core::GgmlType::kQ6_K) ||
+        embd.format_state != nullptr || head.format_state != nullptr ||
         embd.cols != 2560 || head.cols != 2560) {
       AssignError(error_msg,
-                  "DFlash2 needs the Q8_0 token embedding and output head");
+                  "DFlash2 needs a Q8_0 or IQ4_XS embedding and a Q8_0 or Q6_K "
+                  "output head");
       return nullptr;
     }
     m->dflash_ = Dflash2::Open(
@@ -265,6 +284,8 @@ std::shared_ptr<Model> Model::Load(
         {.token_embd = embd.data,
          .output = head.data,
          .vocab = static_cast<int>(c.vocab_size),
+         .embedding_type = static_cast<int>(embd.type),
+         .output_type = static_cast<int>(head.type),
          .prefix = m->d2_subset_ ? static_cast<int>(m->draft_prefix_) : 0},
         error_msg);
     if (!m->dflash_)
@@ -613,14 +634,22 @@ std::uint64_t Session::SnapshotBytes() const {
   return SessionSnapshotHostBytes(static_cast<std::uint32_t>(tokens_.size()),
                                   model_->VocabSize(),
                                   ImageIdentity(tokens_.size()).size()) +
-         model_->executor_->SnapshotBytes(*session_, KeptHiddenRows());
+         model_->executor_->SnapshotBytes(*session_, KeptHiddenRows()) +
+         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
+                            Dflash2::LiveWindow(d2_).header.rows *
+                                Dflash2::kWindowRowBytes
+                      : 0);
 }
 
 std::uint64_t Session::PrefillCheckpointBytes(std::uint32_t position) const {
   if (!session_->VisionLayout().images.empty())
     return 0;
   return SessionSnapshotHostBytes(position, model_->VocabSize(), 0) +
-         model_->executor_->PrefillCheckpointBytes(*session_, position);
+         model_->executor_->PrefillCheckpointBytes(*session_, position) +
+         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
+                            std::min<std::size_t>(position, Dflash2::kWindow) *
+                                Dflash2::kWindowRowBytes
+                      : 0);
 }
 
 std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
@@ -639,15 +668,34 @@ std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
 std::unique_ptr<SessionSnapshot> Session::SaveSnapshotImpl(
     const rocm::Session& state, std::span<const std::int32_t> tokens,
     std::span<const float> logits, std::uint32_t hidden_rows,
-    std::string* error_msg, SnapshotMode mode) const {
+    std::string* error_msg, SnapshotMode mode,
+    const rocm::PrefillCheckpoint* checkpoint) const {
   const auto token_count = static_cast<std::uint32_t>(tokens.size());
   const auto identity = ImageIdentity(token_count);
   const std::uint64_t executor_bytes =
       model_->executor_->SnapshotBytes(state, hidden_rows);
   const std::uint64_t host_bytes = SessionSnapshotHostBytes(
       token_count, model_->VocabSize(), identity.size());
+  Dflash2::Window window;
+  std::size_t draft_bytes = 0;
+  if (D2Enabled()) {
+    if (checkpoint) {
+      window.header.end = token_count;
+      window.header.rows = checkpoint->dflash_rows;
+      window.data[0] = checkpoint->dflash_window;
+      window.bytes[0] = window.header.rows * Dflash2::kWindowRowBytes;
+    } else {
+      window = Dflash2::LiveWindow(d2_);
+    }
+    if (window.header.end != token_count) {
+      AssignError(error_msg,
+                  "DFlash2 snapshot frontier does not match the target");
+      return nullptr;
+    }
+    draft_bytes = sizeof(window.header) + window.bytes[0] + window.bytes[1];
+  }
   std::unique_ptr<SessionSnapshot> snapshot(
-      new SessionSnapshot(host_bytes + executor_bytes));
+      new SessionSnapshot(host_bytes + executor_bytes + draft_bytes));
   std::uint8_t* out = snapshot->data_.get();
   const SessionSnapshotHeader header{
       .magic = kSessionSnapshotMagic,
@@ -679,6 +727,26 @@ std::unique_ptr<SessionSnapshot> Session::SaveSnapshotImpl(
           mode == SnapshotMode::kBorrowed ? &snapshot->deferred_ : nullptr,
           snapshot->data_)) {
     return nullptr;
+  }
+  if (draft_bytes != 0) {
+    auto* dest = out + executor_bytes;
+    std::memcpy(dest, &window.header, sizeof(window.header));
+    dest += sizeof(window.header);
+    try {
+      if (!checkpoint)
+        Dflash2::AwaitStored(d2_);
+      gufo::hip::SnapshotTransfer transfer;
+      for (std::size_t i = 0; i < window.bytes.size(); ++i) {
+        if (window.bytes[i] != 0) {
+          transfer.Enqueue(dest, window.data[i], window.bytes[i]);
+          dest += window.bytes[i];
+        }
+      }
+      transfer.Finish();
+    } catch (const std::exception& error) {
+      AssignError(error_msg, error.what());
+      return nullptr;
+    }
   }
   return snapshot;
 }
@@ -720,16 +788,34 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
     AssignError(error_msg, "session snapshot format is not supported");
     return false;
   }
+  const auto host_bytes = SessionSnapshotHostBytes(
+      header.token_count, header.vocab_size, header.image_identity_bytes);
   if (header.vocab_size != model_->VocabSize() || header.token_count == 0 ||
       header.policy_concurrency != model_->DecodeConcurrency() ||
       header.token_count > ContextSize() ||
       (header.image_identity_bytes != 0 && header.image_identity_bytes != 32) ||
-      payload.size() != SessionSnapshotHostBytes(header.token_count,
-                                                 header.vocab_size,
-                                                 header.image_identity_bytes) +
-                            header.executor_bytes) {
+      host_bytes > payload.size() ||
+      header.executor_bytes > payload.size() - host_bytes) {
     AssignError(error_msg, "session snapshot does not fit this session");
     return false;
+  }
+  const auto draft = payload.subspan(host_bytes + header.executor_bytes);
+  Dflash2::WindowHeader window{};
+  if (!draft.empty()) {
+    if (!D2Enabled() || draft.size() < sizeof(window)) {
+      AssignError(error_msg, "invalid DFlash2 snapshot trailer");
+      return false;
+    }
+    std::memcpy(&window, draft.data(), sizeof(window));
+    if (window.magic != Dflash2::kWindowMagic ||
+        window.end != header.token_count ||
+        window.rows >
+            std::min<std::size_t>(header.token_count, Dflash2::kWindow) ||
+        draft.size() !=
+            sizeof(window) + window.rows * Dflash2::kWindowRowBytes) {
+      AssignError(error_msg, "invalid DFlash2 snapshot window");
+      return false;
+    }
   }
   auto restored_policy = draft_length_;
   if (!restored_policy.Restore(header.draft_policy)) {
@@ -792,9 +878,21 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
   lookup_.Restore(header.lookup);
   logits_ = std::move(logits);
   hidden_base_ = info.position - info.hidden_rows;
-  // (session snapshots carry no drafter context: it restarts at the end)
   d2_.first = d2_.valid = info.position;
   d2_.pending = 0;
+  if (window.rows != 0) {
+    try {
+      gufo::hip::SnapshotTransfer transfer;
+      transfer.Copy(d2_.restore, draft.data() + sizeof(window),
+                    draft.size() - sizeof(window), hipMemcpyHostToDevice);
+    } catch (const std::exception& error) {
+      Reset();
+      AssignError(error_msg, error.what());
+      return false;
+    }
+    d2_.pending = window.rows;
+    d2_.pending_end = info.position;
+  }
   draft_token_ = 0;
   draft_length_ = restored_policy;
   stats_ = {};
@@ -1053,7 +1151,7 @@ bool Session::Feed(std::span<const std::int32_t> tokens, std::string* error_msg,
             capture ? std::span<const float>(capture->logits)
                     : std::span<const float>(logits_),
             capture ? capture->hidden_rows : KeptHiddenRows(), error_msg,
-            SnapshotMode::kBorrowed);
+            SnapshotMode::kBorrowed, capture);
         if (capture_ms)
           *capture_ms += std::chrono::duration<double, std::milli>(
                              std::chrono::steady_clock::now() - started)
@@ -2120,6 +2218,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
   std::array<BatchOutcome, 8> outcomes{};
   std::array<std::uint64_t, 8> epochs{};
   std::array<sampling::SamplerState::DrawState, 8> draws{};
+  std::array<bool, 8> dflash_decode{};
   std::array<speculative::PromptLookup<>::State, 8> lookup_states{};
   std::vector<Request> active;
   active.reserve(requests.size());
@@ -2164,6 +2263,7 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       continue;
     model = r.session->model_.get();
     if constexpr (std::is_same_v<Request, DecodeRequest>) {
+      dflash_decode[i] = r.session->D2Enabled();
       draws[i] = r.sampler->SaveDrawState();
       lookup_states[i] = r.session->lookup_.Save();
     }
@@ -2190,7 +2290,8 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       auto& session = *r.session;
       if (session.session_->Cancelled()) {
         outcome.error = "generation cancelled";
-      } else if (session.session_->MutationEpoch() == epochs[i]) {
+      } else if (!dflash_decode[i] &&
+                 session.session_->MutationEpoch() == epochs[i]) {
         // A preparation/batch-allocation failure did not touch this peer.
         // Retry it independently, without changing its cached frontier.
         session.valid_ = true;
@@ -2214,6 +2315,15 @@ bool Session::RunIsolatedBatch(std::span<const Request> requests,
       }
     }
     if (!outcome.completed) {
+      if constexpr (std::is_same_v<Request, DecodeRequest>) {
+        // Proposal can consume draws and advance the drafter before the
+        // target epoch changes. An unfinished DFlash2 row must resync.
+        if (dflash_decode[i]) {
+          r.sampler->RestoreDrawState(draws[i]);
+          r.session->lookup_.Restore(lookup_states[i]);
+          r.session->valid_ = false;
+        }
+      }
       if (outcome.error.empty())
         outcome.error = "batch request failed";
       if (r.session && r.session->session_->MutationEpoch() != epochs[i])

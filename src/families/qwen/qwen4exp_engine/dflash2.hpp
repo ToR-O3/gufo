@@ -55,6 +55,7 @@ public:
     const void* token_embd = nullptr;
     const void* output = nullptr;
     int vocab = 0;
+    int embedding_type = 8, output_type = 8;  // GGML tensor types
     /// The draft vocabulary's leading head rows (draft_vocab.hpp; 0: none):
     /// a subset Request scores them and its session's table.
     int prefix = 0;

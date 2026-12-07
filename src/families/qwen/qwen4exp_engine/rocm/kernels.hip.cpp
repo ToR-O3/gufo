@@ -178,10 +178,11 @@ __global__ void HcMixEpilogueKernel(const float* xn, const float* gate,
   }
 }
 
-template<typename XnT>
+template<typename XnT, bool kHalfOutput = false>
 __global__ void HcMixEpilogueVec4Kernel(const XnT* xn, const float* gate,
                                         const float* inject_w, float* mixed,
-                                        float* inject, std::uint32_t hidden) {
+                                        float* inject, std::uint32_t hidden,
+                                        __half* mixed_half) {
   constexpr std::uint32_t kStreams = 4;
   const std::uint32_t t = blockIdx.x;
   const std::uint32_t i = (blockIdx.y * blockDim.x + threadIdx.x) * 4;
@@ -210,6 +211,13 @@ __global__ void HcMixEpilogueVec4Kernel(const XnT* xn, const float* gate,
     acc.w *= kInvStreams;
     *reinterpret_cast<float4*>(mixed + static_cast<std::size_t>(t) * hidden +
                                i) = acc;
+    if constexpr (kHalfOutput) {
+      auto* dst = mixed_half + static_cast<std::size_t>(t) * hidden + i;
+      dst[0] = __half(acc.x);
+      dst[1] = __half(acc.y);
+      dst[2] = __half(acc.z);
+      dst[3] = __half(acc.w);
+    }
   }
   if (inject_w == nullptr) {
     return;
@@ -881,7 +889,20 @@ __global__ void SiluScaleQ8Kernel(float* x, float scale, std::size_t count,
   QuantizeQ8_1Lane(v, x_q8, (i / k) * k_padded + i % k);
 }
 
+/// Retain the stored F32 boundary for IQ4's existing activation contract.
+/// Materialize only the final product: fencing SiluF itself changes the
+/// reassociation used by SwigluKernel under fast-math.
+template<bool PreserveF32>
+__device__ __forceinline__ float SwigluValue(float gate, float up) {
+  const float v = SiluF(gate) * up;
+  if constexpr (PreserveF32) {
+    return Materialize(v);
+  }
+  return v;
+}
+
 /// out = silu(gate) * up as F16, four elements per thread.
+template<bool PreserveF32>
 __global__ void SwigluHalfKernel(const float* __restrict__ gate,
                                  const float* __restrict__ up,
                                  __half* __restrict__ out, std::size_t count) {
@@ -889,14 +910,16 @@ __global__ void SwigluHalfKernel(const float* __restrict__ gate,
       (blockIdx.x * static_cast<std::size_t>(blockDim.x) + threadIdx.x) * 4;
   if (i + 4 > count) {
     for (std::size_t j = i; j < count; ++j) {
-      out[j] = __float2half(SiluF(gate[j]) * up[j]);
+      out[j] = __float2half(SwigluValue<PreserveF32>(gate[j], up[j]));
     }
     return;
   }
   const float4 g = *reinterpret_cast<const float4*>(gate + i);
   const float4 u = *reinterpret_cast<const float4*>(up + i);
-  const __half2 lo = __floats2half2_rn(SiluF(g.x) * u.x, SiluF(g.y) * u.y);
-  const __half2 hi = __floats2half2_rn(SiluF(g.z) * u.z, SiluF(g.w) * u.w);
+  const __half2 lo = __floats2half2_rn(SwigluValue<PreserveF32>(g.x, u.x),
+                                       SwigluValue<PreserveF32>(g.y, u.y));
+  const __half2 hi = __floats2half2_rn(SwigluValue<PreserveF32>(g.z, u.z),
+                                       SwigluValue<PreserveF32>(g.w, u.w));
   *reinterpret_cast<__half2*>(out + i) = lo;
   *reinterpret_cast<__half2*>(out + i + 2) = hi;
 }
@@ -1185,7 +1208,26 @@ void HcMixEpilogueVec4(const float* xn, const float* gate,
   }
   hipLaunchKernelGGL(HcMixEpilogueVec4Kernel<float>,
                      dim3(n_tokens, HcInjectPartsVec4(hidden)), dim3(kThreads),
-                     0, stream, xn, gate, inject_w, mixed, inject, hidden);
+                     0, stream, xn, gate, inject_w, mixed, inject, hidden,
+                     nullptr);
+}
+
+void HcMixEpilogueVec4(const float* xn, const float* gate,
+                       const float* inject_w, float* mixed, __half* mixed_half,
+                       float* inject, std::uint32_t n_tokens,
+                       std::uint32_t hidden, std::uint32_t streams,
+                       hipStream_t stream) {
+  if (streams != 4 || hidden % 4 != 0) {
+    HcMixEpilogue(xn, gate, inject_w, mixed, inject, n_tokens, hidden, streams,
+                  stream);
+    NarrowActivations(mixed, mixed_half, false,
+                      static_cast<std::size_t>(n_tokens) * hidden, stream);
+    return;
+  }
+  hipLaunchKernelGGL((HcMixEpilogueVec4Kernel<float, true>),
+                     dim3(n_tokens, HcInjectPartsVec4(hidden)), dim3(kThreads),
+                     0, stream, xn, gate, inject_w, mixed, inject, hidden,
+                     mixed_half);
 }
 
 void HcMixEpilogueVec4F16(const __half* xn, const float* gate,
@@ -1202,7 +1244,8 @@ void HcMixEpilogueVec4F16(const __half* xn, const float* gate,
   }
   hipLaunchKernelGGL(HcMixEpilogueVec4Kernel<__half>,
                      dim3(n_tokens, HcInjectPartsVec4(hidden)), dim3(kThreads),
-                     0, stream, xn, gate, inject_w, mixed, inject, hidden);
+                     0, stream, xn, gate, inject_w, mixed, inject, hidden,
+                     nullptr);
   if (mixed_half != nullptr) {
     NarrowActivations(mixed, mixed_half, false,
                       static_cast<std::size_t>(n_tokens) * hidden, stream);
@@ -1216,11 +1259,10 @@ void HcCombine(float* res, const float* block_out, const float* inject,
                std::uint32_t inject_parts, const float* gamma, float* xn,
                std::uint32_t n_tokens, std::uint32_t hidden,
                std::uint32_t streams, float eps, hipStream_t stream,
-               bool decode) {
-  // One block per token wants a batch: a decode step keeps the
-  // one-block-per-stream kernel's parallelism.
-  if (!decode && n_tokens >= 16 && streams == 4 && hidden % 128 == 0 &&
-      hidden <= kMaxKnownHidden) {
+               bool decode, bool prefill) {
+  // Keep Flash-Next prompt normalization independent of chunk width.
+  if (!decode && (n_tokens >= 16 || (prefill && hidden == 2560)) &&
+      streams == 4 && hidden % 128 == 0 && hidden <= kMaxKnownHidden) {
     hipLaunchKernelGGL(HcCombineVec4Kernel<float>, dim3(n_tokens),
                        dim3(kThreads), 0, stream, res, block_out, inject,
                        inject_parts, gamma, xn, nullptr, hidden, eps, nullptr);
@@ -1587,7 +1629,17 @@ void Swiglu(float* gate, const float* up, std::size_t count,
 
 void SwigluHalf(const float* gate, const float* up, __half* out,
                 std::size_t count, hipStream_t stream) {
-  hipLaunchKernelGGL(SwigluHalfKernel, dim3(Blocks((count + 3) / 4)),
+  hipLaunchKernelGGL(SwigluHalfKernel<false>, dim3(Blocks((count + 3) / 4)),
+                     dim3(kThreads), 0, stream, gate, up, out, count);
+}
+
+void SwigluHalf(const float* gate, const float* up, __half* out,
+                std::size_t count, bool preserve_f32, hipStream_t stream) {
+  if (!preserve_f32) {
+    SwigluHalf(gate, up, out, count, stream);
+    return;
+  }
+  hipLaunchKernelGGL(SwigluHalfKernel<true>, dim3(Blocks((count + 3) / 4)),
                      dim3(kThreads), 0, stream, gate, up, out, count);
 }
 

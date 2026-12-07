@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <gufo/ext/gguf_reader.hpp>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -13,6 +14,13 @@
 #include "src/families/qwen/qwen4exp_model/config.hpp"
 
 namespace gufo::models::qwen4exp {
+
+/// Storage formats accepted by the routed-expert binder and provider probe.
+inline constexpr std::initializer_list<core::GgmlType> kRoutedExpertFormats = {
+    core::GgmlType::kQ4_K,   core::GgmlType::kQ5_K,    core::GgmlType::kQ6_K,
+    core::GgmlType::kQ5_0,   core::GgmlType::kQ5_1,    core::GgmlType::kQ8_0,
+    core::GgmlType::kIQ2_S,  core::GgmlType::kIQ3_XXS, core::GgmlType::kIQ3_S,
+    core::GgmlType::kIQ4_XS, core::GgmlType::kIQ4_NL,  core::GgmlType::kQ2_0};
 
 /// Optional host destinations for independent predictor qualification.
 /// Every populated span contains the final complete row of its stage.
@@ -123,7 +131,7 @@ struct LayerWeights {
   TensorRef ple_conv1d;      ///< [conv_kernel, hc_dim]
 
   // Mixture of experts.
-  TensorRef router;          ///< [hidden -> num_experts] F32
+  TensorRef router;          ///< [hidden -> num_experts] F32 or BF16
   TensorRef ffn_gate_exps;   ///< [hidden -> expert_ff] x experts
   TensorRef ffn_up_exps;     ///< [hidden -> expert_ff] x experts
   TensorRef ffn_down_exps;   ///< [expert_ff -> hidden] x experts
