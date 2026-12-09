@@ -44,11 +44,12 @@ void Validation() {
       "absolute-v1");
   const auto external = models::qwen4exp::Qwen4expCompatibilityIdentity(
       models::qwen38_flash_next::Traits(), artifact, draft, true, 4096, 4, 1,
-      "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme,
-      artifact);
+      "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, {},
+      ext::kGgufIdentityScheme, artifact);
   const auto other_external = models::qwen4exp::Qwen4expCompatibilityIdentity(
       models::qwen38_flash_next::Traits(), artifact, draft, true, 4096, 4, 1,
-      "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, draft);
+      "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, {},
+      ext::kGgufIdentityScheme, draft);
   Require(embedded != external, "embedded and external PLE caches alias");
   Require(external != other_external, "different PLE tables alias");
   Reject(
@@ -56,7 +57,7 @@ void Validation() {
         models::qwen4exp::Qwen4expCompatibilityIdentity(
             models::qwen38_flash_next::Traits(), artifact, draft, true, 4096, 4,
             1, "absolute-v1", ext::kGgufIdentityScheme,
-            ext::kGgufIdentityScheme, "invalid");
+            ext::kGgufIdentityScheme, {}, ext::kGgufIdentityScheme, "invalid");
       },
       "Flash-Next PLE cache requires an artifact fingerprint");
 
@@ -82,6 +83,34 @@ void Validation() {
   Golden("draft-0", models::qwen4exp::Qwen4expCompatibilityIdentity(
                         models::qwen38_flash_next::Traits(), artifact,
                         "ignored", false, 4096, 4, 1, "absolute-v1"));
+  // A DFlash2 drafter keys the identity by its artifact; without one the
+  // identity is the autoregressive one.
+  {
+    const auto id = [&](std::string_view fp, std::string_view scheme) {
+      return Qwen4expCompatibilityIdentity(
+          gufo::models::qwen38_flash_next::Traits(), artifact, {}, false, 4096,
+          7, 1, "absolute-v1", ext::kGgufIdentityScheme,
+          ext::kGgufIdentityScheme, fp, scheme);
+    };
+    const auto ar = id({}, ext::kGgufIdentityScheme);
+    const auto a = id(draft, ext::kGgufIdentityScheme);
+    const auto b = id(std::string(64, 'c'), ext::kGgufIdentityScheme);
+    const auto c = id(draft, "dflash2-checkpoint-sha256-v1");
+    Require(ar == Qwen4expCompatibilityIdentity(
+                      gufo::models::qwen38_flash_next::Traits(), artifact,
+                      "ignored", false, 4096, 7, 1, "absolute-v1"),
+            "a DFlash2-less identity changed");
+    Require(a != ar && a != b && a != c, "DFlash2 drafters share an identity");
+    Require(Text(a).ends_with("draft_backend=qfn-dflash2-v1\ndraft_artifact_id="
+                              "gguf-sha256-v1:" +
+                              draft +
+                              "\ndraft_max_tokens=7\ndraft_cost_concurrency="
+                              "1\n"),
+            "DFlash2 identity serialization changed");
+    Reject([&] { (void)id(std::string(63, 'a'), ext::kGgufIdentityScheme); },
+           "Qwen3.8-Flash-Next DFlash2 disk cache requires a drafter "
+           "fingerprint");
+  }
   int model{}, other{};
   std::ostringstream pointer;
   pointer << &model;

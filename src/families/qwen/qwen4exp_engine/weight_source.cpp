@@ -29,13 +29,21 @@ public:
 
   bool Open(const std::string& model_path, const std::string& mtp_path,
             std::string* error) override {
+    same_file_mtp_ = false;
+    mtp_reader_.reset();
     reader_ = core::GgufReader::OpenFile(model_path, error);
     if (!reader_)
       return false;
     if (!mtp_path.empty()) {
-      mtp_reader_ = core::GgufReader::OpenFile(mtp_path, error);
-      if (!mtp_reader_)
-        return false;
+      std::error_code ec;
+      if (mtp_path == model_path ||
+          (std::filesystem::equivalent(model_path, mtp_path, ec) && !ec)) {
+        same_file_mtp_ = true;
+      } else {
+        mtp_reader_ = core::GgufReader::OpenFile(mtp_path, error);
+        if (!mtp_reader_)
+          return false;
+      }
     }
     return true;
   }
@@ -50,9 +58,11 @@ public:
 
   bool BindMtp(const Config& trunk, MtpWeights* mtp,
                std::string* error) override {
-    if (!mtp_reader_)
+    const core::GgufReader* mtp_src =
+        same_file_mtp_ ? reader_.get() : mtp_reader_.get();
+    if (!mtp_src)
       return false;
-    auto bound = MtpWeights::Bind(*mtp_reader_, trunk, error);
+    auto bound = MtpWeights::Bind(*mtp_src, trunk, error);
     if (!bound)
       return false;
     *mtp = std::move(*bound);
@@ -81,9 +91,12 @@ public:
 
   [[nodiscard]] std::span<const core::GgufMappedRegion> Regions(
       bool mtp) const override {
-    if (mtp)
-      return mtp_reader_ ? mtp_reader_->GetMappedRegions()
-                         : std::span<const core::GgufMappedRegion>{};
+    if (mtp) {
+      const core::GgufReader* mtp_src =
+          same_file_mtp_ ? reader_.get() : mtp_reader_.get();
+      return mtp_src ? mtp_src->GetMappedRegions()
+                     : std::span<const core::GgufMappedRegion>{};
+    }
     return reader_->GetMappedRegions();
   }
 
@@ -98,6 +111,7 @@ private:
   std::unique_ptr<core::GgufReader> ple_reader_;
   std::unique_ptr<core::GgufReader> reader_;
   std::unique_ptr<core::GgufReader> mtp_reader_;
+  bool same_file_mtp_{false};
 };
 
 }  // namespace

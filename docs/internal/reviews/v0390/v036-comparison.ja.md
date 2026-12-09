@@ -27,7 +27,7 @@ v0.36公式タグ、通常版 `53a217cb`、v0.37.0、v0.38.1、v0.39.0、統合�
 | ROCr 10.1の固定CWSRパッチ | 同じv0.39実行ファイルでこの上流ビルド用パッチだけを除いたライブラリをロード。5巡目に最大差0.124749。別プロセスの倍精度検算でも製品側の4要素が外れ、修復したスロットは次の2ステップまで一致。ロード済みライブラリのハッシュを記録 |
 | GDNだけを既存のセッション別演算に切り替え | 6巡で8行×128ステップの全スコア一致。他の層は並列で実行 |
 
-[状態更新の末尾](../../../../src/models/qwen38_flash_next/kernels/rocm/kernels.hip.cpp)で、計算済みの行を次のトークンに渡す。Gufoで経路を変えられる箇所は [バッチ実行側の `batch_gdn` 判定と `LinearAttention` 呼び出し](../../../../src/models/qwen38_flash_next/kernels/rocm/batch.cpp)。通常サービス停止中にも再現した。Windows側を含む機器全体の負荷を一定にした実験ではなく、負荷やタイミングが発生頻度に及ぼす影響量は未測定。
+[状態更新の末尾](https://github.com/ToR-O3/gufo/blob/91e84a097619cb628d2b8a619484eefeb02512f5/src/models/qwen38_flash_next/kernels/rocm/kernels.hip.cpp)で、計算済みの行を次のトークンに渡す。Gufoで経路を変えられる箇所は [バッチ実行側の `batch_gdn` 判定と `LinearAttention` 呼び出し](https://github.com/ToR-O3/gufo/blob/91e84a097619cb628d2b8a619484eefeb02512f5/src/models/qwen38_flash_next/kernels/rocm/batch.cpp)。通常サービス停止中にも再現した。Windows側を含む機器全体の負荷を一定にした実験ではなく、負荷やタイミングが発生頻度に及ぼす影響量は未測定。
 
 ## コンパイラと修復方法を変えた対照
 

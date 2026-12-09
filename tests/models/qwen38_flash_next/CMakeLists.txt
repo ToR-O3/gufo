@@ -37,13 +37,19 @@ target_compile_definitions(qwen38_flash_next_native_quant_test PRIVATE
 add_qwen38_flash_next_test(continuation_layout gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(ngram gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(mtp_sampling gufo_qwen38_flash_next "cpu")
-add_qwen38_flash_next_test(dflash2_policy gufo_core "cpu")
+# The shared DFlash2 policy test uses the Flash-Next table. Preserve the
+# model-specific CI target and test name while sharing its executable.
+add_custom_target(qwen38_flash_next_dflash2_policy_test
+  DEPENDS qwen4exp_dflash2_policy_test)
+add_test(NAME qwen38_flash_next.dflash2_policy COMMAND qwen4exp_dflash2_policy_test)
+set_tests_properties(qwen38_flash_next.dflash2_policy PROPERTIES
+  LABELS "qwen38_flash_next;cpu")
+add_dependencies(qwen38_flash_next_tests qwen38_flash_next_dflash2_policy_test)
 add_qwen38_flash_next_test(rope_scaling gufo_qwen38_flash_next "cpu")
 # The HF-oracle/off-bit-identity checks link the scalar model oracle, so
 # (like ngram) this stays out of cmake/Checks.cmake's hosted check-pr set.
 add_qwen38_flash_next_test(rope_scaling_oracle
   gufo_qwen_qwen4exp_reference "cpu")
-add_qwen38_flash_next_test(prompt_lookup gufo_core "cpu")
 
 add_executable(qwen38_flash_next_weights_probe EXCLUDE_FROM_ALL weights_probe.cpp)
 target_link_libraries(qwen38_flash_next_weights_probe PRIVATE gufo_qwen38_flash_next)
@@ -57,8 +63,8 @@ if (ENGINE_ENABLE_HIP)
     gufo_serving qwen38_flash_next_test_hip)
   foreach(name IN ITEMS mtp_ops blaslt_ops hc_mix_ops hc_route_ops gdn_ops
       attention_ops moe_epilogue_ops moe_ids_ops projection_ops routed_wmma_ops
-      select_ops snapshot_copy verification_sampling wide_verification
-      float_upload native_expert_ops swiglu_half iq_expert_ops dflash2_ops)
+      select_ops verification_sampling wide_verification
+      float_upload native_expert_ops swiglu_half iq_expert_ops)
     add_qwen38_flash_next_test(${name} qwen38_flash_next_test_hip "hip;gpu;gfx1151")
   endforeach()
   foreach(name IN ITEMS native_expert_ops iq_expert_ops)

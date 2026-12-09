@@ -27,20 +27,6 @@ namespace {
 
 constexpr unsigned kThreads = 256;
 constexpr std::size_t kRoutedTileTokens = 16;
-constexpr std::uint32_t kHalfMagic = 0x64646464U;  // 1024.0 high bytes
-
-__device__ __forceinline__ void CodesToHalves(std::uint32_t codes,
-                                              __half2 magic, __half2 scale2,
-                                              __half2 bias2, __half2& lo,
-                                              __half2& hi) {
-  const std::uint32_t p0 =
-      __builtin_amdgcn_perm(codes, kHalfMagic, 0x01050004U);
-  const std::uint32_t p1 =
-      __builtin_amdgcn_perm(codes, kHalfMagic, 0x03070206U);
-  lo = __hfma2(__hadd2(__builtin_bit_cast(__half2, p0), magic), scale2, bias2);
-  hi = __hfma2(__hadd2(__builtin_bit_cast(__half2, p1), magic), scale2, bias2);
-}
-
 // The projection shapes of the known geometries (config.hpp), for the tuned
 // launch orders below; every other shape takes the generic tiles. All
 // known models share 4 hyper-connection streams, 16 GDN key heads of 128,
@@ -411,7 +397,7 @@ __global__ void HcMixEpilogueF16Kernel(const __half* xn, const float* gate,
 }
 
 /// One weight row of SmallGemmKernel on the calling wave.
-template<WeightType type, unsigned tokens, bool kWhole>
+template<WeightType type, unsigned tokens, bool kWhole, unsigned kWideSteps = 0>
 __device__ __forceinline__ void SmallGemmRow(const void* w, const float* x,
                                              float* out, std::uint32_t m,
                                              std::uint32_t k, std::uint32_t row,
@@ -421,7 +407,11 @@ __device__ __forceinline__ void SmallGemmRow(const void* w, const float* x,
   // A lane's steps are loaded kSteps at a time so their reads overlap (one
   // step at a time leaves a decode-sized projection latency-bound); the
   // steps still accumulate one after another, in order.
-  constexpr unsigned kSteps = kWhole || tokens <= 2 ? 4 : 2;
+  // kWideSteps: more steps in flight for wide decode projections (the
+  // products and their order are the same at any step count).
+  constexpr unsigned kSteps = kWideSteps != 0         ? kWideSteps
+                              : kWhole || tokens <= 2 ? 4
+                                                      : 2;
   const std::uint32_t stride = warpSize * 4;
   float acc[tokens] = {};
   for (std::uint32_t i_base = lane * 4; i_base < k; i_base += stride * kSteps) {
@@ -617,6 +607,44 @@ struct Q5_1Block {
 
 static_assert(sizeof(Q5_1Block) == 24, "block_q5_1 must be 24 bytes");
 
+/// block_q5_K: the Q4_K header, 32 high-bit bytes (bit s of byte j is the
+/// fifth bit of element j of K block s), then the Q4_K nibble layout.
+constexpr std::size_t kQ5KBlockBytes = 176;
+
+/// block_q6_K: 128 low-nibble bytes, 64 high-bit bytes, 16 int8 scales of 16
+/// elements each, then d (F16). K block b of a superblock (half n = b / 4,
+/// quarter q = b % 4) takes element l (0-31) from nibble q / 2 of
+/// ql[64 n + 32 (q % 2) + l] and bits 2q of qh[32 n + l], with scale
+/// 8 n + 2 q + l / 16; the value is d * scale * (code - 32).
+constexpr std::size_t kQ6KBlockBytes = 210;
+
+/// The 16 codes (0-63, one per byte) of elements 16 `part` + 0..15 of K
+/// block `b` of a Q6_K superblock.
+__device__ __forceinline__ void Q6KCodes(const std::uint8_t* sb, int b,
+                                         int part, std::uint32_t (&codes)[4]) {
+  const int n = b / 4;
+  const int q = b % 4;
+  std::uint32_t ql[4];
+  std::uint32_t qh[4];
+  __builtin_memcpy(ql, sb + 64 * n + 32 * (q % 2) + 16 * part, 16);
+  __builtin_memcpy(qh, sb + 128 + 32 * n + 16 * part, 16);
+  const unsigned lo_shift = 4U * static_cast<unsigned>(q / 2);
+  const unsigned hi_shift = 2U * static_cast<unsigned>(q);
+#pragma unroll
+  for (int i = 0; i < 4; ++i) {
+    codes[i] = ((ql[i] >> lo_shift) & 0x0F0F0F0FU) |
+               (((qh[i] >> hi_shift) & 0x03030303U) << 4U);
+  }
+}
+
+/// d * scale of 16-element group `g` (0-15) of a Q6_K superblock.
+__device__ __forceinline__ float Q6KScale(const std::uint8_t* sb, int g) {
+  const auto sc = static_cast<std::int8_t>(sb[192 + g]);
+  std::uint16_t d;
+  __builtin_memcpy(&d, sb + 208, 2);
+  return __half2float(__ushort_as_half(d)) * static_cast<float>(sc);
+}
+
 /// Publishes the block's writes, then counts its item done.
 __device__ __forceinline__ void FusedDone(unsigned* counter) {
   __threadfence();
@@ -642,6 +670,33 @@ __device__ __forceinline__ void FusedWait(unsigned* counter, unsigned count) {
 /// Zeroes a counter no other block of this launch uses any more.
 __device__ __forceinline__ void FusedClear(unsigned* counter) {
   __hip_atomic_store(counter, 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+}
+
+constexpr std::uint32_t kHalfMagic = 0x64646464U;  // 1024.0 high bytes
+
+/// Lane i receives lane i ^ 16's value (XorLane(v, 16)) without tying the
+/// result to v: every lane is active, so the instruction's old operand is
+/// never read and needs no copy of v.
+__device__ __forceinline__ std::uint32_t SwapHalves(std::uint32_t v) {
+  std::uint32_t old;
+  asm("" : "=v"(old));
+  return static_cast<std::uint32_t>(
+      __builtin_amdgcn_permlanex16(static_cast<int>(old), static_cast<int>(v),
+                                   0x76543210, 0xfedcba98, false, false));
+}
+
+/// Four halves from four code bytes: 1024 + q as F16, minus `magic` (1024,
+/// or 1152 for a signed byte carried as q + 128), then the affine.
+__device__ __forceinline__ void CodesToHalves(std::uint32_t codes,
+                                              __half2 magic, __half2 scale2,
+                                              __half2 bias2, __half2& lo,
+                                              __half2& hi) {
+  const std::uint32_t p0 =
+      __builtin_amdgcn_perm(codes, kHalfMagic, 0x01050004U);
+  const std::uint32_t p1 =
+      __builtin_amdgcn_perm(codes, kHalfMagic, 0x03070206U);
+  lo = __hfma2(__hadd2(__builtin_bit_cast(__half2, p0), magic), scale2, bias2);
+  hi = __hfma2(__hadd2(__builtin_bit_cast(__half2, p1), magic), scale2, bias2);
 }
 
 }  // namespace

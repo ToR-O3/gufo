@@ -4,7 +4,10 @@
 add_library(gufo_qwen_qwen4exp_engine_host STATIC EXCLUDE_FROM_ALL
   bench_yarn.cpp
   continuation_identity.cpp
-  continuation_layout.cpp)
+  continuation_layout.cpp
+  weight_source.cpp)
+set_target_properties(gufo_qwen_qwen4exp_engine_host PROPERTIES
+  POSITION_INDEPENDENT_CODE ON)
 target_include_directories(gufo_qwen_qwen4exp_engine_host PUBLIC
   ${PROJECT_SOURCE_DIR})
 target_link_libraries(gufo_qwen_qwen4exp_engine_host PUBLIC
@@ -23,6 +26,7 @@ set(QWEN4EXP_ENGINE_HIP_SOURCES
   rocm/kernels_attention.hip.cpp
   rocm/kernels_gdn.hip.cpp
   rocm/kernels_gemm.hip.cpp
+  rocm/kernels_small_gemm.hip.cpp
   rocm/kernels_moe.hip.cpp
   rocm/kernels_routed.hip.cpp
   rocm/w8a8_wave64.hip)
@@ -40,7 +44,6 @@ add_library(gufo_qwen_qwen4exp_engine STATIC EXCLUDE_FROM_ALL
   rocm/native_quant.cpp
   rocm/stages.cpp
   runner.cpp
-  weight_source.cpp
   ${QWEN4EXP_ENGINE_HIP_SOURCES})
 set_source_files_properties(${QWEN4EXP_ENGINE_HIP_SOURCES}
   TARGET_DIRECTORY gufo_qwen_qwen4exp_engine
@@ -65,6 +68,7 @@ target_include_directories(gufo_qwen_qwen4exp_engine SYSTEM PUBLIC
 target_include_directories(gufo_qwen_qwen4exp_engine PUBLIC
   ${PROJECT_SOURCE_DIR})
 target_link_libraries(gufo_qwen_qwen4exp_engine PUBLIC
+  gufo_platform
   gufo_qwen_qwen4exp_engine_host
   gufo_qwen_qwen4exp_kernels
   gufo_qwen_qwen4exp_mmq
