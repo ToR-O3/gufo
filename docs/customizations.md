@@ -50,7 +50,8 @@ Flash-Nextのモデル登録、形状、MTPコスト表はモデル拡張に置�
 | 読み込み | Gufoと同時にビルドする外部拡張で、Orcaの前半24層のIQ4_XS expertを扱う。 |
 | Prefill | gate/upをWMMA化してSwiGLUを融合し、FP16行をdownに渡す。GPUでexpertタイル一覧を作り、16行以下では小さいタイルを使う。 |
 | 分割時の出力 | 512トークンの分割を使用し、Q4_KとBF16 PLEの積和を固定順に揃える。 |
-| 測定 | OrcaとUnslothの先行実測はv0.40時点の記録。v0.41の検査範囲は版別の検証記録に示す。 |
+| 並列MTP検証 | OrcaのIQ4_XS gate/upを既存の外部FP32経路で実行する。Flash-Next向けのQ8_1を使う共有演算はOrcaのgate/upから外す。[実機比較](internal/reviews/v0410/README.ja.md#orcaの468並列mtpで出力が分岐した原因) |
+| 測定 | [v0.41の定例ベンチ](internal/reviews/v0410/benchmark/reports/v0410-qwen4-verified-20261210/report.ja.html)にOrca・Unslothのv0.40とv0.41の値を掲載する。 |
 
 [改修コミットと検査結果](internal/models/qwen4-35b-a3b/ORCA-INTEGRATION.ja.md) · [定例ベンチ](internal/models/qwen4-35b-a3b/benchmark-20261207/report.ja.html)
 
