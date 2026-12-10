@@ -114,8 +114,8 @@ and `src/families/`). Read them before adding or changing a crate.
   expected-result tests covering edge cases and documented differences.
   Keep C ABI and caller tests where integration matters.
 - Measure affected timing against main with the same toolchain and workload.
-- Rust is pinned by `rust-toolchain.toml` (1.88). Use no newer std or language
-  features. Run:
+- Rust is pinned by `rust-toolchain.toml`. Keep std and language features
+  compatible with the workspace MSRV in `Cargo.toml`. Run:
 
 ```sh
 cargo fmt --all --check

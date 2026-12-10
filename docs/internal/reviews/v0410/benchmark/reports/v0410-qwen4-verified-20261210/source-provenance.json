@@ -1,0 +1,82 @@
+{
+  "Flash-Next v0.40": {
+    "archive": "v0400-review-20261205",
+    "external_ple": "v0400-external-ple-fixed-20261205"
+  },
+  "Qwen4 v0.40": {
+    "archive": "qwen4-regular-20261207",
+    "revision": "35629cfcd8bb + ple-fix.patch"
+  },
+  "Flash-Next v0.41": {
+    "archive": "v0410-review-20261210",
+    "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b"
+  },
+  "Qwen4 v0.41": {
+    "orca": {
+      "parameters": {
+        "model": "/models/Qwen4-35B-A3B-abliterated-GGUF/Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+        "mode": "mtp",
+        "file_count": 1,
+        "family": "qwen4-35b-a3b"
+      },
+      "source": {
+        "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+        "dirty": true,
+        "binarySha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+        "patch": "orca-mtp-fix.diff"
+      },
+      "binary_sha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "official_configuration": "/study/official/qwen4-35b-a3b",
+      "repetitions": 3,
+      "loading": "POSIX_FADV_DONTNEED on target, active draft and selected PLE files, zero resident pages verified with mincore; Windows storage cache not reset",
+      "comparison": "Gufo model configuration comparison; no llama.cpp GPU speed sweep"
+    },
+    "unsloth": {
+      "parameters": {
+        "model": "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "mode": "mtp",
+        "file_count": 2,
+        "family": "qwen4-35b-a3b"
+      },
+      "source": {
+        "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+        "dirty": true,
+        "binarySha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+        "patch": "orca-mtp-fix.diff"
+      },
+      "binary_sha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "official_configuration": "/study/official/qwen4-35b-a3b",
+      "repetitions": 3,
+      "loading": "POSIX_FADV_DONTNEED on target, active draft and selected PLE files, zero resident pages verified with mincore; Windows storage cache not reset",
+      "comparison": "Gufo model configuration comparison; no llama.cpp GPU speed sweep"
+    }
+  },
+  "official": {
+    "qwen3.8-flash-next": {
+      "revision": "06aea4c2a05a199eb053e10a14ec6ee4b858673f",
+      "url": "https://github.com/gufo-org/gufo/blob/06aea4c2a05a199eb053e10a14ec6ee4b858673f/docs/internal/models/qwen3.8-flash-next/BENCHMARKS.md",
+      "files": {
+        "BENCHMARKS.md": "4e0e3090c268fa05cbe0f7655ebb56f8f308b02f97804b05be35c67f240c7133",
+        "QUALITY.md": "433dc30f430e13de30e8a7c8628057fb849f1657780d293db164f0264797842d",
+        "bench.json": "a8c70e48be58ff68e54651014030deb6298589e42fee0530e6463bd467cd9ff3",
+        "loading-gufo.json": "c223e906c09ace33ef77188cc34ab960dc4dbf2aeecda6ba0493b7188abddfc4",
+        "memory-gufo.json": "bc7d4b32b9e7bcf06d1efcd8e79b53e527126dd35b8fe9a746198881c70bb97d",
+        "model-identities.json": "62da03595f6f63289e4dd22efd961e4727b4621f178e780302c067b474b2bdce",
+        "multi-ar-gufo-ar.json": "e665b97f8ee58a49faecda9e0d0539b72b90f2f244c8d31a3715d19c1a3ca9ca",
+        "multi-mixed-gufo-mtp.json": "4a739b19a1dc1d6aea009252ef8875cd8b49facec89a3774c693a1c05d805a6d",
+        "multi-repetition-gufo-mtp.json": "e237ed4ee2175dde1680c2c6fb64d141b8f634d7537bee5a84a6e6f0f303b92e",
+        "single-ar-gufo.json": "ab8d8ca5607336cf3306ae0207fd069a818375e25d4aabc2821e043ab61aff2a",
+        "single-mtp-gufo.json": "727bd59966dce0601f6b23e1432e2d4ef8551a08ec103ae8096565249228bdaa",
+        "single-mtp-repetition-gufo.json": "2a78c8e63d4ae8f165029e0340763bb8a7444c10b74302d26cd78aa9a1dbfc8c"
+      }
+    },
+    "qwen4-35b-a3b": {
+      "revision": "06aea4c2a05a199eb053e10a14ec6ee4b858673f",
+      "url": "https://github.com/gufo-org/gufo/blob/06aea4c2a05a199eb053e10a14ec6ee4b858673f/docs/internal/models/qwen4-35b-a3b/BENCHMARKS.md",
+      "files": {
+        "BENCHMARKS.md": "3182a3ed974292bc7aa6ecbe8d25b3efeb668ef57650b6e27bd89193e3f9a1fc",
+        "QUALITY.md": "5f6d97115e77d8d3cd60ba9fc288bd2eb5c24e5309fa7d21dffbbc79046928ba"
+      }
+    }
+  }
+}

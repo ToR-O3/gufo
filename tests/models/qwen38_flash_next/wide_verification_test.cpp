@@ -240,6 +240,8 @@ struct DeviceModelTestAccess {
     std::unique_ptr<DeviceModel> m(new DeviceModel());
     DeviceModelTestAccess b{*m, 0x5EED};
     m->config_ = c;
+    const MixerHeads heads = MixerHeads::All(c);
+    m->trunk_heads_ = heads;
     m->token_embd_ = b.Q8(c.vocab_size, c.hidden_size, 1, 0.05F);
     m->output_ = b.Q8(c.vocab_size, c.hidden_size);
     m->output_bytes_ = std::size_t{c.vocab_size} * (c.hidden_size / 32 * 34);
@@ -247,6 +249,7 @@ struct DeviceModelTestAccess {
     for (std::uint32_t il = 0; il < c.num_layers; ++il) {
       DeviceLayer l;
       l.linear = c.IsLinearLayer(il);
+      l.heads = heads;
       l.hc_attn = b.Mixer(c, true, false);
       l.hc_ffn = b.Mixer(c, true, false);
       if (l.linear) {
@@ -274,6 +277,7 @@ struct DeviceModelTestAccess {
       m->layers_.push_back(l);
     }
     DeviceLayer& mtp = m->mtp_;
+    mtp.heads = heads;
     mtp.hc_attn = b.Mixer(c, true, true);
     mtp.hc_ffn = b.Mixer(c, true, true);
     b.Attention(c, mtp);
