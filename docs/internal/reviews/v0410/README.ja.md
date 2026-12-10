@@ -86,9 +86,9 @@ v0.41では思考と回答に同じ温度を明示した条件を追加した。
 
 Flash-Nextの内蔵PLE＋MTP、外部Q8_0 PLE＋MTP、内蔵PLE＋DFlash2 Q8_0と、更新済みのQwen4 Orca Mix-33G（`5096b5c5`）、Unsloth UD-Q4_K_XL（`3260a77d`）を各3回測定した。定例は温度0・思考オフ。思考0.93→回答0.60の単独・4並列は別表に収録した。公式値にはGufo v0.41.0タグで公開された両モデルの測定条件を付けた。
 
-- [定例ベンチマーク（Qwen4再計測・12列）](benchmark/reports/v0410-qwen4-verified-20261210/report.ja.html)
-- [修正前の定例ベンチマーク（HTML）](benchmark/reports/v0410-review-20261210/report.ja.html)
-- [全条件の集計と照合結果](benchmark/reports/v0410-review-20261210/summary.json) · [試験モデルの版とSHA-256](benchmark/reports/v0410-review-20261210/model-files.json) · [公式値の出典](benchmark/reports/v0410-review-20261210/official-provenance.json)
+- [定例ベンチマーク（Qwen4再計測・12列）](../../../reports/v0.41/benchmarks/v0410-qwen4-verified-20261210/report.ja.html)
+- [修正前の定例ベンチマーク（HTML）](../../../reports/v0.41/benchmarks/v0410-review-20261210/report.ja.html)
+- [全条件の集計と照合結果](../../../reports/v0.41/benchmarks/v0410-review-20261210/summary.json) · [試験モデルの版とSHA-256](../../../reports/v0.41/benchmarks/v0410-review-20261210/model-files.json) · [公式値の出典](../../../reports/v0.41/benchmarks/v0410-review-20261210/official-provenance.json)
 
 更新後のOrcaは、通常文の4・6・8並列MTPで単独ARとの一致が0/54件だった。ARの並列は63/63件一致した。Unslothは並列のAR・MTP通常文・MTP反復文で各63/63件一致した。Unsloth単独MTPの反復文は早期終了のため、4Kは有効2回、12Kは有効1回。128Kは再測定の3回を採用した。
 
@@ -114,4 +114,4 @@ v0.41の同一診断ビルドでこの分岐だけを切り替えると、4並�
 
 ### 修正後のQwen4定例ベンチマーク
 
-修正版v0.41でOrca Mix-33GとUnsloth UD-Q4_K_XLを各条件3回計測した。通常文MTPの4・6・8並列は両モデルとも単独ARと54/54件一致した。Unsloth単独MTPの反復文は4K・12K・128Kを再試行し、有効結果はそれぞれ2・1・3回。Flash-Next、v0.40、公式の値は保存済みの集計を掲載した。試験後に通常版Orcaを512K・4セッションへ戻し、HTTP生成を確認した。[12列のレポート](benchmark/reports/v0410-qwen4-verified-20261210/report.ja.html) · [再計測値と比較の出典](benchmark/reports/v0410-qwen4-verified-20261210/summary.json)
+修正版v0.41でOrca Mix-33GとUnsloth UD-Q4_K_XLを各条件3回計測した。通常文MTPの4・6・8並列は両モデルとも単独ARと54/54件一致した。Unsloth単独MTPの反復文は4K・12K・128Kを再試行し、有効結果はそれぞれ2・1・3回。Flash-Next、v0.40、公式の値は保存済みの集計を掲載した。試験後に通常版Orcaを512K・4セッションへ戻し、HTTP生成を確認した。[12列のレポート](../../../reports/v0.41/benchmarks/v0410-qwen4-verified-20261210/report.ja.html) · [再計測値と比較の出典](../../../reports/v0.41/benchmarks/v0410-qwen4-verified-20261210/summary.json)

@@ -36,7 +36,7 @@ details pre{max-height:32em;overflow:auto}
 <body><main>
 <h1>Gufo v0.39.0 定例ベンチマーク</h1>
 <p>ToR-O3 Qwen3.8-Flash-Next Ban32260（UD-IQ4_XS）、Strix Halo gfx1151、WSL・ROCm 10.1。セッション別GDNを含む製品 <code>c322dc7a</code> を各条件3回測定した。v0.36.0は11月25日の同一モデルの保存値。</p>
-<p>薄緑は今回の実測。右端は上流が2026年10月18日に別の量子化（UD-Q4_K_XL、fec4759d）で測定し、v0.39.0タグに掲載した値。<a href="../../runs/v0390-gdn-review-20261204/official-reference-provenance.json">上流資料の版と出典</a> · <a href="previous-v0360.ja.html">v0.36からの変化率と回答照合</a></p>
+<p>薄緑は今回の実測。右端は上流が2026年10月18日に別の量子化（UD-Q4_K_XL、fec4759d）で測定し、v0.39.0タグに掲載した値。<a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/official-reference-provenance.json">上流資料の版と出典</a> · <a href="previous-v0360.ja.html">v0.36からの変化率と回答照合</a></p>
 <p>8件同時・通常文では、内蔵PLEのARが94.52 → 95.97 tok/s（+1.5%）、DFlash2が47.15 → 46.26 tok/s（-1.9%）。 表に載せた単独測定で、同じ入力に対する版間の回答一致は192/192件。 同時利用の版間一致は504/504回答。</p>
 <p>† は3回のうち中央値から除外した測定、‡ は同じ入力の単独対照と回答が異なった条件。各数値にポインターを合わせると3回の個別値を確認できる。</p>
 <h2>単独利用：Prefill・TTFT・Decode</h2>
@@ -1199,7 +1199,7 @@ details pre{max-height:32em;overflow:auto}
 <tr><td>dflash2/multi-repetition/c1/ttft_ms</td><td>2</td><td>154.5625</td></tr>
 </tbody></table></div>
 <h2>測定環境と証跡</h2>
-<p>v0.39のDockerコンテナにパッチ適用済みのNix製品を読み取り専用でマウントし、3構成で同じ実行ファイルを使用した。<a href="../../runs/v0390-gdn-review-20261204/source.json">製品の版とSHA-256</a> · <a href="../../runs/v0390-gdn-review-20261204/model-identities.json">モデルの識別情報</a> · <a href="../../runs/v0390-gdn-review-20261204/telemetry-coverage.json">監視の間隔と網羅性</a></p>
+<p>v0.39のDockerコンテナにパッチ適用済みのNix製品を読み取り専用でマウントし、3構成で同じ実行ファイルを使用した。<a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/source.json">製品の版とSHA-256</a> · <a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/model-identities.json">モデルの識別情報</a> · <a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/telemetry-coverage.json">監視の間隔と網羅性</a></p>
 <p>システムメモリは連続サンプリングで観測。測定間隔・欠測は監視網羅性の記録に保存し、サンプル間のピークを保証しない。</p>
 <h2>未解決事項・検証指摘</h2>
 <div class="scroll"><table class="compact"><thead><tr><th>対象</th><th>内容</th></tr></thead><tbody>
@@ -1210,6 +1210,6 @@ details pre{max-height:32em;overflow:auto}
 <tr><td>通常版の復帰を含む停止時間</td><td>131.9 分</td></tr>
 </tbody></table></div>
 <p>通常起動確認：gufo version 0.36.0 (53a217c)。内蔵PLE＋DFlash2、2セッション、コンテキスト131072。測定前と同じコンテナ・起動引数で準備完了と短いHTTP生成を確認した。</p>
-<p><a href="../../runs/v0390-gdn-review-20261204/summary.json">全集計JSON</a> / <a href="../../runs/v0390-gdn-review-20261204/README.ja.md">同梱資料の一覧</a></p>
+<p><a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/summary.json">全集計JSON</a> / <a href="../../../../internal/reviews/v0390/benchmark/runs/v0390-gdn-review-20261204/README.ja.md">同梱資料の一覧</a></p>
 </main></body>
 </html>

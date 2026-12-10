@@ -10,8 +10,8 @@ v0.37の取り込み、定例ベンチ、性能調査、外部化検討の記録
 
 ## レポート
 
-- [定例ベンチ比較表（HTML）](benchmark/reports/v0370-review-20261127/report.ja.html)
-- [v0.36からの変化（HTML）](benchmark/reports/v0370-review-20261127/previous-v0360.ja.html)
+- [定例ベンチ比較表（HTML）](../../../reports/v0.37/benchmarks/v0370-review-20261127/report.ja.html)
+- [v0.36からの変化（HTML）](../../../reports/v0.37/benchmarks/v0370-review-20261127/previous-v0360.ja.html)
 
 HTMLはダウンロードしてブラウザーで開くと表として表示できます。数値と表の内容は元のレポートを維持しています。
 

@@ -19,8 +19,8 @@
 
 外部Q8_0 PLEの全欄を修正版の実測に更新した。定例ベンチと前回比較表は同じ集計を使う。[遅延の原因と修正前後の対照測定](external-ple-decode.ja.md)も参照できる。
 
-- [定例ベンチマーク（HTML）](benchmark/reports/v0400-review-20261205/report.ja.html)
-- [v0.39からの変化と回答照合（HTML）](benchmark/reports/v0400-review-20261205/previous-v0390.ja.html)
+- [定例ベンチマーク（HTML）](../../../reports/v0.40/benchmarks/v0400-review-20261205/report.ja.html)
+- [v0.39からの変化と回答照合（HTML）](../../../reports/v0.40/benchmarks/v0400-review-20261205/previous-v0390.ja.html)
 - [実行記録と計測データ](benchmark/runs/v0400-review-20261205/README.ja.md)、[実機検査の結果](qualification.json)
 
 外部PLE＋MTPの通常文・履歴なしは、修正前29.66から修正後42.35 tok/sに回復した。外部PLEの8件同時はv0.39との比較で84.83 → 86.54 tok/s（+2.0%）。8件同時・通常文では、内蔵PLEのARが95.97 → 93.94 tok/s（-2.1%）、DFlash2が46.26 → 99.47 tok/s（+115.0%）。 表に載せた単独測定で、同じ入力に対する版間の回答一致は190/192件。 同時利用の版間一致は504/504回答。
