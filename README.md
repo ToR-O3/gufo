@@ -10,8 +10,11 @@
 > - [ISTA-DASLab GSQ-RCO](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF) — **IQ3_S**
 > - [OrcaRouter Uncensored](https://huggingface.co/orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF) — **IQ4_XS**
 >
-> It also includes targeted optimizations for quantized inference, including prefill and reuse of intermediate results.\
-> Recent end-to-end validation focuses on Unsloth v3.1 IQ4_XS; validation coverage varies for the other variants.
+> This fork also supports the following **Qwen4-35B-A3B** GGUF variant:
+>
+> - [OrcaRouter Abliterated](https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF) — **[Mix-33G](https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF/blob/main/Qwen4-35B-A3B-abliterated-Mix-33G.gguf)**
+>
+> It also includes targeted optimizations for quantized inference, including prefill and reuse of intermediate results.
 >
 > Build this fork from source to use these additions. The upstream container images and benchmark figures referenced below describe upstream Gufo.
 
