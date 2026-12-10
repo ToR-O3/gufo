@@ -36,7 +36,7 @@ details pre{max-height:32em;overflow:auto}
 <body><main>
 <h1>Gufo v0.40.0 定例ベンチマーク</h1>
 <p>ToR-O3 Qwen3.8-Flash-Next Ban32260（UD-IQ4_XS）、Strix Halo gfx1151、WSL・ROCm 10.1。外部Q8 PLEは修正版 <code>0b7c70ce</code> の各条件3回。内蔵PLEとDFlash2は当初の <code>daf9a908</code> の保存実測。v0.39.0は12月4日の同一モデルの保存値。</p>
-<p>緑の背景はv0.40.0の実測値。右端は上流が2026年10月18日に別の量子化（UD-Q4_K_XL、fec4759d）で測定し、v0.40.0タグに掲載した値。<a href="../../runs/v0400-review-20261205/official-reference-provenance.json">上流資料の版と出典</a> · <a href="previous-v0390.ja.html">v0.39からの変化率と回答照合</a></p>
+<p>緑の背景はv0.40.0の実測値。右端は上流が2026年10月18日に別の量子化（UD-Q4_K_XL、fec4759d）で測定し、v0.40.0タグに掲載した値。<a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/official-reference-provenance.json">上流資料の版と出典</a> · <a href="previous-v0390.ja.html">v0.39からの変化率と回答照合</a></p>
 <p>上流の12月1日の別試験では、UD-Q4_K_XLとDFlash2 Q4_K_M、thinking on、8種類のチャット入力を使用した。8並列・300トークンのgreedy生成はMTP 90.3 tok/s、DFlash2 102.7 tok/s。<a href="https://github.com/gufo-org/gufo/blob/v0.40.0/docs/internal/models/qwen3.8-flash-next/BENCHMARKS.md">公式の条件と結果</a></p>
 <p>外部PLE＋MTPの通常文・履歴なしは、修正前29.66から修正後42.35 tok/sに回復した。外部PLEの8件同時はv0.39との比較で84.83 → 86.54 tok/s（+2.0%）。8件同時・通常文では、内蔵PLEのARが95.97 → 93.94 tok/s（-2.1%）、DFlash2が46.26 → 99.47 tok/s（+115.0%）。 表に載せた単独測定で、同じ入力に対する版間の回答一致は190/192件。 同時利用の版間一致は504/504回答。</p>
 <p>† は3回のうち中央値から除外した測定、‡ は同じ入力の単独対照と回答が異なった条件。各数値にポインターを合わせると3回の個別値を確認できる。</p>
@@ -1194,7 +1194,7 @@ details pre{max-height:32em;overflow:auto}
 <tr><td>dflash2/multi-repetition/c4/ttft_ms</td><td>1</td><td class="current">348.0578</td></tr>
 </tbody></table></div>
 <h2>測定環境と証跡</h2>
-<p>v0.40のNix製品を専用Dockerイメージに収め、外部PLEは <code>0b7c70ce</code>、内蔵PLEとDFlash2は <code>daf9a908</code> を使用した。<a href="../../runs/v0400-review-20261205/source.json">構成別の製品とSHA-256</a> · <a href="../../runs/v0400-review-20261205/model-identities.json">モデルの識別情報</a> · <a href="../../runs/v0400-review-20261205/telemetry-coverage.json">監視の間隔と網羅性</a> · <a href="../../runs/v0400-review-20261205/external-ple-update.json">修正版の追加測定・再利用の内訳</a></p>
+<p>v0.40のNix製品を専用Dockerイメージに収め、外部PLEは <code>0b7c70ce</code>、内蔵PLEとDFlash2は <code>daf9a908</code> を使用した。<a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/source.json">構成別の製品とSHA-256</a> · <a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/model-identities.json">モデルの識別情報</a> · <a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/telemetry-coverage.json">監視の間隔と網羅性</a> · <a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/external-ple-update.json">修正版の追加測定・再利用の内訳</a></p>
 <p>システムメモリは連続サンプリングで観測。測定間隔・欠測は監視網羅性の記録に保存し、サンプル間のピークを保証しない。</p>
 <h2>未解決事項・検証指摘</h2>
 <div class="scroll"><table class="compact"><thead><tr><th>対象</th><th>内容</th></tr></thead><tbody>
@@ -1206,6 +1206,6 @@ details pre{max-height:32em;overflow:auto}
 <tr><td>初回の通常版停止から復帰まで</td><td class="current">128.4 分</td></tr>
 </tbody></table></div>
 <p>通常起動確認：gufo version 0.39.0 (e454b3c)。内蔵PLE＋DFlash2、2セッション、コンテキスト131072。測定前と同じコンテナ・起動引数で準備完了と短いHTTP生成を確認した。</p>
-<p><a href="../../runs/v0400-review-20261205/summary.json">全集計JSON</a> / <a href="../../runs/v0400-review-20261205/README.ja.md">測定の実行記録</a></p>
+<p><a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/summary.json">全集計JSON</a> / <a href="../../../../internal/reviews/v0400/benchmark/runs/v0400-review-20261205/README.ja.md">測定の実行記録</a></p>
 </main></body>
 </html>

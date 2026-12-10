@@ -6,9 +6,9 @@
 
 ## レポート
 
-- [定例ベンチ比較表（HTML）](benchmark/reports/v0390-gdn-review-20261204/report.ja.html)
-- [v0.36からの変化（HTML）](benchmark/reports/v0390-gdn-review-20261204/previous-v0360.ja.html)
-- [GDN回避パッチ適用前後の8並列AR比較（HTML）](benchmark/reports/v0390-gdn-ar-c8-20261203/report.ja.html)
+- [定例ベンチ比較表（HTML）](../../../reports/v0.39/benchmarks/v0390-gdn-review-20261204/report.ja.html)
+- [v0.36からの変化（HTML）](../../../reports/v0.39/benchmarks/v0390-gdn-review-20261204/previous-v0360.ja.html)
+- [GDN回避パッチ適用前後の8並列AR比較（HTML）](../../../reports/v0.39/benchmarks/v0390-gdn-ar-c8-20261203/report.ja.html)
 
 12月4日の定例ベンチは3構成・各条件3回で、69項目を完走した。表に掲載した条件では、v0.36とv0.39の同一入力・同一モードの回答は単独192/192件、同時利用504/504件で一致した。単独のDFlash2とARの間では32K・128K履歴の各2回目に差が出た。v0.36でも同じ2条件で差が出ている。[定例ベンチの集計と測定条件](benchmark/runs/v0390-gdn-review-20261204/README.ja.md)
 
