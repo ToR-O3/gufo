@@ -139,6 +139,11 @@ std::optional<ServeResult> LaunchTextServer(ServeLaunchContext& context,
     Logger::Warn("trace", "event=trace_enabled path=" + config.trace_path +
                               " content=prompts,generated_text,replies");
   }
+  if (const auto temperature = config.sampling.thinking_temperature;
+      temperature && !(*temperature >= 0.0F && *temperature <= 2.0F)) {
+    std::cerr << "Error: --thinking-temperature must be between 0 and 2\n";
+    return ServeResult{.exit_code = 2};
+  }
   sampling::SamplingConfig validated_sampling;
   const bool sampling_valid = !ParseSamplingConfig(
       json::Value::object(), config.sampling, &validated_sampling);
@@ -280,6 +285,11 @@ std::optional<ServeResult> LaunchTextServer(ServeLaunchContext& context,
               << "\n";
     return ServeResult{.exit_code = 1};
   }
+  if (config.sampling.thinking_temperature &&
+      !backend->supports_phase_aware_sampling()) {
+    std::cerr << "Error: model does not support --thinking-temperature\n";
+    return ServeResult{.exit_code = 2};
+  }
   backend->set_model_ids(std::move(config.served_model_names));
   backend->set_served_artifact(config.model, config.served_version);
   backend->set_sampling_defaults(
@@ -308,6 +318,9 @@ std::optional<ServeResult> LaunchTextServer(ServeLaunchContext& context,
                << " repeat_last_n=" << effective_sampling.repeat_last_n
                << " frequency_penalty=" << effective_sampling.frequency_penalty
                << " presence_penalty=" << effective_sampling.presence_penalty;
+  if (effective_sampling.thinking_temperature)
+    sampling_log << " thinking_temperature="
+                 << *effective_sampling.thinking_temperature;
   Logger::Info("sampling", sampling_log.str());
   const char* speculation =
       speculative_config.backend == TextSpeculativeBackend::kDFlash ? "dflash2"

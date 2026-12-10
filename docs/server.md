@@ -82,7 +82,10 @@ override them.
 | Token budget | `reasoning_budget_tokens` | `reasoning_budget_tokens` | `thinking.budget_tokens` |
 
 On Qwen4 and Qwen3.8 Flash-Next, `thinking_temperature` applies during
-reasoning. A Chat Completions request can use `{"temperature": 0.6, "thinking_temperature": 0.93}`.
+reasoning. Start `gufo serve llm` with `--thinking-temperature 0.93 --temperature 0.60`
+to set separate defaults for reasoning and answers. A request can override
+either setting independently. Thinking-off requests use the answer temperature.
+For example, a Chat Completions request can use `{"temperature": 0.6, "thinking_temperature": 0.93}`.
 See the [reasoning reference](internal/server.md#reasoning-controls) for the boundary and defaults.
 
 Effort is one of `minimal`, `low`, `medium`, `high`, `xhigh` and `max`; it is an

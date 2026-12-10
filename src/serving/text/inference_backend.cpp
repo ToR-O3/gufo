@@ -410,6 +410,17 @@ bool InferenceBackend::supports_images() const {
 #endif
 }
 
+bool InferenceBackend::supports_phase_aware_sampling() const {
+#if defined(ENGINE_ENABLE_HIP)
+  const auto state = impl_->Snapshot();
+  return state != nullptr && state->scheduler->runner()
+                                 .Descriptor()
+                                 .capabilities.phase_aware_sampling;
+#else
+  return false;
+#endif
+}
+
 std::uint32_t InferenceBackend::max_context() const {
 #if defined(ENGINE_ENABLE_HIP)
   const auto state = impl_->Snapshot();

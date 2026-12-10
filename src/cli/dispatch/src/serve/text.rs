@@ -9,6 +9,7 @@ use crate::draft::MTP_MODEL_HELP;
 use crate::parser::{self, Kind, Parsed, Parser};
 use crate::provider::Declared;
 use crate::sampling::{GufoCliSampling, Sampling, SamplingOptions};
+use crate::values::{GufoCliFloat, float};
 
 /// Options left unset keep the C++ defaults; without
 /// `max_pending_requests_per_client`, the host uses `max_pending_requests`.
@@ -24,6 +25,7 @@ pub struct GufoCliServeLlm {
     pub enable_yarn: bool,
     pub max_tokens: GufoCliSigned,
     pub sampling: GufoCliSampling,
+    pub thinking_temperature: GufoCliFloat,
     /// `--think`.
     pub reasoning_mode: GufoCliString,
     pub reasoning_effort: GufoCliString,
@@ -68,6 +70,7 @@ pub(crate) struct Config {
     pub enable_yarn: bool,
     pub max_tokens: Option<i64>,
     pub sampling: Sampling,
+    pub thinking_temperature: Option<f32>,
     pub reasoning_mode: Option<Vec<u8>>,
     pub reasoning_effort: Option<Vec<u8>>,
     pub preserve_thinking: Option<Vec<u8>>,
@@ -115,6 +118,7 @@ impl Config {
             enable_yarn: self.enable_yarn,
             max_tokens: signed(self.max_tokens),
             sampling: self.sampling.ffi(),
+            thinking_temperature: float(self.thinking_temperature),
             reasoning_mode: string(&self.reasoning_mode),
             reasoning_effort: string(&self.reasoning_effort),
             preserve_thinking: string(&self.preserve_thinking),
@@ -160,6 +164,7 @@ pub(crate) struct Options {
     enable_yarn: usize,
     max_tokens: usize,
     sampling: SamplingOptions,
+    thinking_temperature: usize,
     think: usize,
     reasoning_effort: usize,
     preserve_thinking: usize,
@@ -251,6 +256,14 @@ native until it holds more than 262144 tokens",
             Kind::Int64,
         );
         let sampling = SamplingOptions::register(&mut add, SAMPLING, true, true);
+        let thinking_temperature = add(
+            b"",
+            b"--thinking-temperature",
+            b"T",
+            b"Default sampling temperature during reasoning (0 to 2; default: use --temperature)",
+            SAMPLING,
+            Kind::Float,
+        );
         let think = add(
             b"",
             b"--think",
@@ -446,6 +459,7 @@ snapshots and each disk read (default: 0 = auto, at most the disk budget and 1/8
             enable_yarn,
             max_tokens,
             sampling,
+            thinking_temperature,
             think,
             reasoning_effort,
             preserve_thinking,
@@ -499,6 +513,7 @@ impl Options {
             enable_yarn: parsed.flag(self.enable_yarn),
             max_tokens: parsed.int64(self.max_tokens),
             sampling: self.sampling.values(parsed),
+            thinking_temperature: parsed.float(self.thinking_temperature),
             reasoning_mode: parsed.bytes(self.think),
             reasoning_effort: parsed.bytes(self.reasoning_effort),
             preserve_thinking: parsed.bytes(self.preserve_thinking),

@@ -76,6 +76,8 @@ server::TextServeConfig TextOf(const GufoCliServeLlm& options) {
   text.enable_yarn = options.enable_yarn;
   Set(options.max_tokens, &text.max_tokens);
   SetSampling(options.sampling, &text.sampling, &text.sampling_supplied);
+  if (options.thinking_temperature.set)
+    text.sampling.thinking_temperature = options.thinking_temperature.value;
   Set(options.reasoning_mode, &text.reasoning_mode);
   Set(options.reasoning_effort, &text.reasoning_effort);
   Set(options.preserve_thinking, &text.preserve_thinking);
