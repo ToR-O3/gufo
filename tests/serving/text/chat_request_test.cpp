@@ -79,6 +79,7 @@ struct Setting {
   gufo::ReasoningOptions defaults;
   // Provider sampling defaults, one temperature per thinking mode.
   bool provider = false;
+  std::optional<float> thinking_temperature;
 };
 
 // One decode's environment and the calls it made.
@@ -100,6 +101,8 @@ struct Fixture {
       // The model supplies no control, so the provider's apply.
       environment.sampling_defaults.supplied = {};
     }
+    environment.sampling_defaults.sampling.thinking_temperature =
+        setting.thinking_temperature;
     environment.serves_model = [this](std::string_view name) {
       log.push_back("model:" + std::string(name));
       if (name == "throw")
@@ -407,6 +410,22 @@ const std::vector<Case>& ChatCases() {
        "  user content=hi\n"
        "  reasoning enabled=0 effort=3 preserve=0 budget=100\n"
        "  sampling t=0.75\n"
+       "log: model:m"},
+      {"chat: server thinking temperature with provider defaults",
+       ChatApi::kChat,
+       {.provider = true, .thinking_temperature = 0.93F},
+       User(R"("hi")") + "}",
+       "accepted model=m max=-\n"
+       "  user content=hi\n"
+       "  sampling t=0.25 think_t=0.93\n"
+       "log: model:m"},
+      {"chat: request overrides both temperature defaults",
+       ChatApi::kChat,
+       {.provider = true, .thinking_temperature = 0.93F},
+       User(R"("hi")") + R"(,"temperature":0.6,"thinking_temperature":0})",
+       "accepted model=m max=-\n"
+       "  user content=hi\n"
+       "  sampling t=0.6 think_t=0\n"
        "log: model:m"},
       {"chat: namespace tools",
        ChatApi::kChat,

@@ -109,6 +109,7 @@ public:
   [[nodiscard]] bool ready() const override;
   [[nodiscard]] bool device_lost() const override;
   [[nodiscard]] bool supports_images() const override;
+  [[nodiscard]] bool supports_phase_aware_sampling() const;
   [[nodiscard]] std::string model_path() const override;
   [[nodiscard]] std::string build_info() const override;
   [[nodiscard]] SamplingDefaults sampling_defaults() const override;

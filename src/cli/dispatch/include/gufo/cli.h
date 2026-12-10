@@ -228,6 +228,7 @@ typedef struct GufoCliServeLlm {
   bool enable_yarn;
   GufoCliSigned max_tokens;
   GufoCliSampling sampling;
+  GufoCliFloat thinking_temperature;
   GufoCliString reasoning_mode;
   GufoCliString reasoning_effort;
   GufoCliString preserve_thinking;

@@ -190,8 +190,10 @@ public:
 
     [[nodiscard]] sampling::SamplingConfig Resolve(
         std::optional<bool> thinking) const {
-      return sampling::ResolveTextSampling(provider, thinking, sampling,
-                                           supplied);
+      auto resolved =
+          sampling::ResolveTextSampling(provider, thinking, sampling, supplied);
+      resolved.thinking_temperature = sampling.thinking_temperature;
+      return resolved;
     }
   };
 
