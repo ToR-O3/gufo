@@ -936,8 +936,14 @@ bool Executor::MoeBatch(const DeviceLayer& l, const float* x, float* out,
     return true;
   }
   const auto type = l.ffn_gate_exps.type;
+  // Qwen4's external IQ4_XS projection uses FP32 activations. Keep that
+  // arithmetic when several sessions share a speculative verification pass.
+  const bool external_iq4 =
+      type == core::GgmlType::kIQ4_XS &&
+      l.ffn_gate_exps.cols == kQwen4_35B_A3BGeometry.hidden;
   const bool grouped_iq =
-      group_iq && c.num_experts_used <= 32 && l.ffn_up_exps.type == type &&
+      group_iq && !external_iq4 && c.num_experts_used <= 32 &&
+      l.ffn_up_exps.type == type &&
       (type == core::GgmlType::kIQ2_S || type == core::GgmlType::kIQ3_XXS ||
        type == core::GgmlType::kIQ4_XS);
   if (grouped_iq) {
