@@ -1,10 +1,13 @@
 #include "src/families/qwen/qwen4exp_model/weights.hpp"
 
+#include <algorithm>
 #include <gufo/ext/experimental/ggml_dequant.hpp>
 #include <gufo/ext/families/qwen/models/qwen4_35b_a3b/routed_iq4.hpp>
 #include <initializer_list>
 #include <string>
 #include <utility>
+
+#include "src/families/qwen/config/hadamard_metadata.hpp"
 
 namespace gufo::models::qwen4exp {
 namespace {
@@ -307,6 +310,9 @@ std::optional<ModelWeights> ModelWeights::Bind(const core::GgufReader& reader,
   Binder b{reader, error_msg};
   ModelWeights w;
   w.config = *config;
+  w.hadamard_folded = std::ranges::any_of(
+      qwen::kHadamardMetadataKeys,
+      [&](auto key) { return reader.FindMetadata(key) != nullptr; });
   const Config& c = w.config;
   const auto dense = {GgmlType::kQ8_0, GgmlType::kQ6_K, GgmlType::kBF16,
                       GgmlType::kF16,  GgmlType::kF32,  GgmlType::kIQ4_XS};
