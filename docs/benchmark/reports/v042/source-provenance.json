@@ -71,5 +71,12 @@
     }
   },
   "previousReport": "docs/reports/v0.41/benchmarks/v0410-qwen4-verified-20261210",
-  "previousSummarySha256": "e2a0c427f01e18c8303f388d5f6589821956d96664a19c0327bcf2a574f01af9"
+  "previousSummarySha256": "e2a0c427f01e18c8303f388d5f6589821956d96664a19c0327bcf2a574f01af9",
+  "qwen4ParallelAndTemperature": {
+    "revision": "53adda29f368e587675427d73819d8501af635a7",
+    "dirty": false,
+    "binarySha256": "1b869230dddb35b0aeef052e8e27fe960cc2df6ab118132aca4404257da148ee",
+    "build": "Release gfx1151, unchanged 33a68d10 toolchain and objects except batch.cpp, linked against the same runtime",
+    "runs": "v0420-gdn-20261217"
+  }
 }

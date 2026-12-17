@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Qwen4 並列生成の改修前後比較</title><style>
+:root{color-scheme:dark}
+body{background:#111923;color:#eaf0f7;font:15px/1.7 system-ui,"Yu Gothic",sans-serif;margin:auto;max-width:2200px;padding:24px}
+h1{font-size:28px}
+h2{color:#abd8ff;margin-top:38px}
+h3{margin-top:25px}
+.scroll{overflow:auto;border:1px solid #34465a;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid #34465a;text-align:right;white-space:nowrap}
+th{background:#213145;text-align:center}
+thead tr:first-child th:first-child,tbody th[scope="row"],.compact tbody td:first-child{text-align:left;position:sticky;left:0;background:#1a2838;z-index:1}
+th.current,td.current{background:#254839}
+.perf th[scope="colgroup"]{white-space:normal;min-width:146px}
+.scroll:focus-visible{outline:2px solid #7fb6d9;outline-offset:2px}
+.group-start{border-left:2px solid #5b718a}
+.perf,.compact{min-width:1100px}
+.good{color:#9cd8c0}
+.lower,.warning{color:#f1c88a}
+.muted,.note{color:#b9c7d8}
+small{display:block;font-size:12px}
+.callout{border-left:4px solid #7fb6d9;background:#1d2c3d;padding:12px 16px}
+a{color:#9dd9ff}
+p{max-width:1600px}
+details{margin:20px 0}
+summary{cursor:pointer;color:#b4d9ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:30px;color:#b9c7d8}
+.summary{max-width:1100px}
+details pre{max-height:32em;overflow:auto}
+
+body{max-width:1280px;padding:clamp(12px,2.4vw,34px);text-rendering:optimizeLegibility}
+h1{font-weight:720;line-height:1.45;margin:14px 0 8px}h2{font-size:22px}h3{font-size:18px}
+nav{display:flex;flex-wrap:wrap;gap:10px 24px;font-size:14px;margin:18px 0}
+nav a{text-underline-offset:4px}
+.kicker{letter-spacing:.09em;font-weight:bold;font-size:13px;color:#9cd8c0}
+code{color:#bfe0ff;overflow-wrap:anywhere} td{font-variant-numeric:tabular-nums}
+.side thead th{font-weight:650}.side th:nth-child(2),.side td:nth-child(2){border-left:1px solid #34465a}
+.side td small{color:#ccdded;margin-top:2px}.callout{max-width:1100px}
+tbody tr:hover td{box-shadow:inset 0 0 0 9999px #ffffff08}
+#checks{max-width:1100px}#checks th:first-child,#checks td:first-child{text-align:left}
+#checks td{white-space:normal;min-width:8em}#checks td:last-child{text-align:left}
+@media(max-width:720px){h1{font-size:23px}td,th{padding:9px 10px}h2{font-size:19px}}
+@media print{body{max-width:none;padding:0;font-size:11pt}h2,h3{break-after:avoid}.scroll{overflow:visible}table{font-size:8pt}td,th{padding:4px 5px}tr{break-inside:avoid}*{print-color-adjust:exact}nav{display:none}}
+</style></head>
+<body><div class="kicker">GUFO　/　v0.42.0　　2026.12.17　　AMD Strix Halo · ROCm 10.1</div>
+<h1>Qwen4 並列生成の改修前後比較</h1>
+<p>同じv0.42の中で、通常生成時のGDNを一括処理した版（33a68d10）と、セッション別に処理する版（53adda29）を比較しました。緑は改修後です。</p>
+<nav><a href="#orca">Orca</a><a href="#unsloth">Unsloth</a><a href="#phase">温度切り替え</a><a href="#draft">MTPの採用数</a><a href="gdn-verification.ja.html">検証記録</a><a href="gdn-measurements.json">計測データ</a></nav>
+<p class="callout">同じ入力に対する単独ARとの本文一致は、2モデル合計で <b>376/378 → 378/378件</b> でした。温度切り替えの30件は別に集計しています。</p>
+<ul><li><strong>Orca Mix-33G</strong>　AR 6並列の一致は 17/18 → 18/18 件。全体速度は 143.67 → 137.90 tok/s（-4.0%）。MTP通常文の8並列は 151.11 → 148.78 tok/s（-1.5%）。</li><li><strong>Unsloth UD-Q4_K_XL</strong>　AR 2並列の一致は 5/6 → 6/6 件。全体速度は 76.79 → 75.83 tok/s（-1.3%）。MTP通常文の8並列は 148.67 → 142.42 tok/s（-4.2%）。</li></ul>
+<p class="note">各条件3回。主値は外れ値処理後の中央値、小字は全3回の平均 ± 標本標準偏差です。各主値にポインターを合わせると3回分の値を確認できます。速度変化は改修前比、時間差は改修後から改修前を引いた値です。速度は高いほど、TTFTは短いほど良好です。</p>
+<p><strong>低下が最も大きい条件</strong>　OrcaのMTP通常文・2並列は 100.19 → 88.95 tok/s（-11.2%）。3回の値は改修前が95.39、101.23、100.19 tok/s、改修後が89.19、88.95、88.37 tok/sでした。両方とも本文は6/6件一致し、速度の外れ値除外はありません。測定時間帯とドラフトの採用状況も異なるため、低下の原因はこの比較だけでは特定できません。</p>
+<h2 id="orca">Orca Mix-33G</h2>
+<p>各要求128トークン。TTFTは要求開始から最初のトークンまで、全体速度は全員の生成トークン数を最初の要求開始から最後の完了までの秒数で割った値です。</p>
+<h3>AR　62/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 52.14　2回目 53.64　3回目 53.19">53.19</span><small>52.99 ± 0.77</small></td>
+<td class=""><span title="1回目 0.090　2回目 0.048　3回目 0.066">0.066</span><small>0.068 ± 0.021</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 51.30　2回目 53.93　3回目 53.89">53.89</span><small>53.04 ± 1.51</small></td>
+<td class="current"><span title="1回目 0.115　2回目 0.044　3回目 0.061">0.061</span><small>0.074 ± 0.037</small></td>
+<td class="current">3/3</td>
+<td>+1.3%</td><td>-5.0</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 78.41　2回目 79.32　3回目 78.76">78.76</span><small>78.83 ± 0.46</small></td>
+<td class=""><span title="1回目 0.110　2回目 0.105　3回目 0.107">0.107</span><small>0.108 ± 0.003</small></td>
+<td class="">6/6</td>
+<td class="current"><span title="1回目 78.01　2回目 78.58　3回目 78.75">78.58</span><small>78.45 ± 0.39</small></td>
+<td class="current"><span title="1回目 0.106　2回目 0.104　3回目 0.100">0.104</span><small>0.103 ± 0.003</small></td>
+<td class="current">6/6</td>
+<td>-0.2%</td><td>-3.6</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 119.73　2回目 123.21　3回目 119.45">119.73</span><small>120.80 ± 2.10</small></td>
+<td class=""><span title="1回目 0.184　2回目 0.156　3回目 0.175">0.175</span><small>0.171 ± 0.014</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 115.02　2回目 113.89　3回目 113.82">113.89</span><small>114.25 ± 0.67</small></td>
+<td class="current"><span title="1回目 0.184（主値から除外）　2回目 0.166　3回目 0.165">0.166</span><small>0.172 ± 0.010</small></td>
+<td class="current">12/12</td>
+<td>-4.9%</td><td>-8.9</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 144.11　2回目 143.67　3回目 143.52">143.67</span><small>143.77 ± 0.31</small></td>
+<td class=""><span title="1回目 0.267　2回目 0.257　3回目 0.248">0.257</span><small>0.257 ± 0.010</small></td>
+<td class="">17/18</td>
+<td class="current"><span title="1回目 137.90　2回目 139.00　3回目 135.90">137.90</span><small>137.60 ± 1.57</small></td>
+<td class="current"><span title="1回目 0.254　2回目 0.242　3回目 0.241">0.242</span><small>0.246 ± 0.007</small></td>
+<td class="current">18/18</td>
+<td>-4.0%</td><td>-14.8</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 159.47　2回目 157.94　3回目 157.02">157.94</span><small>158.14 ± 1.24</small></td>
+<td class=""><span title="1回目 0.352　2回目 0.348　3回目 0.319">0.348</span><small>0.340 ± 0.018</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 153.13　2回目 149.77　3回目 150.70">150.70</span><small>151.20 ± 1.74</small></td>
+<td class="current"><span title="1回目 0.328　2回目 0.322　3回目 0.320">0.322</span><small>0.323 ± 0.004</small></td>
+<td class="current">24/24</td>
+<td>-4.6%</td><td>-26.2</td></tr>
+</tbody></table></div>
+<h3>MTP 通常文　63/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 72.98　2回目 80.19　3回目 80.08">80.08</span><small>77.75 ± 4.13</small></td>
+<td class=""><span title="1回目 0.104　2回目 0.050　3回目 0.071">0.071</span><small>0.075 ± 0.028</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 72.98（主値から除外）　2回目 81.28　3回目 81.72">81.50</span><small>78.66 ± 4.92</small></td>
+<td class="current"><span title="1回目 0.102　2回目 0.044　3回目 0.067">0.067</span><small>0.071 ± 0.029</small></td>
+<td class="current">3/3</td>
+<td>+1.8%</td><td>-4.6</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 95.39　2回目 101.23　3回目 100.19">100.19</span><small>98.94 ± 3.12</small></td>
+<td class=""><span title="1回目 0.122（主値から除外）　2回目 0.108　3回目 0.109">0.108</span><small>0.113 ± 0.008</small></td>
+<td class="">6/6</td>
+<td class="current"><span title="1回目 89.19　2回目 88.95　3回目 88.37">88.95</span><small>88.84 ± 0.42</small></td>
+<td class="current"><span title="1回目 0.135　2回目 0.118　3回目 0.113">0.118</span><small>0.122 ± 0.012</small></td>
+<td class="current">6/6</td>
+<td>-11.2%</td><td>+9.5</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 133.26　2回目 132.69　3回目 133.36">133.26</span><small>133.11 ± 0.36</small></td>
+<td class=""><span title="1回目 0.198　2回目 0.182　3回目 0.186">0.186</span><small>0.189 ± 0.008</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 124.66　2回目 126.55　3回目 127.01">126.55</span><small>126.08 ± 1.25</small></td>
+<td class="current"><span title="1回目 0.196　2回目 0.193　3回目 0.196">0.196</span><small>0.195 ± 0.002</small></td>
+<td class="current">12/12</td>
+<td>-5.0%</td><td>+9.4</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 139.36　2回目 138.51　3回目 139.69">139.36</span><small>139.19 ± 0.61</small></td>
+<td class=""><span title="1回目 0.275　2回目 0.280　3回目 0.267">0.275</span><small>0.274 ± 0.007</small></td>
+<td class="">18/18</td>
+<td class="current"><span title="1回目 133.19　2回目 133.89　3回目 132.46">133.19</span><small>133.18 ± 0.71</small></td>
+<td class="current"><span title="1回目 0.276　2回目 0.270　3回目 0.272">0.272</span><small>0.273 ± 0.003</small></td>
+<td class="current">18/18</td>
+<td>-4.4%</td><td>-2.4</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 148.70　2回目 151.11　3回目 153.50">151.11</span><small>151.10 ± 2.40</small></td>
+<td class=""><span title="1回目 0.365　2回目 0.360　3回目 0.353">0.360</span><small>0.359 ± 0.006</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 148.83　2回目 148.78　3回目 146.55">148.78</span><small>148.05 ± 1.30</small></td>
+<td class="current"><span title="1回目 0.393　2回目 0.310　3回目 0.324">0.324</span><small>0.342 ± 0.044</small></td>
+<td class="current">24/24</td>
+<td>-1.5%</td><td>-36.3</td></tr>
+</tbody></table></div>
+<h3>MTP 反復文　63/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 133.13　2回目 142.93　3回目 143.76">142.93</span><small>139.94 ± 5.91</small></td>
+<td class=""><span title="1回目 0.087　2回目 0.049　3回目 0.073">0.073</span><small>0.070 ± 0.019</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 131.88（主値から除外）　2回目 148.62　3回目 149.87">149.25</span><small>143.46 ± 10.05</small></td>
+<td class="current"><span title="1回目 0.106　2回目 0.042　3回目 0.058">0.058</span><small>0.069 ± 0.033</small></td>
+<td class="current">3/3</td>
+<td>+4.4%</td><td>-15.2</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 168.70　2回目 176.17　3回目 174.23">174.23</span><small>173.03 ± 3.88</small></td>
+<td class=""><span title="1回目 0.124　2回目 0.111　3回目 0.107">0.111</span><small>0.114 ± 0.009</small></td>
+<td class="">6/6</td>
+<td class="current"><span title="1回目 168.99　2回目 172.11　3回目 176.02">172.11</span><small>172.37 ± 3.53</small></td>
+<td class="current"><span title="1回目 0.102　2回目 0.106　3回目 0.101">0.102</span><small>0.103 ± 0.003</small></td>
+<td class="current">6/6</td>
+<td>-1.2%</td><td>-8.8</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 200.13　2回目 203.61　3回目 198.23">200.13</span><small>200.66 ± 2.73</small></td>
+<td class=""><span title="1回目 0.200　2回目 0.186　3回目 0.203">0.200</span><small>0.197 ± 0.009</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 198.99　2回目 204.88　3回目 213.70">204.88</span><small>205.86 ± 7.41</small></td>
+<td class="current"><span title="1回目 0.188　2回目 0.178　3回目 0.181">0.181</span><small>0.183 ± 0.005</small></td>
+<td class="current">12/12</td>
+<td>+2.4%</td><td>-19.3</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 205.01　2回目 211.15　3回目 216.35">211.15</span><small>210.84 ± 5.68</small></td>
+<td class=""><span title="1回目 0.302（主値から除外）　2回目 0.271　3回目 0.266">0.269</span><small>0.280 ± 0.019</small></td>
+<td class="">18/18</td>
+<td class="current"><span title="1回目 210.13　2回目 223.08　3回目 207.63">210.13</span><small>213.61 ± 8.29</small></td>
+<td class="current"><span title="1回目 0.261　2回目 0.254　3回目 0.252">0.254</span><small>0.256 ± 0.005</small></td>
+<td class="current">18/18</td>
+<td>-0.5%</td><td>-14.4</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 221.69　2回目 223.31　3回目 228.91">223.31</span><small>224.64 ± 3.79</small></td>
+<td class=""><span title="1回目 0.348　2回目 0.342　3回目 0.340">0.342</span><small>0.344 ± 0.004</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 218.72　2回目 226.57　3回目 223.91">223.91</span><small>223.07 ± 3.99</small></td>
+<td class="current"><span title="1回目 0.338　2回目 0.322　3回目 0.280">0.322</span><small>0.313 ± 0.030</small></td>
+<td class="current">24/24</td>
+<td>+0.3%</td><td>-20.0</td></tr>
+</tbody></table></div>
+<p>8並列のARは 157.94 → 150.70 tok/s（-4.6%）。反復文は過去の文章を候補として利用できるため、通常文とは採用数が異なります。</p>
+<h2 id="unsloth">Unsloth UD-Q4_K_XL</h2>
+<p>各要求128トークン。TTFTは要求開始から最初のトークンまで、全体速度は全員の生成トークン数を最初の要求開始から最後の完了までの秒数で割った値です。</p>
+<h3>AR　62/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 50.98　2回目 53.07　3回目 52.56">52.56</span><small>52.20 ± 1.09</small></td>
+<td class=""><span title="1回目 0.089　2回目 0.045　3回目 0.062">0.062</span><small>0.065 ± 0.022</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 50.75　2回目 53.78　3回目 53.09">53.09</span><small>52.54 ± 1.59</small></td>
+<td class="current"><span title="1回目 0.105　2回目 0.047　3回目 0.061">0.061</span><small>0.071 ± 0.030</small></td>
+<td class="current">3/3</td>
+<td>+1.0%</td><td>-1.2</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 76.79　2回目 76.75　3回目 77.36">76.79</span><small>76.96 ± 0.34</small></td>
+<td class=""><span title="1回目 0.105　2回目 0.097　3回目 0.097">0.097</span><small>0.099 ± 0.005</small></td>
+<td class="">5/6</td>
+<td class="current"><span title="1回目 75.83　2回目 74.42　3回目 76.09">75.83</span><small>75.45 ± 0.90</small></td>
+<td class="current"><span title="1回目 0.111（主値から除外）　2回目 0.095　3回目 0.096">0.095</span><small>0.101 ± 0.009</small></td>
+<td class="current">6/6</td>
+<td>-1.3%</td><td>-1.2</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 121.58　2回目 122.07　3回目 121.63">121.63</span><small>121.76 ± 0.27</small></td>
+<td class=""><span title="1回目 0.184　2回目 0.176　3回目 0.168">0.176</span><small>0.176 ± 0.008</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 116.97　2回目 117.89　3回目 117.10">117.10</span><small>117.32 ± 0.50</small></td>
+<td class="current"><span title="1回目 0.177　2回目 0.163　3回目 0.172">0.172</span><small>0.171 ± 0.007</small></td>
+<td class="current">12/12</td>
+<td>-3.7%</td><td>-4.2</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 143.82　2回目 141.79　3回目 145.02">143.82</span><small>143.54 ± 1.63</small></td>
+<td class=""><span title="1回目 0.248　2回目 0.245　3回目 0.239">0.245</span><small>0.244 ± 0.004</small></td>
+<td class="">18/18</td>
+<td class="current"><span title="1回目 142.69　2回目 142.35　3回目 143.80">142.69</span><small>142.95 ± 0.76</small></td>
+<td class="current"><span title="1回目 0.249　2回目 0.246　3回目 0.232">0.246</span><small>0.242 ± 0.009</small></td>
+<td class="current">18/18</td>
+<td>-0.8%</td><td>+1.2</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 163.97　2回目 156.34　3回目 160.57">160.57</span><small>160.29 ± 3.82</small></td>
+<td class=""><span title="1回目 0.345　2回目 0.313　3回目 0.322">0.322</span><small>0.327 ± 0.017</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 158.69　2回目 152.25　3回目 153.38">153.38</span><small>154.77 ± 3.44</small></td>
+<td class="current"><span title="1回目 0.303　2回目 0.303　3回目 0.311">0.303</span><small>0.306 ± 0.005</small></td>
+<td class="current">24/24</td>
+<td>-4.5%</td><td>-18.3</td></tr>
+</tbody></table></div>
+<h3>MTP 通常文　63/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 58.50　2回目 64.20　3回目 63.74">63.74</span><small>62.15 ± 3.16</small></td>
+<td class=""><span title="1回目 0.119　2回目 0.046　3回目 0.068">0.068</span><small>0.078 ± 0.038</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 59.14　2回目 64.92　3回目 64.42">64.42</span><small>62.83 ± 3.20</small></td>
+<td class="current"><span title="1回目 0.094　2回目 0.045　3回目 0.068">0.068</span><small>0.069 ± 0.024</small></td>
+<td class="current">3/3</td>
+<td>+1.1%</td><td>+0.0</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 88.34　2回目 88.31　3回目 89.78">88.34</span><small>88.81 ± 0.84</small></td>
+<td class=""><span title="1回目 0.116　2回目 0.104　3回目 0.107">0.107</span><small>0.109 ± 0.006</small></td>
+<td class="">6/6</td>
+<td class="current"><span title="1回目 87.00　2回目 88.13　3回目 92.20">88.13</span><small>89.11 ± 2.74</small></td>
+<td class="current"><span title="1回目 0.114　2回目 0.101　3回目 0.088">0.101</span><small>0.101 ± 0.013</small></td>
+<td class="current">6/6</td>
+<td>-0.2%</td><td>-5.7</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 122.48　2回目 122.65　3回目 121.85">122.48</span><small>122.32 ± 0.42</small></td>
+<td class=""><span title="1回目 0.184　2回目 0.179　3回目 0.184">0.184</span><small>0.182 ± 0.003</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 117.18　2回目 119.08　3回目 118.35">118.35</span><small>118.20 ± 0.96</small></td>
+<td class="current"><span title="1回目 0.191　2回目 0.189　3回目 0.178">0.189</span><small>0.186 ± 0.007</small></td>
+<td class="current">12/12</td>
+<td>-3.4%</td><td>+5.1</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 128.21　2回目 129.49　3回目 130.72">129.49</span><small>129.47 ± 1.26</small></td>
+<td class=""><span title="1回目 0.277　2回目 0.259　3回目 0.251">0.259</span><small>0.262 ± 0.013</small></td>
+<td class="">18/18</td>
+<td class="current"><span title="1回目 122.73　2回目 126.35　3回目 124.94">124.94</span><small>124.67 ± 1.82</small></td>
+<td class="current"><span title="1回目 0.264　2回目 0.250　3回目 0.263">0.263</span><small>0.259 ± 0.008</small></td>
+<td class="current">18/18</td>
+<td>-3.5%</td><td>+3.4</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 144.30　2回目 149.24　3回目 148.67">148.67</span><small>147.40 ± 2.70</small></td>
+<td class=""><span title="1回目 0.356　2回目 0.338　3回目 0.317">0.338</span><small>0.337 ± 0.020</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 141.54　2回目 142.42　3回目 145.12">142.42</span><small>143.03 ± 1.87</small></td>
+<td class="current"><span title="1回目 0.332　2回目 0.284　3回目 0.312">0.312</span><small>0.310 ± 0.024</small></td>
+<td class="current">24/24</td>
+<td>-4.2%</td><td>-25.9</td></tr>
+</tbody></table></div>
+<h3>MTP 反復文　63/63 → 63/63件一致</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">TTFT（秒）</th>
+<th class="">本文一致</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">TTFT（秒）</th>
+<th class="current">本文一致</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 166.45　2回目 180.88　3回目 182.03">180.88</span><small>176.45 ± 8.68</small></td>
+<td class=""><span title="1回目 0.107　2回目 0.046　3回目 0.068">0.068</span><small>0.074 ± 0.031</small></td>
+<td class="">3/3</td>
+<td class="current"><span title="1回目 170.11　2回目 181.70　3回目 189.59">181.70</span><small>180.47 ± 9.80</small></td>
+<td class="current"><span title="1回目 0.093　2回目 0.048　3回目 0.062">0.062</span><small>0.068 ± 0.023</small></td>
+<td class="current">3/3</td>
+<td>+0.5%</td><td>-6.6</td></tr>
+<tr><th scope="row">2</th>
+<td class=""><span title="1回目 199.65　2回目 216.29　3回目 215.34">215.34</span><small>210.42 ± 9.35</small></td>
+<td class=""><span title="1回目 0.118　2回目 0.101　3回目 0.109">0.109</span><small>0.109 ± 0.009</small></td>
+<td class="">6/6</td>
+<td class="current"><span title="1回目 200.88　2回目 215.95　3回目 215.55">215.55</span><small>210.80 ± 8.59</small></td>
+<td class="current"><span title="1回目 0.112　2回目 0.097　3回目 0.104">0.104</span><small>0.104 ± 0.008</small></td>
+<td class="current">6/6</td>
+<td>+0.1%</td><td>-4.8</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 254.82　2回目 260.16　3回目 262.26">260.16</span><small>259.08 ± 3.83</small></td>
+<td class=""><span title="1回目 0.187　2回目 0.182　3回目 0.187">0.187</span><small>0.185 ± 0.003</small></td>
+<td class="">12/12</td>
+<td class="current"><span title="1回目 255.93　2回目 263.55　3回目 264.48">263.55</span><small>261.32 ± 4.69</small></td>
+<td class="current"><span title="1回目 0.196　2回目 0.184　3回目 0.184">0.184</span><small>0.188 ± 0.007</small></td>
+<td class="current">12/12</td>
+<td>+1.3%</td><td>-3.1</td></tr>
+<tr><th scope="row">6</th>
+<td class=""><span title="1回目 271.24　2回目 279.43　3回目 282.21">279.43</span><small>277.63 ± 5.70</small></td>
+<td class=""><span title="1回目 0.274　2回目 0.252　3回目 0.255">0.255</span><small>0.260 ± 0.012</small></td>
+<td class="">18/18</td>
+<td class="current"><span title="1回目 270.41　2回目 275.07　3回目 276.41">275.07</span><small>273.96 ± 3.15</small></td>
+<td class="current"><span title="1回目 0.257　2回目 0.247　3回目 0.259">0.257</span><small>0.254 ± 0.007</small></td>
+<td class="current">18/18</td>
+<td>-1.6%</td><td>+1.9</td></tr>
+<tr><th scope="row">8</th>
+<td class=""><span title="1回目 284.94　2回目 302.30　3回目 306.17">302.30</span><small>297.80 ± 11.30</small></td>
+<td class=""><span title="1回目 0.350　2回目 0.341　3回目 0.300">0.341</span><small>0.331 ± 0.026</small></td>
+<td class="">24/24</td>
+<td class="current"><span title="1回目 284.62　2回目 296.36　3回目 303.28">296.36</span><small>294.75 ± 9.43</small></td>
+<td class="current"><span title="1回目 0.328　2回目 0.330　3回目 0.287（主値から除外）">0.329</span><small>0.315 ± 0.025</small></td>
+<td class="current">24/24</td>
+<td>-2.0%</td><td>-11.8</td></tr>
+</tbody></table></div>
+<p>8並列のARは 160.57 → 153.38 tok/s（-4.5%）。反復文は過去の文章を候補として利用できるため、通常文とは採用数が異なります。</p>
+<h2 id="phase">思考0.93 → 回答0.60</h2><p>同じ日本語の質問とseedを使用し、思考予算24トークン、出力上限128トークンで測定しました。回答TTFTには思考時間を含めています。採用数と提案数は3回の合計です。</p>
+<h3>Orca Mix-33G</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">回答TTFT（秒）</th>
+<th class="">採用 / 提案</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">回答TTFT（秒）</th>
+<th class="current">採用 / 提案</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 60.63　2回目 57.75　3回目 56.51">57.75</span><small>58.30 ± 2.12</small></td>
+<td class=""><span title="1回目 0.569　2回目 0.488　3回目 0.535">0.535</span><small>0.531 ± 0.041</small></td>
+<td class="">177 / 349<small>50.7%</small></td>
+<td class="current"><span title="1回目 61.45　2回目 64.91　3回目 64.56">64.56</span><small>63.64 ± 1.90</small></td>
+<td class="current"><span title="1回目 0.559　2回目 0.479　3回目 0.494">0.494</span><small>0.511 ± 0.042</small></td>
+<td class="current">177 / 349<small>50.7%</small></td>
+<td>+11.8%</td><td>-41.7</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 78.60　2回目 81.93　3回目 85.76">81.93</span><small>82.10 ± 3.58</small></td>
+<td class=""><span title="1回目 1.750　2回目 1.580　3回目 1.671">1.671</span><small>1.667 ± 0.085</small></td>
+<td class="">654 / 1,271<small>51.5%</small></td>
+<td class="current"><span title="1回目 75.11　2回目 89.66　3回目 92.65">89.66</span><small>85.81 ± 9.39</small></td>
+<td class="current"><span title="1回目 1.865　2回目 1.519　3回目 1.607">1.607</span><small>1.664 ± 0.180</small></td>
+<td class="current">654 / 1,271<small>51.5%</small></td>
+<td>+9.4%</td><td>-64.2</td></tr>
+</tbody></table></div>
+<h3>Unsloth UD-Q4_K_XL</h3>
+<div class="scroll" tabindex="0"><table class="side"><thead><tr><th rowspan="2">並列数</th><th colspan="3">改修前</th><th class="current" colspan="3">改修後</th><th rowspan="2">速度変化</th><th rowspan="2">時間差<br>（ms）</th></tr><tr>
+<th class="">全体（tok/s）</th>
+<th class="">回答TTFT（秒）</th>
+<th class="">採用 / 提案</th>
+<th class="current">全体（tok/s）</th>
+<th class="current">回答TTFT（秒）</th>
+<th class="current">採用 / 提案</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th>
+<td class=""><span title="1回目 46.47　2回目 52.63　3回目 48.79">48.79</span><small>49.30 ± 3.11</small></td>
+<td class=""><span title="1回目 0.591　2回目 0.522　3回目 0.558">0.558</span><small>0.557 ± 0.035</small></td>
+<td class="">109 / 217<small>50.2%</small></td>
+<td class="current"><span title="1回目 52.79　2回目 61.65　3回目 54.69">54.69</span><small>56.37 ± 4.66</small></td>
+<td class="current"><span title="1回目 0.546（主値から除外）　2回目 0.476　3回目 0.478">0.477</span><small>0.500 ± 0.040</small></td>
+<td class="current">109 / 217<small>50.2%</small></td>
+<td>+12.1%</td><td>-81.6</td></tr>
+<tr><th scope="row">4</th>
+<td class=""><span title="1回目 76.42　2回目 84.47　3回目 82.07">82.07</span><small>80.99 ± 4.14</small></td>
+<td class=""><span title="1回目 1.969（主値から除外）　2回目 1.748　3回目 1.733">1.740</span><small>1.816 ± 0.132</small></td>
+<td class="">607 / 1,118<small>54.3%</small></td>
+<td class="current"><span title="1回目 85.58　2回目 92.07　3回目 89.78">89.78</span><small>89.14 ± 3.29</small></td>
+<td class="current"><span title="1回目 1.744　2回目 1.656　3回目 1.578">1.656</span><small>1.659 ± 0.083</small></td>
+<td class="current">607 / 1,118<small>54.3%</small></td>
+<td>+9.4%</td><td>-84.7</td></tr>
+</tbody></table></div>
+<h2 id="draft">MTPの採用数</h2><p>各欄は採用数 / 提案数と採用率です。反復文では履歴を使った候補を含みます。</p>
+<h3>Orca Mix-33G</h3><div class="scroll" tabindex="0"><table><thead><tr><th>並列数</th><th>通常文 改修前</th><th class="current">通常文 改修後</th><th>反復文 改修前</th><th class="current">反復文 改修後</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td class="">201 / 288<small>69.8%</small></td><td class="current">201 / 288<small>69.8%</small></td><td class="">333 / 360<small>92.5%</small></td><td class="current">333 / 360<small>92.5%</small></td></tr>
+<tr><th scope="row">2</th><td class="">344 / 398<small>86.4%</small></td><td class="current">346 / 400<small>86.5%</small></td><td class="">612 / 630<small>97.1%</small></td><td class="current">600 / 618<small>97.1%</small></td></tr>
+<tr><th scope="row">4</th><td class="">688 / 792<small>86.9%</small></td><td class="current">688 / 792<small>86.9%</small></td><td class="">1,192 / 1,232<small>96.8%</small></td><td class="current">1,200 / 1,236<small>97.1%</small></td></tr>
+<tr><th scope="row">6</th><td class="">1,026 / 1,182<small>86.8%</small></td><td class="current">984 / 1,122<small>87.7%</small></td><td class="">1,728 / 1,776<small>97.3%</small></td><td class="current">1,734 / 1,776<small>97.6%</small></td></tr>
+<tr><th scope="row">8</th><td class="">1,376 / 1,576<small>87.3%</small></td><td class="current">1,344 / 1,544<small>87.0%</small></td><td class="">2,304 / 2,352<small>98.0%</small></td><td class="current">2,264 / 2,320<small>97.6%</small></td></tr>
+</tbody></table></div>
+<h3>Unsloth UD-Q4_K_XL</h3><div class="scroll" tabindex="0"><table><thead><tr><th>並列数</th><th>通常文 改修前</th><th class="current">通常文 改修後</th><th>反復文 改修前</th><th class="current">反復文 改修後</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td class="">150 / 315<small>47.6%</small></td><td class="current">150 / 315<small>47.6%</small></td><td class="">357 / 360<small>99.2%</small></td><td class="current">357 / 360<small>99.2%</small></td></tr>
+<tr><th scope="row">2</th><td class="">290 / 452<small>64.2%</small></td><td class="current">290 / 452<small>64.2%</small></td><td class="">654 / 654<small>100.0%</small></td><td class="current">654 / 654<small>100.0%</small></td></tr>
+<tr><th scope="row">4</th><td class="">576 / 892<small>64.6%</small></td><td class="current">572 / 888<small>64.4%</small></td><td class="">1,292 / 1,292<small>100.0%</small></td><td class="current">1,292 / 1,292<small>100.0%</small></td></tr>
+<tr><th scope="row">6</th><td class="">762 / 1,194<small>63.8%</small></td><td class="current">762 / 1,212<small>62.9%</small></td><td class="">1,956 / 1,956<small>100.0%</small></td><td class="current">1,944 / 1,944<small>100.0%</small></td></tr>
+<tr><th scope="row">8</th><td class="">1,144 / 1,744<small>65.6%</small></td><td class="current">1,152 / 1,792<small>64.3%</small></td><td class="">2,616 / 2,616<small>100.0%</small></td><td class="current">2,616 / 2,616<small>100.0%</small></td></tr>
+</tbody></table></div>
+<p class="note">改修前は同日の保存値、改修後は今回の再計測です。1並列は変更対象外の対照です。別の時間帯に測定しており、実行順や負荷が速度に与えた影響は分離できません。各条件3回で、まれな出力差が今後も発生しないとまでは判断できません。</p>
+<footer><a href="gdn-verification.ja.html">測定条件と検証記録</a>　·　<a href="gdn-measurements.json">全条件の個別値と照合データ</a></footer>
+</body></html>
