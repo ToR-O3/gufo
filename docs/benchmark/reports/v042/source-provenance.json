@@ -1,0 +1,75 @@
+{
+  "revision": "33a68d106227f8c7e4fca08af3f814115062dcf9",
+  "dirty": false,
+  "binarySha256": "c8b92ef9f369f1f53b0024ed12072b4bb96b7777605dcc881ad5067599ca6d11",
+  "tree": "e9adb3bad368d755eaa2c816e4f822eda234e300",
+  "base": "a7ac5d5264ac0dfab55766c4988a744209d18599",
+  "upstream": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+  "upstreamTag": "v0.42.0",
+  "version": "gufo version 0.42.0 (33a68d10)\nExtension API: 0.3.99\nExtension selection: explicit\nBuilt extensions:\n  qwen 0.1.0 (src/models/qwen)\n  qwen38_flash_next 0.1.0 (src/models/qwen38_flash_next)\n  qwen3_asr 0.1.0 (src/models/qwen3_asr)\n  qwen4_35b_a3b 0.1.0 (src/models/qwen4_35b_a3b)\n  qwen4_routed_iq4 0.1.0 (external/qwen4-routed-iq4) revision unknown\n  provider qwen27-q4: available\n  provider flash-next-q4: available\n  provider qwen3-asr: available\n  provider qwen4-35b-a3b-q4: available\n  excluded deepseek41flash 0.7.0 (src/models/deepseek41flash): not selected in explicit mode\n  excluded embedding_gemma2 0.1.0 (src/models/embedding_gemma2): not selected in explicit mode\n  excluded inkling2 0.1.0 (src/models/inkling2): not selected in explicit mode\n  excluded loom 0.3.6 (src/models/loom): not selected in explicit mode\n  excluded minimax_h3 0.1.0 (src/models/minimax_h3): not selected in explicit mode\n  excluded qwen3_reranker 0.1.0 (src/models/qwen3_reranker): not selected in explicit mode\n  excluded qwen3_tts 0.1.0 (src/models/qwen3_tts): not selected in explicit mode\n  excluded qwen_image_21 0.1.0 (src/models/qwen_image_21): not selected in explicit mode\n  shared key gguf:qwen4exp (text_generation): the first probe to accept a file serves it, asked in this order\n    1. flash-next-q4 (qwen38_flash_next), skipped for files with unsized tensors\n    2. qwen4-35b-a3b-q4 (qwen4_35b_a3b), skipped for files with unsized tensors",
+  "build": "CMake Release, ROCm 10.1, gfx1151, WSL2",
+  "extensions": [
+    "qwen",
+    "qwen38_flash_next",
+    "qwen4_35b_a3b",
+    "qwen4_routed_iq4",
+    "qwen3_asr"
+  ],
+  "previous": {
+    "builtin": {
+      "archive": "v0410-review-20261210",
+      "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+      "binarySha256": "c036098f036a656fd5b07160dbc8ea54c1ee580c005407e0fdcd8932389d565e",
+      "patched": false,
+      "parameters": {
+        "model": "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+        "mtp": "/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+        "mode": "mtp",
+        "family": "qwen3.8-flash-next"
+      },
+      "benchConfigSha256": "61a6d5bf0849ccbd2cb861d5aaac7c5f70f715b2865b36e97614d702d9cddf4f"
+    },
+    "dflash2": {
+      "archive": "v0410-review-20261210",
+      "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+      "binarySha256": "c036098f036a656fd5b07160dbc8ea54c1ee580c005407e0fdcd8932389d565e",
+      "patched": false,
+      "parameters": {
+        "model": "/models/ToRO3-Qwen3.8-Flash-Next-ZH-Hangul-Ban32260-GGUF/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+        "mtp": "/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf",
+        "mode": "dflash2",
+        "draft": "/models/DFlash2/Qwen3.8-Flash-Next-DFlash2-Q8_0.gguf",
+        "family": "qwen3.8-flash-next"
+      },
+      "benchConfigSha256": "684b30beecc3b897db320d2171672b81afd27bdec3b8b8d1c2f33d5da7f9590b"
+    },
+    "orca": {
+      "archive": "v0410-qwen4-verified-20261210",
+      "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+      "binarySha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "patched": true,
+      "parameters": {
+        "model": "/models/Qwen4-35B-A3B-abliterated-GGUF/Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+        "mode": "mtp",
+        "file_count": 1,
+        "family": "qwen4-35b-a3b"
+      },
+      "benchConfigSha256": "0f8a7872dcd3752a0f9016f83f1fed9b4983275b88bb1e50c53ad5b44fcb379d"
+    },
+    "unsloth": {
+      "archive": "v0410-qwen4-verified-20261210",
+      "revision": "6fbb40f19d22f32c30ba17cb29fa5f1cf375e40b",
+      "binarySha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "patched": true,
+      "parameters": {
+        "model": "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "mode": "mtp",
+        "file_count": 2,
+        "family": "qwen4-35b-a3b"
+      },
+      "benchConfigSha256": "661f8ca2154cd34ce298ee4cd4a05e7c46b0c9b1dc3cee908822d0210f0b665d"
+    }
+  },
+  "previousReport": "docs/reports/v0.41/benchmarks/v0410-qwen4-verified-20261210",
+  "previousSummarySha256": "e2a0c427f01e18c8303f388d5f6589821956d96664a19c0327bcf2a574f01af9"
+}
