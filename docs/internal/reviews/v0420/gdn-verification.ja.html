@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Qwen4 並列生成の再計測記録</title><style>
+:root{color-scheme:dark}
+body{background:#111923;color:#eaf0f7;font:15px/1.7 system-ui,"Yu Gothic",sans-serif;margin:auto;max-width:2200px;padding:24px}
+h1{font-size:28px}
+h2{color:#abd8ff;margin-top:38px}
+h3{margin-top:25px}
+.scroll{overflow:auto;border:1px solid #34465a;border-radius:8px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid #34465a;text-align:right;white-space:nowrap}
+th{background:#213145;text-align:center}
+thead tr:first-child th:first-child,tbody th[scope="row"],.compact tbody td:first-child{text-align:left;position:sticky;left:0;background:#1a2838;z-index:1}
+th.current,td.current{background:#254839}
+.perf th[scope="colgroup"]{white-space:normal;min-width:146px}
+.scroll:focus-visible{outline:2px solid #7fb6d9;outline-offset:2px}
+.group-start{border-left:2px solid #5b718a}
+.perf,.compact{min-width:1100px}
+.good{color:#9cd8c0}
+.lower,.warning{color:#f1c88a}
+.muted,.note{color:#b9c7d8}
+small{display:block;font-size:12px}
+.callout{border-left:4px solid #7fb6d9;background:#1d2c3d;padding:12px 16px}
+a{color:#9dd9ff}
+p{max-width:1600px}
+details{margin:20px 0}
+summary{cursor:pointer;color:#b4d9ff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:30px;color:#b9c7d8}
+.summary{max-width:1100px}
+details pre{max-height:32em;overflow:auto}
+
+body{max-width:1280px;padding:clamp(12px,2.4vw,34px);text-rendering:optimizeLegibility}
+h1{font-weight:720;line-height:1.45;margin:14px 0 8px}h2{font-size:22px}h3{font-size:18px}
+nav{display:flex;flex-wrap:wrap;gap:10px 24px;font-size:14px;margin:18px 0}
+nav a{text-underline-offset:4px}
+.kicker{letter-spacing:.09em;font-weight:bold;font-size:13px;color:#9cd8c0}
+code{color:#bfe0ff;overflow-wrap:anywhere} td{font-variant-numeric:tabular-nums}
+.side thead th{font-weight:650}.side th:nth-child(2),.side td:nth-child(2){border-left:1px solid #34465a}
+.side td small{color:#ccdded;margin-top:2px}.callout{max-width:1100px}
+tbody tr:hover td{box-shadow:inset 0 0 0 9999px #ffffff08}
+#checks{max-width:1100px}#checks th:first-child,#checks td:first-child{text-align:left}
+#checks td{white-space:normal;min-width:8em}#checks td:last-child{text-align:left}
+@media(max-width:720px){h1{font-size:23px}td,th{padding:9px 10px}h2{font-size:19px}}
+@media print{body{max-width:none;padding:0;font-size:11pt}h2,h3{break-after:avoid}.scroll{overflow:visible}table{font-size:8pt}td,th{padding:4px 5px}tr{break-inside:avoid}*{print-color-adjust:exact}nav{display:none}}
+</style></head>
+<body><div class="kicker">GUFO　/　v0.42.0　　2026.12.17　　AMD Strix Halo · ROCm 10.1</div>
+<main id="checks"><h1>Qwen4 並列生成の再計測記録</h1>
+<p>2026年12月17日、WSL2 AlmaLinux-10、AMD Strix Halo（gfx1151）、ROCm 10.1。Orca Mix-33GとUnsloth UD-Q4_K_XLの内蔵MTPを使い、AR対照では投機生成を無効にしました。</p>
+<p><a href="gdn-comparison.ja.html">改修前後の比較表</a> · <a href="gdn-measurements.json">3回の個別値・照合結果・実行条件（JSON）</a></p>
+<h2>判定</h2>
+<p>温度0の378件で、同じ入力に対する単独ARとの本文一致は改修前 376/378件、改修後 378/378件でした。温度切り替えは2モデル計30件を別に検査しました。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>種別</th>
+<th style="text-align:right">改修前</th>
+<th style="text-align:right">改修後</th>
+<th>確認した物理並列数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orca Mix-33G</td>
+<td>AR</td>
+<td style="text-align:right">62/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+<tr>
+<td>Orca Mix-33G</td>
+<td>MTP 通常文</td>
+<td style="text-align:right">63/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+<tr>
+<td>Orca Mix-33G</td>
+<td>MTP 反復文</td>
+<td style="text-align:right">63/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+<tr>
+<td>Unsloth UD-Q4_K_XL</td>
+<td>AR</td>
+<td style="text-align:right">62/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+<tr>
+<td>Unsloth UD-Q4_K_XL</td>
+<td>MTP 通常文</td>
+<td style="text-align:right">63/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+<tr>
+<td>Unsloth UD-Q4_K_XL</td>
+<td>MTP 反復文</td>
+<td style="text-align:right">63/63</td>
+<td style="text-align:right">63/63</td>
+<td>1・2・4・6・8</td>
+</tr>
+</tbody>
+</table></div>
+<p>各モデルで3種類の生成を5段階の並列数で各3回実行しました。温度切り替えは1・4並列で各3回です。合計は34条件、102巡、408回答です。起動後の校正、準備用リクエスト、照合専用の単独生成、復帰時の確認応答を含みません。</p>
+<h2>旧結果と今回の対応</h2>
+<p>初回の定例ベンチでは、Orcaは6並列の3回目、Unslothは2並列の3回目に各1件が単独ARと分岐しました。当時の独立した追試はそれぞれ18/18件、6/6件の一致でした。改修前の欄には初回の値を使っています。</p>
+<p>その後、Orcaの別の検査で第12層のGDNの状態が4要素ずれ、その後の本文が分岐する事例を観測しました。そこで、同じバッチの全員が1トークンずつ非投機生成をする場合に、GDNの状態をセッション別に更新するようにしました。複数トークンや投機検証を含むステップでは従来の経路を維持します。</p>
+<p>今回の定例条件で、OrcaのAR 6並列は 17/18 → 18/18 件、UnslothのAR 2並列は 5/6 → 6/6 件が単独ARと一致しました。3回の試験で再発率は確定できません。Unslothで以前起きた分岐がOrcaと同じ原因かも未確定です。</p>
+<h2>照合方法</h2>
+<ul>
+<li>同じモデルの改修前後で、各要求の送信データのSHA-256を照合しました。通常文は入力2,039、反復文は2,034トークンです。全トークンをRAMキャッシュから復元し、追加Prefill 0、生成128トークン、要求どおりの物理並列数を確認しました。温度0、思考オフ、seed 1、各枠のコンテキスト4,096です。</li>
+<li>受信した本文からSHA-256を再計算し、各モデル、各入力の単独ARと照合しました。ARはドラフト0、MTPは各要求でドラフトが発生したことを確認しました。MTPの反復文には履歴由来の候補も含みます。</li>
+<li>温度切り替えは日本語の質問、seed、思考0.93、回答0.60、思考予算24、出力上限128トークンを揃えました。思考と回答の両方の出力、ドラフト、物理並列数、キャッシュ再利用0を確認しました。本文一致の判定と各トークンに適用した温度の内部検査はこの試験に含みません。</li>
+</ul>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th style="text-align:right">温度試験の回答</th>
+<th style="text-align:right">出力合計</th>
+<th style="text-align:right">ドラフト採用 / 提案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orca Mix-33G</td>
+<td style="text-align:right">15/15</td>
+<td style="text-align:right">1,920トークン</td>
+<td style="text-align:right">831 / 1,620</td>
+</tr>
+<tr>
+<td>Unsloth UD-Q4_K_XL</td>
+<td style="text-align:right">15/15</td>
+<td style="text-align:right">1,920トークン</td>
+<td style="text-align:right">716 / 1,335</td>
+</tr>
+</tbody>
+</table></div>
+<h2>OrcaのMTP通常文・2並列</h2>
+<p>速度は改修前の95.39・101.23・100.19 tok/sから、改修後は89.19・88.95・88.37 tok/sになりました。各回の採用数 / 提案数は、改修前108/124・118/138・118/136、改修後114/128・116/136・116/136でした。全件が単独ARと一致し、外れ値除外はありません。<a href="mtp-c2-investigation.ja.html">追加の交互計測</a>では各版12回の中央値が99.72 → 99.15 tok/s（−0.57%）で、11.2%の低下は再現しませんでした。候補検証から通常生成に戻る際の遅れと、当時の負荷について分かる範囲を別に記録しました。</p>
+<h2>集計と測定範囲</h2>
+<p>各巡の全体速度は全回答の生成トークン数を最初の要求開始から最後の回答完了までの秒数で割りました。各巡のTTFTは要求別の中央値です。温度切り替えでは回答本文が始まるまでの時間を測りました。修正Zスコアが3.5を超え、かつ中央値からの偏差が10%を超えるサンプルが1件だけなら、主値の中央値からその値を除きます。平均と標本標準偏差には全3回を含め、照合結果は全件を数えています。</p>
+<p>Qwen4の並列生成と温度試験の欄は今回の値に更新しました。v0.41、公式値、Flash-Next、Qwen4の単独履歴試験、冷間起動、固定負荷メモリ、CLIは保存値です。HTTP期間のメモリは以前の並列試験区間を外し、今回の並列区間と再測定対象外の区間から再集計しました。WindowsとHIPの値は計上範囲が重なるため合算できません。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th style="text-align:right">通常文8並列の専用GPU最大</th>
+<th style="text-align:right">共有GPU最大</th>
+<th style="text-align:right">HIP最大</th>
+<th style="text-align:right">Windows / HIP 観測数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orca Mix-33G</td>
+<td style="text-align:right">26.15 GiB</td>
+<td style="text-align:right">3.22 GiB</td>
+<td style="text-align:right">29.36 GiB</td>
+<td style="text-align:right">14 / 101</td>
+</tr>
+<tr>
+<td>Unsloth UD-Q4_K_XL</td>
+<td style="text-align:right">29.14 GiB</td>
+<td style="text-align:right">3.22 GiB</td>
+<td style="text-align:right">32.36 GiB</td>
+<td style="text-align:right">14 / 104</td>
+</tr>
+</tbody>
+</table></div>
+<h2>実行版と復帰</h2>
+<ul>
+<li>改修前は 33a68d10、改修後は 53adda29 です。実行ファイルのSHA-256は改修前 c8b92ef9f369f1f53b0024ed12072b4bb96b7777605dcc881ad5067599ca6d11、改修後 1b869230dddb35b0aeef052e8e27fe960cc2df6ab118132aca4404257da148ee です。</li>
+<li>モデルの保存済み識別情報、ファイルサイズ、更新時刻、実効設定を確認しました。JSONのGGUFのSHA-256は前回取得した値です。</li>
+<li>通常版に未処理の要求がないことを確認してから計測しました。日本時間 13:07:18 に計測処理を開始し、13:29:17 に元のコンテナ、引数、稼働状態、短い生成を確認しました。通常版はv0.41のOrca Mix-33G、512K・4セッション、思考0.93・回答0.60です。</li>
+<li>作業領域の生ログは docs/benchmark/runs/v0420-gdn-20261217/ に保管しました。比較元は docs/benchmark/runs/v0420-review-20261217/ です。集計用JSONには送信内容の識別値、各巡の時間、照合件数、温度条件ごとの出力長を収録しています。</li>
+</ul>
+</main>
+</body></html>

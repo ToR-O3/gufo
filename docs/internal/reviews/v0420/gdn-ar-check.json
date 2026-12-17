@@ -1,0 +1,248 @@
+{
+  "date": "2026-12-17",
+  "device": "gfx1151",
+  "runtime": "ROCm 10.1",
+  "context": 4096,
+  "prompt": 2039,
+  "cached": 2039,
+  "completion": 128,
+  "temperature": 0,
+  "thinking": false,
+  "drafts": 0,
+  "dispatch": {
+    "checked": 699040,
+    "changed": 7,
+    "unexpected": 0
+  },
+  "reference": "single AR",
+  "baseline_source": "33a68d106227f8c7e4fca08af3f814115062dcf9",
+  "compared_with": "6fbb40f1 + orca-mtp-fix.diff",
+  "groups": [
+    {
+      "model": "orca",
+      "concurrency": 6,
+      "version": "v0.41",
+      "binary_sha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+      "responses": 72,
+      "matches": 72,
+      "tokens_per_second": 121.07,
+      "rounds_seconds": [
+        6.413207001,
+        6.301339988,
+        6.244496069,
+        6.585773056,
+        6.332405004,
+        6.3113531,
+        6.424349509,
+        6.268142145,
+        6.241709285,
+        6.39873119,
+        6.268244986,
+        6.330617806
+      ],
+      "differences": []
+    },
+    {
+      "model": "orca",
+      "concurrency": 6,
+      "version": "v0.42",
+      "binary_sha256": "c8b92ef9f369f1f53b0024ed12072b4bb96b7777605dcc881ad5067599ca6d11",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+      "responses": 72,
+      "matches": 71,
+      "tokens_per_second": 145.99,
+      "rounds_seconds": [
+        5.216091324,
+        5.309310833,
+        5.220490828,
+        5.220662459,
+        5.25376114,
+        5.192190553,
+        5.246475161,
+        5.21895472,
+        5.416592483,
+        5.275511236,
+        5.213264361,
+        5.345947391
+      ],
+      "differences": [
+        {
+          "group": "r2",
+          "rep": 2,
+          "id": 22,
+          "rank": 6,
+          "pos": 74,
+          "expected": " boats",
+          "got": " bridges"
+        }
+      ]
+    },
+    {
+      "model": "orca",
+      "concurrency": 6,
+      "version": "v0.42 per-session GDN",
+      "binary_sha256": "1b869230dddb35b0aeef052e8e27fe960cc2df6ab118132aca4404257da148ee",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "a3b4ab2436fb627352a5b5b2a7801706a76aa91fffd0e2116ac81a62fa6b26f5",
+      "responses": 72,
+      "matches": 72,
+      "tokens_per_second": 139.38,
+      "rounds_seconds": [
+        5.515798912,
+        5.451848422,
+        5.510793258,
+        5.591694535,
+        5.49302084,
+        5.485065359,
+        5.58656884,
+        5.614623841,
+        5.418756536,
+        5.525086471,
+        5.43251147,
+        5.495240593
+      ],
+      "differences": []
+    },
+    {
+      "model": "unsloth",
+      "concurrency": 2,
+      "version": "v0.41",
+      "binary_sha256": "600dcdcf2fdc54956b7e937e33547f3e4d1f707cb22354757dd5d16d2149e288",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "1298fde9eb08ef55ded4c7074288e9e557edf9095ab0171dc588ab1e7ce1f9ba",
+      "responses": 24,
+      "matches": 24,
+      "tokens_per_second": 59.39,
+      "rounds_seconds": [
+        4.33714677,
+        4.278066529,
+        4.270289611,
+        4.293984687,
+        4.307186891,
+        4.30148782,
+        4.365968007,
+        4.331188379,
+        4.315706564,
+        4.393875596,
+        4.280685511,
+        4.248346709
+      ],
+      "differences": []
+    },
+    {
+      "model": "unsloth",
+      "concurrency": 2,
+      "version": "v0.42",
+      "binary_sha256": "c8b92ef9f369f1f53b0024ed12072b4bb96b7777605dcc881ad5067599ca6d11",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "1298fde9eb08ef55ded4c7074288e9e557edf9095ab0171dc588ab1e7ce1f9ba",
+      "responses": 24,
+      "matches": 24,
+      "tokens_per_second": 79.12,
+      "rounds_seconds": [
+        3.339919765,
+        3.148871296,
+        3.140962943,
+        3.278662795,
+        3.322688321,
+        3.401066276,
+        3.219110308,
+        3.173294761,
+        3.157874094,
+        3.257419881,
+        3.214479724,
+        3.171973893
+      ],
+      "differences": []
+    },
+    {
+      "model": "unsloth",
+      "concurrency": 2,
+      "version": "v0.42 per-session GDN",
+      "binary_sha256": "1b869230dddb35b0aeef052e8e27fe960cc2df6ab118132aca4404257da148ee",
+      "request_sha256": "1237e4728359ff00e447c5cf41c43fd80dcf76a95ffcffb650e611e49ae20b40",
+      "reference_text_sha256": "1298fde9eb08ef55ded4c7074288e9e557edf9095ab0171dc588ab1e7ce1f9ba",
+      "responses": 24,
+      "matches": 24,
+      "tokens_per_second": 77.7,
+      "rounds_seconds": [
+        3.380514117,
+        3.481114229,
+        3.402857643,
+        3.235387703,
+        3.224297928,
+        3.199448672,
+        3.27052774,
+        3.214713161,
+        3.229798471,
+        3.363760747,
+        3.342769435,
+        3.188984142
+      ],
+      "differences": []
+    }
+  ],
+  "separate_instrumented_run": {
+    "model": "orca",
+    "version": "v0.42 before workaround",
+    "responses": 36,
+    "matches": 35,
+    "output_difference": {
+      "group": "r1",
+      "rep": 4,
+      "id": 48,
+      "rank": 6,
+      "pos": 109,
+      "expected": " quiet",
+      "got": " family"
+    },
+    "first_differences": [
+      {
+        "pos": 2135,
+        "count": 6,
+        "token": 66814,
+        "field": "GDN recurrent state",
+        "layer": 12,
+        "row": 5,
+        "element": 445308,
+        "total": 4,
+        "row0_value": -0.00020613655215129256,
+        "row5_value": -0.01206439919769764
+      },
+      {
+        "pos": 2136,
+        "count": 6,
+        "token": 11,
+        "field": "GDN update",
+        "layer": 12,
+        "row": 5,
+        "element": 5590,
+        "total": 124145,
+        "row0_value": -0.00957639142870903,
+        "row5_value": -0.006404219660907984
+      },
+      {
+        "pos": 2136,
+        "count": 6,
+        "token": 11,
+        "field": "logits",
+        "row": 5,
+        "element": 5440,
+        "total": 248320,
+        "row0_value": 3.5884885787963867,
+        "row5_value": 3.5852065086364746
+      }
+    ]
+  },
+  "kernel_comparison": {
+    "identical_gfx1151_functions_before_and_after": 2204,
+    "upstream": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+    "gdn_against_upstream": {
+      "total": 56,
+      "same": 56
+    }
+  }
+}

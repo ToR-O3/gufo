@@ -1,0 +1,258 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca MTP・2並列の交互計測 | Gufo v0.42</title><style>body{margin:auto;padding:2em 5vw 5em;max-width:1040px;color:#e5edf5;background:#101822;font:16px/1.85 'Yu Gothic UI',Meiryo,sans-serif}h1,h2,h3{line-height:1.5;text-wrap:balance}h1{font-size:1.8rem}h2{margin-top:2em;border-top:1px solid #364c65;padding-top:1em}h3{font-size:1.18em}strong,a{color:#8ce6c2}div{overflow:auto;margin:1.4em 0}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:.52em .76em;border:1px solid #3c536b;white-space:nowrap}th{background:#223449}th:first-child,td:first-child{text-align:left}tbody tr:nth-child(even){background:#192738}body>p:first-of-type{color:#b9c9d8}body>p:nth-of-type(2){border-left:4px solid #57bf9a;background:#152d2b;padding:1em}li{overflow-wrap:anywhere}</style><body><h1>Orca Mix-33G の MTP・2並列で生じた速度差</h1>
+<p>2026年12月17日　Gufo v0.42　原因調査記録</p>
+<p><strong>前回の11.2%低下は、交互計測では再現しなかった。</strong> 同じ実行ファイルを使った再測定での低下は中央値で0.57%、全生成量を合計時間で割ると1.74%だった。GDNをセッション別に処理する変更には、MTPの候補検証から通常生成に戻る時に小さな追加時間が生じる。前回の差全体をこの変更で説明する根拠は得られなかった。</p>
+<h2>1. 改修前後の交互計測</h2>
+<p>Aは改修前（33a68d10）、Bは改修後（53adda29）。速度は2件合計の出力トークン数を2件が完了するまでの秒数で割った値。速度差はBのAに対する増減率。各行は独立して集計した。前回の値と今回の診断値を通常レポートの集計に混ぜていない。</p>
+<div><table>
+<thead>
+<tr>
+<th>比較</th>
+<th style="text-align:right">各版の回数</th>
+<th style="text-align:right">A 中央値（tok/s）</th>
+<th style="text-align:right">B 中央値（tok/s）</th>
+<th style="text-align:right">中央値の差</th>
+<th style="text-align:right">総量÷総時間の差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前回の記録</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">100.194</td>
+<td style="text-align:right">88.949</td>
+<td style="text-align:right">-11.22%</td>
+<td style="text-align:right">-10.15%</td>
+</tr>
+<tr>
+<td>今回の実行ファイル</td>
+<td style="text-align:right">12</td>
+<td style="text-align:right">99.716</td>
+<td style="text-align:right">99.149</td>
+<td style="text-align:right">-0.57%</td>
+<td style="text-align:right">-1.74%</td>
+</tr>
+<tr>
+<td>計測用・通常のMTP</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">99.895</td>
+<td style="text-align:right">96.890</td>
+<td style="text-align:right">-3.01%</td>
+<td style="text-align:right">-3.45%</td>
+</tr>
+<tr>
+<td>計測用・候補の出し方を固定</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">99.375</td>
+<td style="text-align:right">98.389</td>
+<td style="text-align:right">-0.99%</td>
+<td style="text-align:right">-0.78%</td>
+</tr>
+</tbody>
+</table></div>
+<p>同じGPUで1回の起動につき3ラウンド。各組の前後で起動し直し、前半2組と後半2組で順序を反転した。以下は通常の実行ファイルによる各3ラウンドの中央値。</p>
+<div><table>
+<thead>
+<tr>
+<th>組</th>
+<th>実行順</th>
+<th style="text-align:right">A（tok/s）</th>
+<th style="text-align:right">B（tok/s）</th>
+<th style="text-align:right">速度差</th>
+<th style="text-align:right">所要時間差（ms）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>A→B</td>
+<td style="text-align:right">98.39</td>
+<td style="text-align:right">98.78</td>
+<td style="text-align:right">+0.39%</td>
+<td style="text-align:right">-10.13</td>
+</tr>
+<tr>
+<td>2</td>
+<td>A→B</td>
+<td style="text-align:right">99.03</td>
+<td style="text-align:right">97.03</td>
+<td style="text-align:right">-2.02%</td>
+<td style="text-align:right">+53.39</td>
+</tr>
+<tr>
+<td>3</td>
+<td>B→A</td>
+<td style="text-align:right">100.17</td>
+<td style="text-align:right">95.68</td>
+<td style="text-align:right">-4.49%</td>
+<td style="text-align:right">+120.06</td>
+</tr>
+<tr>
+<td>4</td>
+<td>B→A</td>
+<td style="text-align:right">101.00</td>
+<td style="text-align:right">99.80</td>
+<td style="text-align:right">-1.19%</td>
+<td style="text-align:right">+30.47</td>
+</tr>
+</tbody>
+</table></div>
+<p>改修後の12回は 94.82〜100.85 tok/s。前回の改修後3回は 88.37〜89.19 tok/s で、今回はそこまで落ちた回がなかった。前回は2件完了までの中央値が 323.02 ms 延びていた。今回の差は 14.67 ms だった。</p>
+<h2>2. 遅くなるのは候補検証の直後</h2>
+<p>MTPでは、先に用意した候補を本体で検証する処理と、本体だけで1トークン進める通常生成（AR）が混在する。改修後は両方のセッションが通常生成のときだけ、GDNをセッション別に処理する。候補検証は両版とも一括処理を続ける。</p>
+<p>計測用の同一バイナリでGDNの扱いだけを切り替えた。まず通常のMTPで動かし、次に9番目の起動の第2ラウンドで記録した候補数を各位置で再現した。後者では全12ラウンドで位置・処理幅・進み方が一致し、各リクエストで候補68件中58件を採択した。各ラウンドは候補検証54回と通常生成16回。準備用の1トークン生成を除いた。</p>
+<div><table>
+<thead>
+<tr>
+<th>本体の通常生成</th>
+<th style="text-align:right">回数／ラウンド</th>
+<th style="text-align:right">A 平均（ms/回）</th>
+<th style="text-align:right">B 平均（ms/回）</th>
+<th style="text-align:right">差（ms/回）</th>
+<th style="text-align:right">差（ms/ラウンド）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>復元後の最初の1回</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">23.679</td>
+<td style="text-align:right">23.971</td>
+<td style="text-align:right">+0.292</td>
+<td style="text-align:right">+0.292</td>
+</tr>
+<tr>
+<td>候補検証 → 通常生成</td>
+<td style="text-align:right">7</td>
+<td style="text-align:right">24.432</td>
+<td style="text-align:right">30.554</td>
+<td style="text-align:right">+6.122</td>
+<td style="text-align:right">+42.852</td>
+</tr>
+<tr>
+<td>通常生成 → 通常生成</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">24.591</td>
+<td style="text-align:right">23.889</td>
+<td style="text-align:right">-0.701</td>
+<td style="text-align:right">-5.610</td>
+</tr>
+</tbody>
+</table></div>
+<p>候補検証直後の7回だけで合計約43 ms増えた。通常生成16回全体では 391.43 → 428.96 ms、平均 +37.53 ms。候補検証部分の差は -31.29 ms、それ以外は +13.99 msで、2件の完了までの差は平均 +20.24 ms だった。候補検証は同じ処理経路で、時間の変動を改修効果とはみなさない。</p>
+<div><table>
+<thead>
+<tr>
+<th>対応組</th>
+<th style="text-align:right">起動内の回</th>
+<th style="text-align:right">A 切替7回（ms）</th>
+<th style="text-align:right">B 切替7回（ms）</th>
+<th style="text-align:right">切替差（ms）</th>
+<th style="text-align:right">通常生成16回の差（ms）</th>
+<th style="text-align:right">2件完了までの差（ms）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">171.48</td>
+<td style="text-align:right">217.75</td>
+<td style="text-align:right">+46.27</td>
+<td style="text-align:right">+46.54</td>
+<td style="text-align:right">+86.29</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">164.18</td>
+<td style="text-align:right">210.68</td>
+<td style="text-align:right">+46.50</td>
+<td style="text-align:right">+36.24</td>
+<td style="text-align:right">+8.38</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">177.55</td>
+<td style="text-align:right">208.91</td>
+<td style="text-align:right">+31.35</td>
+<td style="text-align:right">+22.50</td>
+<td style="text-align:right">-36.07</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">167.38</td>
+<td style="text-align:right">214.63</td>
+<td style="text-align:right">+47.25</td>
+<td style="text-align:right">+41.59</td>
+<td style="text-align:right">+6.41</td>
+</tr>
+<tr>
+<td>5</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">174.43</td>
+<td style="text-align:right">215.27</td>
+<td style="text-align:right">+40.84</td>
+<td style="text-align:right">+40.39</td>
+<td style="text-align:right">-28.94</td>
+</tr>
+<tr>
+<td>6</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">171.12</td>
+<td style="text-align:right">216.03</td>
+<td style="text-align:right">+44.91</td>
+<td style="text-align:right">+37.95</td>
+<td style="text-align:right">+85.38</td>
+</tr>
+</tbody>
+</table></div>
+<p>同じ起動内の反復番号で対応させた。最初の3組はB→A、後の3組はA→B。切替部分は6組すべてで時間が増えた。測ったのは同期を含む本体の1回分の処理時間で、個別のGPUカーネルだけの時間は測っていない。</p>
+<h3>コードとの対応</h3>
+<ul>
+<li>qwen4exp_engine/rocm/batch.cpp（1022〜1042行）で全セッションが非投機の1トークン生成かを判定する。該当時は一括処理と次の回への状態の持ち越しを外し、セッションごとに MaterializeGdn を呼ぶ。</li>
+<li>同ディレクトリの executor_passes.cpp（1011〜1031行）では、持ち越した状態が残っていれば ApplyGdnChains で反映する仕組みになっている。候補検証からの切替時に時間が増え、連続した通常生成で増えない観測と整合する。状態反映だけで何msかは未分離。</li>
+</ul>
+<h2>3. 実行条件と負荷の判断</h2>
+<p>Orca Mix-33G の同一GGUF、同一入力・同一リクエスト、コンテキスト4,096、実行幅2。2,039トークンをメモリキャッシュから全件復元し、新規Prefillは0。思考オフ、温度0、seed 1、各128トークン。全16起動で実際にMTPが動作し、通常計測48件、経路記録24件、固定再生24件の計96件すべてが単独生成と一致した。</p>
+<div><table>
+<thead>
+<tr>
+<th>交互計測中の中央値</th>
+<th style="text-align:right">A</th>
+<th style="text-align:right">B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最初のトークンまで（ms）</td>
+<td style="text-align:right">104.703</td>
+<td style="text-align:right">104.681</td>
+</tr>
+<tr>
+<td>2件完了まで（ms）</td>
+<td style="text-align:right">2567.346</td>
+<td style="text-align:right">2582.012</td>
+</tr>
+<tr>
+<td>WSL全体のCPU使用率（%）</td>
+<td style="text-align:right">4.320</td>
+<td style="text-align:right">4.320</td>
+</tr>
+<tr>
+<td>GPU空き（GiB）</td>
+<td style="text-align:right">83.871</td>
+<td style="text-align:right">83.864</td>
+</tr>
+<tr>
+<td>WindowsのRAM空き（GiB）</td>
+<td style="text-align:right">30.814</td>
+<td style="text-align:right">30.353</td>
+</tr>
+</tbody>
+</table></div>
+<p>空き容量は各ラウンド付近の観測最小値から算出した。前回の大幅な低下には当時の実行環境など一時的な要因が関わった可能性が高い。前回のGPU使用率・クロックや競合処理の時系列がなく、負荷の発生源は特定できない。今回の固定再生は当時の各ステップを復元したものではないため、前回の323 msから今回の追加時間を引いて残りを負荷と断定することはできない。</p>
+<p>計測後、14時31分10秒に通常版の同一コンテナで復帰を確認。Orca Mix-33G、524,288トークン、4セッション、MTP、思考0.93・回答0.60。起動引数の一致と短い応答を確認した。この追加調査では定例ベンチの数値と製品コードを変更していない。</p>
+<p><a href="mtp-c2-evidence.json">検証データを開く</a></p>
+</body></html>

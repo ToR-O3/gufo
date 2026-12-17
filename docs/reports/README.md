@@ -6,6 +6,7 @@ Gufo forkの測定・改修・調査記録を収録しています。各資料�
 
 ## バージョン別
 
+- [v0.42](v0.42/README.md) — [Flash-Next・Qwen4 定例ベンチ](../benchmark/reports/v042/report.ja.html)
 - [v0.41](v0.41/README.md)
 - [v0.40](v0.40/README.md)
 - [v0.39](v0.39/README.md)
@@ -45,7 +46,7 @@ Gufo forkの測定・改修・調査記録を収録しています。各資料�
 - HTMLはダウンロードしてブラウザーで開けます。測定値は再計算していません。
 - 個人ホームパスを匿名化。個人用設定、認証情報、巨大な生ログ、生成物や公式資料の複製は対象外です。
 - 同梱していない参照はローカル保管と明示し、[参照一覧](local-references.json)に記録しました。未同梱は確認成功や試験合格を意味しません。
-- 完成した版別レポートと付属の集計は docs/reports/<バージョン>/benchmarks/ に置き、各版のREADMEからリンクします。統合・検証記録は docs/internal/reviews/ に置き、版別のREADMEから辿れるようにします。
+- v0.42のレポートと集計は [docs/benchmark/reports/v042/](../benchmark/reports/v042/README.md) にまとめました。v0.41以前のレポートと各版の統合・検証記録は、引き続き上のバージョン別のリンクから開けます。
 
 ## 対象範囲
 
