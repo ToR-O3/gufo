@@ -9,3 +9,5 @@
 - [ビルドと比較元](../../benchmark/reports/v042/source-provenance.json)
 - [モデルの版とファイル情報](../../benchmark/reports/v042/model-files.json)
 - [公式値の出典](../../benchmark/reports/v042/official-provenance.json)
+- [Qwen4 並列生成の改修前後と出力照合](../../internal/reviews/v0420/gdn-verification.ja.md) · [比較表（HTML）](../../internal/reviews/v0420/gdn-comparison.ja.html)
+- [Orca Mix-33G のMTP・2並列で生じた速度差の調査](../../internal/reviews/v0420/mtp-c2-investigation.ja.md)
