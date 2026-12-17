@@ -11,7 +11,7 @@
 |Q/IQ/Q2_0、Q5_0 expert|調整|Flash-NextとOrcaで使う量子化を共通エンジンに残す。公式のQ5_K・Q6_KとIQ4_XSの両方を扱い、GPUでの振り分けエラーも検出する。|
 |HCの層別形式判定|継続|HCの重み形式を実際に使う層ごとに判定する。|
 |HC/GDNのF16入力再利用|調整|共有できるF16入力を再利用し、外部Stagesへ渡すFP32入力とalias guardを保持する。ネイティブ投影後にもLoRAの加算処理を通す。|
-|Flash-Next単一トークンARのGDN|継続|並列バッチ内の全項目が1トークンの非投機生成なら、GDNをセッション別に計算する。[8並列の速度・回答照合](internal/reviews/v0390/gdn-ar-c8-speed.ja.md)。|
+|単一トークンARのGDN|Qwen4にも適用|全員が1トークンの非投機生成ならGDNをセッション別に計算する。[Flash-Next 8並列](internal/reviews/v0390/gdn-ar-c8-speed.ja.md)・[Qwen4 Orca 6並列とUnsloth 2並列](internal/reviews/v0420/gdn-ar.ja.md)。|
 |BF16 HC/PLE|上流に統合|同じ順序で積和する公式の幅非依存BF16経路に移す。OrcaのIQ4_XS経路では分割時の同値性を優先し、残差を従来のFP32で保持する。|
 |浮動小数点重み|調整|公式のBF16→F16投影を取り込む。Flash-Next固有のGPUアップロード・ネイティブ量子化ルートを維持する。|
 |外部PLE|継続|WeightSourceによる所有権、外部重みの寿命とキャッシュ識別を保持する。|
@@ -37,7 +37,7 @@ Flash-Nextのモデル登録、形状、MTPコスト表はモデル拡張に置�
 | 対象 | 共通エンジンでの扱い |
 |---|---|
 | 内蔵・外部PLE | 内蔵テーブルを既定とし、外部テーブルは `--ple-model` で指定する。外部ファイルの識別値をディスクキャッシュキーに含める。 |
-| 並列AR | Flash-Nextで全リクエストが単一トークンの非投機生成なら、GDNの状態更新をセッション別に実行する。 |
+| 並列AR | Flash-NextとQwen4で全リクエストが単一トークンの非投機生成なら、GDNの状態更新をセッション別に実行する。 |
 | DFlash2 | IQ4_XS埋め込み、Q6_K出力、Q8_0ドラフトを扱う。復元時にターゲットとドラフトの状態を同じトークン位置へ戻す。 |
 | 量子化・Prefill | Flash-Nextの形状でQ/IQ形式、HC/GDNのFP16入力再利用、BF16積和の順序を使う。Qwen4向けIQ4_XS gate/upはOrca用拡張が扱う。 |
 | WSL | Flash-Nextのデコードをeagerで実行し、重みの先読みはGPUグラフを使う場合に限る。 |

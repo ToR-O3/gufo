@@ -1016,16 +1016,14 @@ bool Executor::ForwardBatchImpl(std::span<const BatchItem> items, bool wide,
       (wide && items.size() != 1)) {
     return Fail(error, "decode batch must contain 1..8 sessions");
   }
-  // Batched GatedDeltaNet launches chain each request's recurrent state as
-  // the single-request decode route does (GdnBatchItem::ring); every other
-  // pass reads the recurrent state as it is.
+  // Keep GDN per session for one-token AR on both Flash-Next and Qwen4.
+  // Batched ring flushes can diverge even for identical requests. Leave
+  // speculative and mixed passes on the batched path.
   const bool single_token_ar = std::ranges::all_of(items, [](const auto& item) {
     return item.tokens.size() == 1 && !item.speculative;
   });
-  const bool batch_gdn =
-      items.size() > 1 &&
-      (c.hidden_size != kFlashNextGeometry.hidden || !single_token_ar) &&
-      c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
+  const bool batch_gdn = items.size() > 1 && !single_token_ar &&
+                         c.ssm_head_dim == 128 && c.ssm_conv_kernel == 4;
   const bool chain_gdn = batch_gdn && !wide && lazy_rollback_;
   // One pass applies one adapter plan. Refuse a mix before any pending
   // recurrent rows are materialized.
