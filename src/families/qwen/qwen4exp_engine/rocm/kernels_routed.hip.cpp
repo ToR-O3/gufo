@@ -1601,13 +1601,15 @@ bool RoutedGatedF16Gemm(const void* gate, const void* up, WeightType type,
     return false;
   }
   constexpr int BN = 128;
-  const dim3 grid(static_cast<unsigned int>((m + 63) / 64), n_tiles);
+  constexpr std::size_t kQ8PairRows = 128;
+  const std::size_t rows = type == WeightType::kQ8_0 ? kQ8PairRows : 64;
+  const dim3 grid(static_cast<unsigned int>((m + rows - 1) / rows), n_tiles);
   if (type == WeightType::kQ4_K || type == WeightType::kQ5_K ||
       type == WeightType::kQ8_0) {
     const auto kernel =
         type == WeightType::kQ4_K   ? RoutedPairF16Kernel<WeightType::kQ4_K>
         : type == WeightType::kQ5_K ? RoutedPairF16Kernel<WeightType::kQ5_K>
-                                    : RoutedPairQ8F16Kernel;
+                                    : RoutedPairQ8F16Kernel<kQ8PairRows / 64>;
     if (kernel == nullptr)
       return false;
     hipLaunchKernelGGL(kernel, grid, dim3(kThreads), 0, stream, gate, up, x,

@@ -22,8 +22,8 @@ print(reply.choices[0].message.content)
 ```
 
 Gufo ignores API keys. Supported fields behave as documented here; fields Gufo
-can't honor return 400 instead of being silently dropped. The
-[server reference](internal/server.md) lists every field.
+can't honor return 400 instead of being silently dropped. The [server
+reference](internal/server.md) lists every field; [two machines](two-machines.md) can serve one model.
 
 ## Endpoints
 
@@ -71,8 +71,7 @@ tools such as `web_search` are rejected.
 
 ## Reasoning controls
 
-Use `--think` and `--reasoning-effort` for server defaults. A request can
-override them.
+Requests can override the server defaults set by `--think` and `--reasoning-effort`.
 
 | Control | Chat Completions | Responses | Messages |
 | --- | --- | --- | --- |
@@ -82,18 +81,17 @@ override them.
 
 For Qwen4 and Qwen3.8 Flash-Next, start `gufo serve llm` with `--thinking-temperature 0.93 --temperature 0.60`.
 Chat Completions can override either value independently, e.g. `{"thinking_temperature": 0.93, "temperature": 0.60}`.
-With thinking off, the answer temperature applies from the first token.
-See the [reasoning reference](internal/server.md#reasoning-controls) for the boundary and defaults.
+With thinking off, the [answer temperature](internal/server.md#reasoning-controls) applies from the first token.
 
-Effort is one of `minimal`, `low`, `medium`, `high`, `xhigh` and `max`; it is an
-instruction to the model, not a limit. Some models can't switch thinking off
-(Inkling 2 Mini): for them, thinking off selects the lowest effort, and a short
-thought may still come back. The budget forces the end of reasoning
-after that many tokens; `--reasoning-budget` sets the server default.
+Effort (`minimal`, `low`, `medium`, `high`, `xhigh` or `max`) guides the model.
+A token budget forces reasoning to end. Set its default with `--reasoning-budget`.
+On models such as Inkling 2 Mini, turning thinking off selects the lowest effort
+and a short thought can still appear.
 
 Reasoning is returned separately as `reasoning_content` in Chat Completions,
 `reasoning` items in Responses and `thinking` blocks in Messages. Keep the
 effort consistent across turns to preserve the cached prompt.
+When [Inkling 2 Mini](models/inkling-2-mini.md#thinking) resumes thinking, the blocks stay in generation order.
 
 ## Tools and structured output
 
@@ -119,11 +117,11 @@ results. Send PNG, JPEG or WebP as a data URL or a public HTTPS URL; Gufo
 refuses private and loopback addresses. Arithmetic-coded and lossless JPEG
 files are rejected; see [image inputs](internal/server.md).
 
-All images in a request share 20 MiB of encoded data and 15 seconds of
-downloading, and each can have up to 32 megapixels. There's no fixed number of
-images, but their tokens must fit the context. `detail` (`low`, `high`,
-`original` or `auto`) trades detail for tokens where the model supports it; see
-the model's page.
+All images in a request share 3/4 of `--max-request-bytes` (96 MiB by default,
+at least 20 MiB) and 15 seconds of downloading; each can have up to 20 MiB and
+32 megapixels. There's no fixed number of images, but their tokens must fit the
+context. `detail` (`low`, `high`, `original` or `auto`) trades detail for tokens
+where the model supports it; see the model's page.
 
 ## Embeddings
 
@@ -200,11 +198,12 @@ nothing, into the same exit.
 
 `/metrics` exports llama-server's Prometheus counters: tokens processed and
 generated, cached prompt tokens, speeds, queue depth and speculative
-acceptance. `gufo_request_queue_seconds` and
-`gufo_time_to_first_token_seconds` are histograms of the wait before a session
-admits a request, equal to `queue_ms` in the request log, and of the time to
-the first generated token. `/slots` shows what each session is doing,
-`/props` which model, build and settings are running, and
+acceptance. `gufo_request_queue_seconds` and `gufo_time_to_first_token_seconds`
+are histograms of the wait before a session admits a request, equal to
+`queue_ms` in the request log, and of the time to the first generated token.
+`gufo_slot_*` counters split tokens and prefill and decode seconds by session
+([details](internal/server.md#metrics)). `/slots` shows what each session is
+doing, `/props` which model, build and settings are running, and
 `POST /apply-template` the prompt a chat request becomes.
 See the [GPUStack Grafana setup](../examples/gpustack/README.md) for model dashboards and [troubleshooting](troubleshooting.md) for logs.
 
