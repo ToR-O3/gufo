@@ -175,6 +175,7 @@ public:
   [[nodiscard]] std::uint32_t MaxContext() const noexcept {
     return options_.max_context;
   }
+  [[nodiscard]] bool UsesBf16PrefillResidual() const noexcept;
   [[nodiscard]] bool HasMtp() const noexcept;
   [[nodiscard]] bool HasDflash2() const noexcept { return dflash_ != nullptr; }
   /// Trunk tensors the official GGUF keeps in F32 but this artifact stores

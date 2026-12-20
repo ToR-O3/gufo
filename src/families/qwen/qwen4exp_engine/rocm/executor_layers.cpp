@@ -337,10 +337,6 @@ bool Executor::Dense(const DeviceTensor& w, const float* x, float* out,
   const bool bf16 = w.type == GgmlType::kBF16;
   const hipDataType type = bf16 ? HIP_R_16BF : HIP_R_16F;
   PrepareHalfInput(x, n_tokens, w.cols, bf16);
-  // BF16 PLE keys and values feed the convolution history. A token must use
-  // the same reduction when a cache hit moves it to another prefill tile.
-  if (bf16 && x == s_.ple_emb && k % 32 == 0)
-    return DenseBf16Gemm(w.data, s_.x_half, out, n, m, k, stream_);
   return blaslt_->Gemm(w.data, s_.x_half, out, type, m, n, k, error_msg);
 }
 

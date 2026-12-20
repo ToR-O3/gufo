@@ -714,11 +714,8 @@ bool Executor::ForwardBody(Session& session, std::uint32_t n,
       executor->res16_live_ = false;
     }
   } res16_scope{this};
-  const bool res16_pass = options_.bf16_prefill_residual && s_.res16 &&
-                          prefill_phase && wide_mixer_geometry_ &&
-                          options_.stages == nullptr &&
-                          c.hidden_size != kFlashNextGeometry.hidden &&
-                          !prompt_layer_hook_ && !reduce_output_hook_;
+  const bool res16_pass =
+      prefill_phase && s_.res16 && uses_bf16_prefill_residual();
   for (std::uint32_t il = first_layer; il < end_layer; ++il) {
     if (!session.CheckCancellation(error_msg))
       return false;

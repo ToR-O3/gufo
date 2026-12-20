@@ -58,8 +58,8 @@ bool Executor::AdvanceLane(Session& session, PairLane& lane,
         return false;
       if (il + 1 == c.num_layers || c.IsPleLayer(il))
         EnsureRes32(n);
-      res16_ok_ = options_.bf16_prefill_residual && s_.res16 != nullptr &&
-                  wide_mixer_geometry_ && il + 1 < c.num_layers;
+      res16_ok_ =
+          s_.res16 && uses_bf16_prefill_residual() && il + 1 < c.num_layers;
       // The first lane waits for the table rows of both.
       if (c.IsPleLayer(il) && !Ple(l, session, n, s_.res, false, error_msg,
                                    lane.start_pos != session.position_))

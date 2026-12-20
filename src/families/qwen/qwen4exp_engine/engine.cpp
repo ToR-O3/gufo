@@ -421,13 +421,7 @@ std::shared_ptr<Model> Model::Load(
     exec.dflash2_layers = m->dflash_->TargetLayers();
     exec.dflash2_mixed = m->dflash_->feature() == Dflash2::Feature::kMixedRead;
   }
-  // Orca's split-equivalent IQ4 path keeps the residual in F32.
-  const bool routed_iq4 =
-      std::ranges::any_of(m->device_->layers(), [](const auto& layer) {
-        return layer.ffn_gate_exps.type == core::GgmlType::kIQ4_XS;
-      });
-  exec.bf16_prefill_residual =
-      options.traits->bf16_prefill_residual() && !routed_iq4;
+  exec.bf16_prefill_residual = options.traits->bf16_prefill_residual();
   exec.ops = options.ops;
   exec.text_lora = m->SupportsTextLora();
   if (options.tp_communicator != nullptr) {
@@ -528,6 +522,10 @@ bool Model::IsStopToken(std::int32_t token) const noexcept {
 
 std::uint32_t Model::VocabSize() const noexcept {
   return weights_->config.vocab_size;
+}
+
+bool Model::UsesBf16PrefillResidual() const noexcept {
+  return executor_->uses_bf16_prefill_residual();
 }
 
 std::uint32_t Model::PrefillCapacity() const noexcept {

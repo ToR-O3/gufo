@@ -465,6 +465,11 @@ public:
   /// decode graph on it, or on the side stream it swaps in.
   [[nodiscard]] hipStream_t stream() const noexcept { return stream_; }
   [[nodiscard]] bool uses_graphs() const noexcept { return use_graphs_; }
+  // A durable prefix must use the same prefill arithmetic as its reader.
+  [[nodiscard]] bool uses_bf16_prefill_residual() const noexcept {
+    return options_.bf16_prefill_residual && wide_mixer_geometry_ &&
+           default_stages_ && !prompt_layer_hook_ && !reduce_output_hook_;
+  }
   Executor(const Executor&) = delete;
   Executor& operator=(const Executor&) = delete;
 

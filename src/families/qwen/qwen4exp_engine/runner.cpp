@@ -310,7 +310,7 @@ public:
           models::qwen4exp::RopePositionPolicy(model_->config().rope_scaling),
           artifact_scheme, draft_scheme,
           dflash2 ? mtp_fingerprint : std::string{}, draft_scheme,
-          ple_fingerprint);
+          ple_fingerprint, model_->UsesBf16PrefillResidual());
     } else {
       component_identity_ = Qwen4expProcessIdentity(
           model_.get(), max_context_, use_mtp_, max_draft_tokens_,
