@@ -2,7 +2,7 @@
 #include "src/families/qwen/qwen4exp_engine/rocm/kernels_common.hip.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/kernels_ssm_boundary.hip.hpp"
 
-// qwen4exp kernels: the dense, routed and small projections (W8A8, F16, BF16)
+// qwen4exp kernels: the dense and small projections (W8A8, F16, BF16)
 // and their tile plans. They follow the layouts and operator formulas in
 // reference.cpp.
 
@@ -550,10 +550,6 @@ bool W8A8Gemm(const void* w, const void* x_tiled, float* out, std::size_t batch,
   return true;
 }
 
-std::size_t RoutedCompactRows(std::size_t slots, std::size_t n_experts) {
-  return slots + (n_experts * (kRoutedTileTokens - 1));
-}
-
 // Optional output layout for the stacked QKV projection. The projection's
 // 256-row tile covers one query, gate, key or value head.
 struct AttentionProjectionOutput {
@@ -702,7 +698,10 @@ __launch_bounds__(256) __global__ void DenseF16GEMMKernel(
   // A C12 chunk holds min(k, 2048) weights: their sign and mantissa bytes,
   // exponent codes and per-block bases.
   const int c12_chunk_blocks = min(num_kb, static_cast<int>(kC12ChunkK / 32));
-  uint4 b_data[kBPer][4];
+  // Keep each 16-byte activation load in registers through the LDS store.
+  // HIP uint4 aggregate copies can leave a private array on gfx1151.
+  using BVector = unsigned int __attribute__((ext_vector_type(4)));
+  BVector b_data[kBPer][4];
   int a_kb0 = 0;  // the stage fetch_stage last addressed
 
   const auto fetch_stage = [&](int kb0) {
@@ -747,12 +746,12 @@ __launch_bounds__(256) __global__ void DenseF16GEMMKernel(
         const auto* src = reinterpret_cast<const uint4*>(b_ptr[p] + (kb * 32));
 #pragma unroll
         for (int c = 0; c < 4; ++c) {
-          b_data[p][c] = src[c];
+          b_data[p][c] = __builtin_bit_cast(BVector, src[c]);
         }
       } else {
 #pragma unroll
         for (int c = 0; c < 4; ++c) {
-          b_data[p][c] = make_uint4(0u, 0u, 0u, 0u);
+          b_data[p][c] = BVector{};
         }
       }
     }
@@ -854,7 +853,7 @@ __launch_bounds__(256) __global__ void DenseF16GEMMKernel(
       const int kk = idx % BK;
 #pragma unroll
       for (int c = 0; c < 4; ++c) {
-        s_b[kk][t][swizzle(t, c)] = b_data[p][c];
+        s_b[kk][t][swizzle(t, c)] = __builtin_bit_cast(uint4, b_data[p][c]);
       }
     }
   };

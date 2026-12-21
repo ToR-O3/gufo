@@ -1651,7 +1651,7 @@ void TestRequestTotalsDoNotNeedAConsumer() {
     Expect(metrics::TotalDraftRounds() - rounds_before == 2 &&
                metrics::TotalDraftTokens() - drafts_before == 7 &&
                metrics::TotalDraftAcceptedTokens() - accepted_before == 5,
-           "draft totals count at completion");
+           "draft totals count once without a consumer");
   }
 }
 
@@ -1791,6 +1791,8 @@ bool NearlyEqual(double left, double right) {
 }
 
 void TestModelOwnedBatchMetrics() {
+  constexpr auto rows = "gufo_decode_submission_rows";
+  const auto before = gufo::server::testing::HistogramSum(rows);
   for (const std::size_t actual_width : {1U, 2U}) {
     namespace metrics = gufo::server::testing;
     const auto prompt_before = metrics::TotalPromptTokens();
@@ -1802,6 +1804,12 @@ void TestModelOwnedBatchMetrics() {
              SlotSample("gufo_slot_generated_tokens_total", 1);
     };
     const auto slot_before = slot_tokens();
+    const auto drafts_before = metrics::TotalDraftTokens();
+    const auto slot_drafts = [] {
+      return SlotSample("gufo_slot_draft_tokens_total", 0) +
+             SlotSample("gufo_slot_draft_tokens_total", 1);
+    };
+    const auto slot_drafts_before = slot_drafts();
     auto control = std::make_shared<FakeControl>();
     control->multi_token_decode = true;
     control->batched_multi_token_decode = true;
@@ -1827,9 +1835,15 @@ void TestModelOwnedBatchMetrics() {
     Expect(metrics::TotalPromptTokens() - prompt_before == 2 &&
                metrics::TotalGenTokens() - generated_before == 24 &&
                metrics::TotalDraftRounds() - rounds_before == 8 &&
-               slot_tokens() - slot_before == 24,
+               slot_tokens() - slot_before == 24 &&
+               slot_drafts() - slot_drafts_before ==
+                   static_cast<double>(metrics::TotalDraftTokens() -
+                                       drafts_before),
            "speculative batches and HTTP completion count each token once");
   }
+  // Two requests, four multi-token steps each, for both runner widths.
+  Expect(gufo::server::testing::HistogramSum(rows) - before == 16,
+         "multi-token decode counts one row per request per step");
 }
 
 void TestSessionMetrics() {
@@ -1885,6 +1899,58 @@ void TestSessionMetrics() {
   Expect(scheduler->SessionStates()[0].decode_ms == 0.0 &&
              scheduler->SessionStates()[1].prefill_ms == 0.0,
          "idle sessions report no request time");
+}
+
+// #2148: draft counts advance per decode step in /slots, in the session
+// counters and in the aggregate counters, and end equal to the result's.
+void TestSessionDraftsLive() {
+  namespace metrics = gufo::server::testing;
+  auto control = std::make_shared<FakeControl>();
+  control->incremental_prefill = false;
+  control->multi_token_decode = true;
+  control->prefix_reuse = false;
+  // The fake drafts three tokens per step; block in the second step.
+  control->block_advance_label = 1;
+  control->block_advance_at = 3;
+  auto scheduler = MakeScheduler(control, 1);
+  const auto slot = [] {
+    return std::pair{SlotSample("gufo_slot_draft_tokens_total", 0),
+                     SlotSample("gufo_slot_draft_accepted_tokens_total", 0)};
+  };
+  const auto slot_before = slot();
+  const auto rounds_before = metrics::TotalDraftRounds();
+  const auto drafts_before = metrics::TotalDraftTokens();
+  const auto accepted_before = metrics::TotalDraftAcceptedTokens();
+
+  auto request = scheduler->Submit({1}, 5, 0.0F);
+  control->WaitForAdvance(1);
+  const auto live = scheduler->SessionStates()[0];
+  const auto slot_live = slot();
+  Expect(live.processing && live.draft_rounds == 1 && live.draft_tokens == 4 &&
+             live.draft_accepted_tokens == 3,
+         "/slots reports the running request's draft totals");
+  Expect(metrics::TotalDraftRounds() - rounds_before == 1 &&
+             metrics::TotalDraftTokens() - drafts_before == 4 &&
+             metrics::TotalDraftAcceptedTokens() - accepted_before == 3 &&
+             slot_live.first - slot_before.first == 4 &&
+             slot_live.second - slot_before.second == 3,
+         "draft counters advance before the request ends");
+  control->ReleaseAdvance();
+  const auto result = request.Wait();
+
+  const auto slot_after = slot();
+  Expect(result.draft_rounds == 2 && result.draft_tokens == 7 &&
+             result.draft_accepted_tokens == 5 &&
+             metrics::TotalDraftRounds() - rounds_before == 2 &&
+             metrics::TotalDraftTokens() - drafts_before == 7 &&
+             metrics::TotalDraftAcceptedTokens() - accepted_before == 5 &&
+             slot_after.first - slot_before.first == 7 &&
+             slot_after.second - slot_before.second == 5,
+         "live draft counters end at the request's totals");
+  const auto idle = scheduler->SessionStates()[0];
+  Expect(!idle.processing && idle.draft_rounds == 0 && idle.draft_tokens == 0 &&
+             idle.draft_accepted_tokens == 0,
+         "idle sessions report no draft counts");
 }
 
 void TestSessionSecondsLiveAndOnFailure() {
@@ -2659,6 +2725,69 @@ void TestSteeringSharesLoraSelection() {
         "a steering registration of another kind or with ranks is "
         "rejected");
   }
+}
+
+// Each registered adapter logs one line naming what the server loaded; a
+// server without adapters logs none.
+void TestRegistrationLog() {
+  using namespace gufo;
+  using Kind = ext::TextAdapterKind;
+  auto control = std::make_shared<FakeControl>();
+  auto runner = std::make_shared<AdapterRunner>(control);
+  // Registration lines, plus whether the registry refused the options.
+  bool refused = false;
+  const auto logged = [&](const ext::TextLoraOptions& options) {
+    std::ostringstream captured;
+    auto* previous = std::clog.rdbuf(captured.rdbuf());
+    refused = false;
+    try {
+      server::TextLoraRegistry registry(*runner, options);
+    } catch (const std::invalid_argument&) {
+      refused = true;
+    }
+    std::clog.rdbuf(previous);
+    std::vector<std::string> lines;
+    std::istringstream stream(captured.str());
+    for (std::string line; std::getline(stream, line);)
+      if (line.find("event=adapter_registered") != std::string::npos)
+        lines.push_back(line.substr(line.find("[lora] ")));
+    return lines;
+  };
+  Expect(logged({}).empty(), "a server without adapters logs none");
+  const auto lines = logged({{{"a", 1},
+                              {"b", 0.5F},
+                              {"s", 2, Kind::kSteeringAblation},
+                              {"s", 1, Kind::kSteeringAddition}},
+                             false});
+  const std::string a(64, 'a'), b(64, 'b'), c(64, 'c');
+  Expect(lines.size() == 4 &&
+             lines[0] ==
+                 "[lora] event=adapter_registered id=0 path=a "
+                 "kind=lora fingerprint=" +
+                     a + " ranks=2-16 alpha=4 scale=1 task=a" &&
+             lines[1] ==
+                 "[lora] event=adapter_registered id=1 path=b "
+                 "kind=lora fingerprint=" +
+                     b + " ranks=2-16 alpha=4 scale=0.5 task=b" &&
+             lines[2] ==
+                 "[lora] event=adapter_registered id=2 path=s "
+                 "kind=steering steering=ablation fingerprint=" +
+                     c + " ranks= alpha=0 scale=2 task=" &&
+             lines[3] ==
+                 "[lora] event=adapter_registered id=3 path=s "
+                 "kind=steering steering=addition fingerprint=" +
+                     c + " ranks= alpha=0 scale=1 task=",
+         "each adapter logs its id, path, kind, fingerprint, ranks, alpha, "
+         "initial scale and task");
+  Expect(
+      logged({{{"a", 1}, {"b", std::numeric_limits<float>::infinity()}}, false})
+              .empty() &&
+          refused,
+      "a refused initial scale logs no adapter as registered");
+  const auto unapplied = logged({{{"a", 1}}, true});
+  Expect(unapplied.size() == 1 &&
+             unapplied[0].find(" scale=0 task=a") != std::string::npos,
+         "--lora-init-without-apply logs the initial scale of zero");
 }
 
 // A caller without an adapter snapshot runs stock on a slot an adapted
@@ -3939,6 +4068,8 @@ void TestSessionStatesFollowAdmittedRequests() {
 }
 
 void TestQueuedAndPrefillCancellation() {
+  constexpr auto rows = "gufo_decode_submission_rows";
+  const auto before = gufo::server::testing::HistogramCount(rows);
   {
     auto control = std::make_shared<FakeControl>();
     control->block_advance_label = 1;
@@ -3955,6 +4086,8 @@ void TestQueuedAndPrefillCancellation() {
     const auto events = control->Events();
     Expect(EventIndex(events, EventKind::kPrefill, 2) == events.size(),
            "cancelled queued request never acquires a model state");
+    Expect(gufo::server::testing::HistogramCount(rows) - before == 2,
+           "queued cancellation adds no decode submission");
   }
 
   {
@@ -4007,6 +4140,8 @@ void TestDecodeCancellationAndStateReclamation() {
 }
 
 void TestFourResidentRequestsMakeProgress() {
+  constexpr auto rows = "gufo_decode_submission_rows";
+  const auto before = gufo::server::testing::HistogramCount(rows);
   auto control = std::make_shared<FakeControl>();
   auto scheduler = MakeScheduler(control, 4);
 
@@ -4024,9 +4159,13 @@ void TestFourResidentRequestsMakeProgress() {
                result.execution_plan == "serial-fallback",
            "C=4 telemetry exposes the physical serial fallback");
   }
+  Expect(gufo::server::testing::HistogramCount(rows) - before == 12,
+         "serial fallback counts each scalar runner call");
 }
 
 void TestRunnerFailureInvalidatesAndDoesNotPoisonReplacement() {
+  constexpr auto rows = "gufo_decode_submission_rows";
+  const auto before = gufo::server::testing::HistogramCount(rows);
   auto control = std::make_shared<FakeControl>();
   control->throw_advance_label = 9;
   auto scheduler = MakeScheduler(control, 1);
@@ -4040,6 +4179,8 @@ void TestRunnerFailureInvalidatesAndDoesNotPoisonReplacement() {
              "injected scheduler runner failure";
   }
   Expect(failed, "runner failure reaches the submitting client");
+  Expect(gufo::server::testing::HistogramCount(rows) - before == 1,
+         "a failed advance still counts as one submission");
   Expect(!scheduler->SessionStates().front().processing,
          "a failed request releases its visible session");
   // A probe still pending at its bound also reports a usable device.
@@ -6157,6 +6298,7 @@ void TestPromptAdmissionRollsBackFailedEnqueue() {
 
 int main() {
   TestLoraHttp();
+  TestRegistrationLog();
   TestAdapterCapacityFinalization();
   TestSharedBenchWithAndWithoutAdapters();
   TestOrdinaryAdapterRound();
@@ -6271,6 +6413,7 @@ int main() {
   TestModelOwnedBatchMetrics();
   TestSessionMetrics();
   TestSessionSecondsLiveAndOnFailure();
+  TestSessionDraftsLive();
   TestRequestLatencyMetrics();
   TestRequestDistributionMetrics();
   TestBatchFailureIsolation();

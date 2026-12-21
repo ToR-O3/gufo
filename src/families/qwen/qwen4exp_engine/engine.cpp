@@ -4,16 +4,13 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstring>
 #include <gufo/ext/experimental/device_lora.hpp>
-#include <gufo/ext/experimental/snapshot_transfer.hpp>
 #include <gufo/ext/gguf_reader.hpp>
 #include <gufo/ext/host.hpp>
 #include <gufo/ext/host_budget.hpp>
 #include <limits>
 #include <numeric>
 #include <optional>
-#include <type_traits>
 
 #include "src/families/qwen/draft_vocab/draft_vocab.hpp"
 #include "src/families/qwen/qwen4exp_engine/distributed/tp_partition.hpp"
@@ -64,40 +61,6 @@ void AssignError(std::string* error_msg, std::string_view message) {
   if (error_msg != nullptr) {
     *error_msg = message;
   }
-}
-
-constexpr std::array<char, 8> kSessionSnapshotMagic{'Q', 'F', 'N', 'S',
-                                                    'E', 'S', 'S', '1'};
-
-/// A snapshot under a request adapter selection: its digest follows the
-/// header.
-constexpr std::array<char, 8> kLoraSnapshotMagic{'Q', 'F', 'N', 'L',
-                                                 'O', 'R', 'A', '1'};
-
-/// Host-side session fields ahead of the executor payload: the token
-/// history and the logits of the last token.
-struct SessionSnapshotHeader {
-  std::array<char, 8> magic;
-  std::uint32_t version;
-  std::uint32_t vocab_size;
-  std::uint32_t token_count;
-  std::uint32_t hidden_rows;
-  std::uint64_t executor_bytes;
-  MtpLengthState draft_policy;
-  std::uint32_t image_identity_bytes;
-  std::uint32_t policy_concurrency;
-  /// Dynamic YaRN factor the saved keys are rotated with (1: native).
-  float yarn_factor{1.0F};
-  speculative::PromptLookup<>::State lookup;
-};
-static_assert(std::is_trivially_copyable_v<SessionSnapshotHeader>);
-
-std::uint64_t SessionSnapshotHostBytes(std::uint32_t token_count,
-                                       std::uint32_t vocab_size,
-                                       std::size_t image_bytes) {
-  return sizeof(SessionSnapshotHeader) + image_bytes +
-         std::uint64_t{token_count} * sizeof(std::int32_t) +
-         std::uint64_t{vocab_size} * sizeof(float);
 }
 
 /// The request's grammar for FitDflash2Block.
@@ -469,57 +432,6 @@ std::unique_ptr<Session> Model::CreateSession(core::SessionMode mode,
   return session;
 }
 
-std::vector<std::int32_t> Model::Tokenize(std::string_view text) const {
-  std::vector<std::int32_t> out;
-  for (auto id : tokenizer_->Encode(text)) {
-    out.push_back(static_cast<std::int32_t>(id));
-  }
-  return out;
-}
-
-std::string Model::Decode(std::span<const std::int32_t> tokens) const {
-  std::vector<tokenization::TokenId> ids(tokens.begin(), tokens.end());
-  return tokenizer_->Decode(ids);
-}
-
-std::string Model::TokenText(std::int32_t token) const {
-  return tokenizer_->DecodeTokenCopy(static_cast<tokenization::TokenId>(token));
-}
-
-std::int32_t Model::EosToken() const noexcept {
-  return static_cast<std::int32_t>(tokenizer_->GetEosTokenId());
-}
-
-std::uint8_t Model::TokenShape(std::int32_t token) const {
-  std::call_once(token_shapes_once_, [&] {
-    token_shapes_.resize(VocabSize());
-    for (std::size_t t = 0; t < token_shapes_.size(); ++t) {
-      const std::string text = TokenText(static_cast<std::int32_t>(t));
-      std::uint8_t shape = 0;
-      if (text.find('\n') != std::string::npos)
-        shape |= 1;
-      if (text.find_first_not_of(" \t") == std::string::npos)
-        shape |= 2;
-      token_shapes_[t] = shape;
-    }
-  });
-  return token >= 0 && static_cast<std::size_t>(token) < token_shapes_.size()
-             ? token_shapes_[static_cast<std::size_t>(token)]
-             : 0;
-}
-
-bool Model::IsLineBreakToken(std::int32_t token) const {
-  return (TokenShape(token) & 1) != 0;
-}
-
-bool Model::IsBlankToken(std::int32_t token) const {
-  return (TokenShape(token) & 2) != 0;
-}
-
-bool Model::IsStopToken(std::int32_t token) const noexcept {
-  return tokenizer_->IsStopToken(static_cast<tokenization::TokenId>(token));
-}
-
 std::uint32_t Model::VocabSize() const noexcept {
   return weights_->config.vocab_size;
 }
@@ -777,6 +689,7 @@ void Session::ResetDraftPolicy() {
   // A fully reused prompt can start decoding without SyncImpl. It still
   // starts a new request: do not inherit a copy cursor or widen its first step.
   lookup_.BeginRequest();
+  view_lookup_.BeginRequest();
   ResetThinkCloseCache();
   copy_rows_ = 0;
   copy_streak_ = 0;
@@ -805,6 +718,7 @@ void Session::ResetImpl(bool reuse_scratch) {
   tokens_.clear();
   ForgetDraftVocab();
   lookup_.Clear();
+  ClearLineView();
   ResetThinkCloseCache();
   hidden_base_ = 0;
   draft_length_.Reset();
@@ -846,328 +760,6 @@ std::uint32_t Session::KeptHiddenRows() const noexcept {
   return MtpEnabled()
              ? static_cast<std::uint32_t>(tokens_.size() - hidden_base_)
              : 0;
-}
-
-std::uint64_t Session::SnapshotBytes() const {
-  if (!valid_)
-    return 0;
-  return LoraIdentity().size() +
-         SessionSnapshotHostBytes(static_cast<std::uint32_t>(tokens_.size()),
-                                  model_->VocabSize(),
-                                  ImageIdentity(tokens_.size()).size()) +
-         model_->executor_->SnapshotBytes(*session_, KeptHiddenRows()) +
-         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
-                            Dflash2::LiveWindow(d2_).header.rows *
-                                model_->dflash_->WindowRowBytes()
-                      : 0);
-}
-
-std::uint64_t Session::PrefillCheckpointBytes(std::uint32_t position) const {
-  // Under TP=2, both ranks would have to capture the same in-pass points.
-  if (!session_->VisionLayout().images.empty() ||
-      model_->TpCommunicator() != nullptr)
-    return 0;
-  return LoraIdentity().size() +
-         SessionSnapshotHostBytes(position, model_->VocabSize(), 0) +
-         model_->executor_->PrefillCheckpointBytes(*session_, position) +
-         (D2Enabled() ? sizeof(Dflash2::WindowHeader) +
-                            std::min<std::size_t>(position, Dflash2::kWindow) *
-                                model_->dflash_->WindowRowBytes()
-                      : 0);
-}
-
-std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
-    std::string* error_msg, SnapshotMode mode) const {
-  if (!valid_ || tokens_.empty() || tokens_.size() != session_->position() ||
-      tokens_.size() > std::numeric_limits<std::uint32_t>::max()) {
-    AssignError(error_msg, "snapshot needs a synced, non-empty context");
-    return nullptr;
-  }
-  if (!session_->CheckCancellation(error_msg))
-    return nullptr;
-  return SaveSnapshotImpl(*session_, tokens_, logits_, KeptHiddenRows(),
-                          error_msg, mode);
-}
-
-std::unique_ptr<SessionSnapshot> Session::SaveSnapshotImpl(
-    const rocm::Session& state, std::span<const std::int32_t> tokens,
-    std::span<const float> logits, std::uint32_t hidden_rows,
-    std::string* error_msg, SnapshotMode mode,
-    const rocm::PrefillCheckpoint* checkpoint) const {
-  const auto token_count = static_cast<std::uint32_t>(tokens.size());
-  const auto identity = ImageIdentity(token_count);
-  const auto lora_identity = LoraIdentity();
-  const std::uint64_t executor_bytes =
-      model_->executor_->SnapshotBytes(state, hidden_rows);
-  const std::uint64_t host_bytes = SessionSnapshotHostBytes(
-      token_count, model_->VocabSize(), identity.size());
-  Dflash2::Window window;
-  std::size_t draft_bytes = 0;
-  if (D2Enabled()) {
-    if (checkpoint) {
-      window.header.end = token_count;
-      window.header.rows = checkpoint->dflash_rows;
-      window.data[0] = checkpoint->dflash_window;
-      window.bytes[0] = window.header.rows * model_->dflash_->WindowRowBytes();
-    } else {
-      window = Dflash2::LiveWindow(d2_);
-    }
-    if (window.header.end != token_count) {
-      AssignError(error_msg,
-                  "DFlash2 snapshot frontier does not match the target");
-      return nullptr;
-    }
-    draft_bytes = sizeof(window.header) + window.bytes[0] + window.bytes[1];
-  }
-  std::unique_ptr<SessionSnapshot> snapshot(new SessionSnapshot(
-      host_bytes + executor_bytes + draft_bytes + lora_identity.size()));
-  std::uint8_t* out = snapshot->data_.get();
-  const SessionSnapshotHeader header{
-      .magic =
-          lora_identity.empty() ? kSessionSnapshotMagic : kLoraSnapshotMagic,
-      .version = kSnapshotPayloadVersion,
-      .vocab_size = model_->VocabSize(),
-      .token_count = token_count,
-      .hidden_rows = hidden_rows,
-      .executor_bytes = executor_bytes,
-      .draft_policy = draft_length_.State(),
-      .image_identity_bytes = static_cast<std::uint32_t>(identity.size()),
-      .policy_concurrency = model_->DecodeConcurrency(),
-      .yarn_factor = model_->executor_->YarnFactor(state),
-      .lookup = lookup_.Save(),
-  };
-  std::memcpy(out, &header, sizeof(header));
-  out += sizeof(header);
-  if (!lora_identity.empty()) {
-    std::memcpy(out, lora_identity.data(), lora_identity.size());
-    out += lora_identity.size();
-  }
-  if (!identity.empty())
-    std::memcpy(out, identity.data(), identity.size());
-  out += identity.size();
-  std::memcpy(out, tokens.data(), tokens.size_bytes());
-  out += tokens.size_bytes();
-  std::memcpy(out, logits.data(), logits.size_bytes());
-  out += logits.size_bytes();
-  if (!model_->executor_->SaveSnapshot(
-          state, hidden_rows,
-          std::span<std::uint8_t>(out,
-                                  static_cast<std::size_t>(executor_bytes)),
-          error_msg,
-          mode == SnapshotMode::kBorrowed ? &snapshot->deferred_ : nullptr,
-          snapshot->data_)) {
-    return nullptr;
-  }
-  if (draft_bytes != 0) {
-    auto* dest = out + executor_bytes;
-    std::memcpy(dest, &window.header, sizeof(window.header));
-    dest += sizeof(window.header);
-    try {
-      if (!checkpoint)
-        Dflash2::AwaitStored(d2_);
-      gufo::hip::SnapshotTransfer transfer;
-      for (std::size_t i = 0; i < window.bytes.size(); ++i) {
-        if (window.bytes[i] != 0) {
-          transfer.Enqueue(dest, window.data[i], window.bytes[i]);
-          dest += window.bytes[i];
-        }
-      }
-      transfer.Finish();
-    } catch (const std::exception& error) {
-      AssignError(error_msg, error.what());
-      return nullptr;
-    }
-  }
-  return snapshot;
-}
-
-bool Session::RestoreSnapshot(const SessionSnapshot& snapshot,
-                              std::string* error_msg) {
-  if (continuation_hooks_)
-    continuation_hooks_->BeforeRestore();
-  return RestoreSnapshotImpl({snapshot.data_.get(), snapshot.size_},
-                             snapshot.deferred_.get(), error_msg);
-}
-
-bool Session::OwnsSnapshot(const SessionSnapshot& snapshot) const noexcept {
-  return snapshot.deferred_ && session_->OwnsSnapshot(*snapshot.deferred_);
-}
-
-std::uint64_t SessionSnapshot::DeviceBytes() const {
-  return deferred_ ? deferred_->DeviceBytes() : 0;
-}
-
-bool Session::RestoreSnapshot(std::span<const std::uint8_t> payload,
-                              std::string* error_msg) {
-  if (continuation_hooks_)
-    continuation_hooks_->BeforeRestore();
-  return RestoreSnapshotImpl(payload, nullptr, error_msg);
-}
-
-bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
-                                  const rocm::SnapshotState* deferred,
-                                  std::string* error_msg) {
-  const auto lora_identity = LoraIdentity();
-  SessionSnapshotHeader header{};
-  if (payload.size() < sizeof(header)) {
-    AssignError(error_msg, "session snapshot is truncated");
-    return false;
-  }
-  std::memcpy(&header, payload.data(), sizeof(header));
-  if (header.magic != (lora_identity.empty() ? kSessionSnapshotMagic
-                                             : kLoraSnapshotMagic) ||
-      header.version != kSnapshotPayloadVersion) {
-    AssignError(error_msg, "session snapshot format is not supported");
-    return false;
-  }
-  const auto host_bytes =
-      lora_identity.size() +
-      SessionSnapshotHostBytes(header.token_count, header.vocab_size,
-                               header.image_identity_bytes);
-  if (header.vocab_size != model_->VocabSize() || header.token_count == 0 ||
-      header.policy_concurrency != model_->DecodeConcurrency() ||
-      header.token_count > ContextSize() ||
-      (header.image_identity_bytes != 0 && header.image_identity_bytes != 32) ||
-      host_bytes > payload.size() ||
-      header.executor_bytes > payload.size() - host_bytes) {
-    AssignError(error_msg, "session snapshot does not fit this session");
-    return false;
-  }
-  const auto draft = payload.subspan(host_bytes + header.executor_bytes);
-  Dflash2::WindowHeader window{};
-  if (!draft.empty()) {
-    if (!D2Enabled() || draft.size() < sizeof(window)) {
-      AssignError(error_msg, "invalid DFlash2 snapshot trailer");
-      return false;
-    }
-    std::memcpy(&window, draft.data(), sizeof(window));
-    if (window.magic != Dflash2::kWindowMagic ||
-        window.end != header.token_count ||
-        window.rows >
-            std::min<std::size_t>(header.token_count, Dflash2::kWindow) ||
-        draft.size() !=
-            sizeof(window) + window.rows * model_->dflash_->WindowRowBytes()) {
-      AssignError(error_msg, "invalid DFlash2 snapshot window");
-      return false;
-    }
-  }
-  auto restored_policy = draft_length_;
-  if (!restored_policy.Restore(header.draft_policy)) {
-    AssignError(error_msg, "session snapshot draft policy is invalid");
-    return false;
-  }
-  if (!speculative::PromptLookup<>::Valid(header.lookup, header.token_count)) {
-    AssignError(error_msg, "session snapshot prompt-lookup state is invalid");
-    return false;
-  }
-  const std::uint8_t* in = payload.data() + sizeof(header);
-  if (!std::equal(lora_identity.begin(), lora_identity.end(), in)) {
-    AssignError(error_msg, "snapshot requires its matching LoRA selection");
-    return false;
-  }
-  in += lora_identity.size();
-  std::vector<std::uint8_t> image_identity(in,
-                                           in + header.image_identity_bytes);
-  if (!image_identity.empty() &&
-      !std::ranges::equal(image_identity, ImageIdentity(header.token_count))) {
-    AssignError(error_msg,
-                "image snapshot requires its matching prompt attachment");
-    return false;
-  }
-  in += header.image_identity_bytes;
-  std::vector<std::int32_t> tokens(header.token_count);
-  std::memcpy(tokens.data(), in, tokens.size() * sizeof(std::int32_t));
-  in += tokens.size() * sizeof(std::int32_t);
-  std::vector<float> logits(header.vocab_size);
-  std::memcpy(logits.data(), in, logits.size() * sizeof(float));
-  in += logits.size() * sizeof(float);
-
-  if (image_identity.empty())
-    ConfigureVision(nullptr);
-  valid_ = false;
-  rocm::Executor::SnapshotInfo info;
-  const auto remaining = ContextSize() - header.token_count;
-  auto next_drafts = MtpEnabled()
-                         ? restored_policy.Choose(remaining ? remaining - 1 : 0,
-                                                  header.token_count)
-                         : 0;
-  if (MtpEnabled() && model_->draft_subset_) {
-    // The next request's sampler/head is not known yet. Avoid discarding
-    // existing scratch that either eligible policy can use after restore.
-    next_drafts = std::max(next_drafts,
-                           restored_policy.Choose(remaining ? remaining - 1 : 0,
-                                                  header.token_count, 0, true));
-  }
-  if (!model_->executor_->RestoreSnapshot(
-          *session_,
-          std::span<const std::uint8_t>(
-              in, static_cast<std::size_t>(header.executor_bytes)),
-          &info, error_msg, next_drafts, deferred)) {
-    Reset();
-    return false;
-  }
-  if (info.position != header.token_count ||
-      info.hidden_rows != header.hidden_rows) {
-    Reset();
-    AssignError(error_msg, "session snapshot positions are inconsistent");
-    return false;
-  }
-  tokens_ = std::move(tokens);
-  ForgetDraftVocab();
-  lookup_.Restore(header.lookup);
-  ResetThinkCloseCache();
-  logits_ = std::move(logits);
-  hidden_base_ = info.position - info.hidden_rows;
-  d2_.first = d2_.valid = info.position;
-  d2_.pending = 0;
-  if (window.rows != 0) {
-    try {
-      gufo::hip::SnapshotTransfer transfer;
-      transfer.Copy(d2_.restore, draft.data() + sizeof(window),
-                    draft.size() - sizeof(window), hipMemcpyHostToDevice);
-    } catch (const std::exception& error) {
-      Reset();
-      AssignError(error_msg, error.what());
-      return false;
-    }
-    d2_.pending = window.rows;
-    d2_.pending_end = info.position;
-  }
-  draft_token_ = 0;
-  draft_length_ = restored_policy;
-  stats_ = {};
-  valid_ = true;
-  // The restored keys keep the factor they were saved with; the next Feed or
-  // decode moves the session to the factor its positions need.
-  model_->executor_->AdoptYarnFactor(*session_, header.yarn_factor);
-  return true;
-}
-
-SessionSnapshot::SessionSnapshot(std::uint64_t size)
-    : data_(new std::uint8_t[size]), size_(size) {
-  // Leave append-only sections untouched: a warm checkpoint borrows those
-  // rows from the live session, so faulting their pages here is wasted work.
-}
-
-SessionSnapshot::~SessionSnapshot() = default;
-
-std::span<const std::uint8_t> SessionSnapshot::bytes() const {
-  if (deferred_)
-    deferred_->Materialize();
-  return {data_.get(), size_};
-}
-
-bool SessionSnapshot::CopyTo(
-    std::span<std::uint8_t> destination) const noexcept {
-  if (destination.size() != size_)
-    return false;
-  try {
-    const auto payload = bytes();
-    std::memcpy(destination.data(), payload.data(), payload.size());
-    return true;
-  } catch (...) {
-    return false;
-  }
 }
 
 bool Session::DraftReplay(std::int32_t next_token,
@@ -1517,6 +1109,7 @@ bool Session::SyncImpl(
     return false;
   }
   lookup_.BeginRequest();
+  view_lookup_.BeginRequest();
   ResetThinkCloseCache();
   copy_rows_ = 0;
   copy_streak_ = 0;
@@ -1604,8 +1197,10 @@ struct Session::PendingDecode {
   /// choice rather than a grammar literal.
   float d2_chain{1.0F};
   bool d2_free_last{false};
-  /// Committed index the copied tokens were taken from.
+  /// Committed index the copied tokens were taken from, or with lookup_view
+  /// the index in view_tokens_.
   std::size_t lookup_start{0};
+  bool lookup_view{false};
   /// Identical copy budget in isolated and batched execution; zero on the
   /// request's first speculative step.
   std::size_t lookup_cap{0};
@@ -1681,15 +1276,33 @@ bool Session::AppendLookup(PendingDecode& pending, bool stop_at_eos,
   if (stop_at_eos && model_->IsStopToken(pending.chain.back())) {
     return false;
   }
-  const auto match =
-      lookup_.Find(tokens_, pending.chain,
-                   pending.sampled || long_match
-                       ? speculative::PromptLookup<>::kSampledMinMatch
-                       : speculative::PromptLookup<>::kMinMatch,
-                   require_resume);
+  auto match = lookup_.Find(tokens_, pending.chain,
+                            pending.sampled || long_match
+                                ? speculative::PromptLookup<>::kSampledMinMatch
+                                : speculative::PromptLookup<>::kMinMatch,
+                            require_resume);
+  // A greedy copy of numbered prompt lines finds them without their numbers;
+  // the longer match wins. Before any neural draft (chain = anchor), a view
+  // copy only resumes one: a diff copying numbered lines marks each line,
+  // and a fresh view match there displaced better MTP drafts.
+  bool view = false;
+  if (!pending.sampled && !view_tokens_.empty()) {
+    const auto viewed = view_lookup_.FindIn(
+        std::span<const std::int32_t>(view_tokens_), tokens_, pending.chain,
+        long_match ? speculative::PromptLookup<>::kSampledMinMatch
+                   : speculative::PromptLookup<>::kMinMatch,
+        [](std::size_t) { return true; },
+        require_resume || pending.chain.size() == 1);
+    if (viewed.length > match.length) {
+      match = viewed;
+      view = true;
+    }
+  }
   if (match.length == 0) {
     return false;
   }
+  if (view)
+    return AppendViewLookup(pending, match.start, stop_at_eos, minimum);
   // A source that ends where the context does repeats it with period
   // context - match.start: past the committed history, the copy continues
   // from the chain and its own proposals. Within a repeated token or short
@@ -1741,8 +1354,33 @@ bool Session::AppendLookup(PendingDecode& pending, bool stop_at_eos,
   }
   pending.lookup = static_cast<std::uint32_t>(count);
   pending.lookup_start = match.start;
+  pending.lookup_view = false;
   pending.width = pending.chain.size();
   return count != 0;
+}
+
+bool Session::AppendViewLookup(PendingDecode& pending, std::size_t start,
+                               bool stop_at_eos, std::size_t minimum) {
+  // A copy ends with its block (at the separator) or the copy budget.
+  const std::size_t room = pending.lookup_cap - pending.chain.size();
+  std::size_t available = 0;
+  while (available < room && start + available < view_tokens_.size() &&
+         view_tokens_[start + available] >= 0)
+    ++available;
+  if (available < minimum || available == 0)
+    return false;
+  std::size_t count = 0;
+  while (count < available) {
+    const std::int32_t token = view_tokens_[start + count++];
+    pending.chain.push_back(token);
+    if (stop_at_eos && model_->IsStopToken(token))
+      break;
+  }
+  pending.lookup = static_cast<std::uint32_t>(count);
+  pending.lookup_start = start;
+  pending.lookup_view = true;
+  pending.width = pending.chain.size();
+  return true;
 }
 
 std::size_t Session::D2GrammarRows(PendingDecode& pending,
@@ -1821,7 +1459,7 @@ void Session::AppendForcedSpan(PendingDecode& pending,
   if (!MtpEnabled() && !D2Enabled())
     cap = model_->executor_->YarnLevelRows(pending.base + 2, cap);
   if (cap < 2 || !sampler.HasConstraint() ||
-      sampler.config().uses_random_sampling()) {
+      sampler.may_use_random_sampling()) {
     return;
   }
   pending.grammar_cap = cap;
@@ -2129,23 +1767,42 @@ void Session::D2ProposeBatch(std::span<const DecodeRequest> requests,
     ++fixed_sessions;
   }
   if (joint != 0) {
+    // Greedy sessions with the same adapter, history and drafts (identical
+    // requests arriving together) are planned as one, at the calibration of
+    // the first: copies on slots with different histories would otherwise
+    // take different widths and stop sharing their work (#2170).
     std::array<const float*, Dflash2::kMaxSessions> conf{};
-    std::array<int, Dflash2::kMaxSessions> count{}, joint_widths{};
+    std::array<int, Dflash2::kMaxSessions> count{}, joint_widths{}, copies{},
+        leader{}, slot{};
     std::array<const Dflash2Calibration*, Dflash2::kMaxSessions> cal{};
+    const auto session_of = [&](int j) -> const Session& {
+      return *requests[who[greedy[j]]].session;
+    };
+    const int planned = GroupDflash2Copies(
+        joint,
+        [&](int a, int b) {
+          const auto &x = session_of(a), &y = session_of(b);
+          return SameDflash2Drafts(rq[greedy[a]], rq[greedy[b]]) &&
+                 std::ranges::equal(x.LoraIdentity(), y.LoraIdentity()) &&
+                 std::ranges::equal(x.tokens_, y.tokens_);
+        },
+        leader.data(), slot.data(), copies.data());
     std::uint32_t context = 0;
-    for (int j = 0; j < joint; ++j) {
-      const int g = greedy[j];
-      conf[j] = rq[g].top.data();
-      count[j] = rq[g].n;
-      cal[j] = &requests[who[g]].session->D2Calibration();
-      context = std::max<std::uint32_t>(context, pending[who[g]].base);
+    for (int j = 0; j < joint; ++j)
+      context = std::max<std::uint32_t>(context, pending[who[greedy[j]]].base);
+    for (int k = 0; k < planned; ++k) {
+      const int g = greedy[leader[k]];
+      conf[k] = rq[g].top.data();
+      count[k] = rq[g].n;
+      cal[k] = &requests[who[g]].session->D2Calibration();
     }
     const Dflash2Costs& costs = requests[who[greedy[0]]].session->d2_costs_;
-    ChooseDflash2BatchWidths(joint, conf.data(), count.data(), cal.data(),
+    ChooseDflash2BatchWidths(planned, conf.data(), count.data(), cal.data(),
                              costs, context, costs.Draft(n), true,
-                             joint_widths.data(), fixed_rows, fixed_sessions);
+                             joint_widths.data(), fixed_rows, fixed_sessions,
+                             copies.data());
     for (int j = 0; j < joint; ++j)
-      widths[greedy[j]] = joint_widths[j];
+      widths[greedy[j]] = joint_widths[slot[j]];
   }
   for (int g = 0; g < n; ++g) {
     auto& session = *requests[who[g]].session;
@@ -2285,6 +1942,7 @@ bool Session::PrepareDecode(const DecodeRequest& request,
   // A request's first speculative step copies nothing (see
   // speculative::PromptLookup<>).
   pending->lookup_cap = lookup_.Step(base) ? cap : 0;
+  (void)view_lookup_.Step(base);
   if (pending->lookup_cap != 0) {
     if (sampled) {
       // Sampled requests normally index only their starting prompt. Once the
@@ -2303,6 +1961,7 @@ bool Session::PrepareDecode(const DecodeRequest& request,
       }
     } else {
       lookup_.Extend(tokens_, false);
+      ExtendLineView();
     }
   }
   // A session decoding alone may verify a copy wider than the MTP
@@ -2664,8 +2323,8 @@ bool Session::FinishDecode(const DecodeRequest& request,
   stats_.lookup += pending.lookup;
   stats_.lookup_accepted += pending.lookup != 0 ? keep - 1 - mtp_accepted : 0;
   if (pending.lookup != 0) {
-    lookup_.Observe(pending.lookup_start, pending.lookup,
-                    keep - 1 - mtp_accepted);
+    (pending.lookup_view ? view_lookup_ : lookup_)
+        .Observe(pending.lookup_start, pending.lookup, keep - 1 - mtp_accepted);
     if (mtp_accepted == mtp_drafts)  // the copy was reached
       copy_trust_ = 0.7F * copy_trust_ +
                     0.3F * static_cast<float>(keep - 1 - mtp_accepted) /

@@ -309,7 +309,10 @@ void TestQ5_K() {
 
   // QuantizedRowBytes covers every packed projection/embedding format used by
   // Qwen, including both Q8 layouts.
-  if (gufo::core::QuantizedBlockElements(gufo::core::GgmlType::kQ2_0) != 64 ||
+  if (gufo::core::QuantizedBlockElements(gufo::core::GgmlType::kMXFP4) != 32 ||
+      gufo::core::EncodedSizeBytes(gufo::core::GgmlType::kMXFP4, 128) != 68 ||
+      gufo::core::QuantizedRowBytes(gufo::core::GgmlType::kMXFP4, 31) != 0 ||
+      gufo::core::QuantizedBlockElements(gufo::core::GgmlType::kQ2_0) != 64 ||
       gufo::core::EncodedSizeBytes(gufo::core::GgmlType::kQ2_0, 128) != 36 ||
       gufo::core::QuantizedRowBytes(gufo::core::GgmlType::kQ2_0, 63) != 0 ||
       gufo::core::QuantizedRowBytes(gufo::core::GgmlType::kQ5_K, kQ5Elements) !=

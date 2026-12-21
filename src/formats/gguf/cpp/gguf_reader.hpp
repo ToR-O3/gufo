@@ -46,6 +46,8 @@ enum class GgmlType : std::uint16_t {
   kI32 = 26,
   kIQ1_M = 29,
   kBF16 = 30,
+  /// OCP MXFP4: 32 E2M1 values sharing one E8M0 scale (17 bytes).
+  kMXFP4 = 39,
   kQ2_0 = 42,
 };
 
@@ -101,6 +103,8 @@ enum class GgmlType : std::uint16_t {
       return "IQ1_M";
     case GgmlType::kBF16:
       return "BF16";
+    case GgmlType::kMXFP4:
+      return "MXFP4";
     case GgmlType::kQ2_0:
       return "Q2_0";
   }
@@ -119,6 +123,7 @@ enum class GgmlType : std::uint16_t {
     case GgmlType::kQ8_1:
     case GgmlType::kQ8_0:
     case GgmlType::kIQ4_NL:
+    case GgmlType::kMXFP4:
       return 32;
     case GgmlType::kQ2_0:
       return 64;

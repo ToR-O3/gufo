@@ -47,7 +47,7 @@ __device__ __forceinline__ void RouterTopKToken(
     probs[e] = __expf(src[e] - max_logit);
     local_sum += probs[e];
   }
-  const float denom = BlockSum(local_sum, shared);
+  const float denom = BlockSum<true>(local_sum, shared);
   for (std::uint32_t e = threadIdx.x; e < n_experts; e += blockDim.x) {
     probs[e] /= denom;
   }
@@ -95,7 +95,7 @@ __device__ __forceinline__ void RouterTopKToken(
   if (threadIdx.x == 0) {
     float sum = 0.0f;
     for (std::uint32_t slot = 0; slot < k; ++slot) {
-      sum += chosen_p[slot];
+      sum = Materialize(sum + chosen_p[slot]);
     }
     sum = fmaxf(sum, 6.103515625e-5f);
     for (std::uint32_t slot = 0; slot < k; ++slot) {
@@ -624,7 +624,103 @@ __global__ void GatherVerificationCandidatesKernel(
 
 /// Compacts the routed assignments by expert with 16-row padded buckets.
 /// One block: exclusive scan of the padded counts into pad_bounds[0..E].
+template<bool build_tiles>
+__global__ void RoutedPadBoundsKernel(
+    const std::uint32_t* __restrict__ counts,
+    std::int32_t* __restrict__ pad_bounds, std::int32_t* __restrict__ cursors,
+    std::int32_t* __restrict__ rows_token, std::int32_t* __restrict__ rows_slot,
+    std::uint32_t n_experts, std::uint32_t slots, RoutedWideTiles wide) {
+  __shared__ std::uint32_t sizes[1024];
+  __shared__ std::uint32_t tile_offsets[build_tiles ? 1025 : 1];
+  for (std::uint32_t e = threadIdx.x; e < n_experts; e += blockDim.x) {
+    sizes[e] = counts[e];
+    cursors[e] = 0;
+  }
+  __syncthreads();
+  if (threadIdx.x == 0) {
+    std::uint32_t padded = 0, nt = 0, assigned = 0;
+    for (std::uint32_t e = 0; e < n_experts; ++e) {
+      const auto n = sizes[e];
+      pad_bounds[e] = padded;
+      padded += (n + 15u) & ~15u;
+      if constexpr (build_tiles) {
+        tile_offsets[e] = nt;
+        nt += (n + 127u) / 128u;
+        assigned += n;
+      }
+    }
+    pad_bounds[n_experts] = padded;
+    if constexpr (build_tiles) {
+      tile_offsets[n_experts] = nt;
+      if (assigned != slots && wide.failure[0] == 0) {
+        wide.failure[0] = slots - assigned;
+        wide.failure[1] = wide.layer;
+      }
+    }
+  }
+  __syncthreads();
+  for (std::uint32_t e = threadIdx.x; e < n_experts; e += blockDim.x) {
+    const auto n = sizes[e];
+    for (auto row = n; row < ((n + 15u) & ~15u); ++row) {
+      const auto at = pad_bounds[e] + row;
+      rows_token[at] = -1;
+      rows_slot[at] = -1;
+    }
+    if constexpr (build_tiles) {
+      for (std::uint32_t i = 0; i < (n + 127u) / 128u; ++i)
+        wide.tiles[tile_offsets[e] + i] = e | (i << 16);
+    }
+  }
+  if constexpr (build_tiles) {
+    for (auto t = tile_offsets[n_experts] + threadIdx.x; t < wide.capacity;
+         t += blockDim.x)
+      wide.tiles[t] = -1;
+  }
+}
+
+/// rows_token[c] / rows_slot[c] for every routed (token, slot); the order
+/// inside a bucket is whatever the atomics produce, which changes nothing:
+/// every output row is computed from its own inputs only.
+__global__ void RoutedScatterKernel(const std::int32_t* __restrict__ ids,
+                                    const std::int32_t* __restrict__ pad_bounds,
+                                    std::int32_t* __restrict__ cursors,
+                                    std::int32_t* __restrict__ rows_token,
+                                    std::int32_t* __restrict__ rows_slot,
+                                    std::uint32_t slots, std::uint32_t k) {
+  const std::uint32_t slot = blockIdx.x * blockDim.x + threadIdx.x;
+  if (slot >= slots) {
+    return;
+  }
+  const std::int32_t e = ids[slot];
+  if (e < 0) {
+    return;
+  }
+  const std::int32_t c = pad_bounds[e] + atomicAdd(&cursors[e], 1);
+  rows_token[c] = static_cast<std::int32_t>(slot / k);
+  rows_slot[c] = static_cast<std::int32_t>(slot);
+}
+
 }  // namespace
+
+void RoutedCompact(const std::int32_t* ids, const std::uint32_t* counts,
+                   std::int32_t* pad_bounds, std::int32_t* cursors,
+                   std::int32_t* rows_token, std::int32_t* rows_slot,
+                   std::uint32_t n_tokens, std::uint32_t k,
+                   std::uint32_t n_experts, hipStream_t stream,
+                   RoutedWideTiles wide) {
+  const std::size_t slots = static_cast<std::size_t>(n_tokens) * k;
+  if (wide.tiles)
+    hipLaunchKernelGGL(RoutedPadBoundsKernel<true>, dim3(1), dim3(256), 0,
+                       stream, counts, pad_bounds, cursors, rows_token,
+                       rows_slot, n_experts, slots, wide);
+  else
+    hipLaunchKernelGGL(RoutedPadBoundsKernel<false>, dim3(1), dim3(1024), 0,
+                       stream, counts, pad_bounds, cursors, rows_token,
+                       rows_slot, n_experts, slots, wide);
+  hipLaunchKernelGGL(RoutedScatterKernel, dim3(Blocks(slots)), dim3(kThreads),
+                     0, stream, ids, pad_bounds, cursors, rows_token, rows_slot,
+                     static_cast<std::uint32_t>(slots), k);
+}
 
 /// Counters of RouterFusedKernel, zero between launches.
 struct RouterFusedState {

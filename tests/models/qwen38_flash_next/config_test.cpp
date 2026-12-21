@@ -9,6 +9,10 @@
 #include <type_traits>
 #include <variant>
 
+#include "src/families/qwen/qwen4exp_model/model_traits.hpp"
+#include "src/families/qwen/qwen4exp_model/ngram.hpp"
+#include "src/families/qwen/qwen4exp_model/rope_scaling.hpp"
+#include "src/families/qwen/qwen4exp_model/weights.hpp"
 #include "src/models/qwen38_flash_next/traits.hpp"
 
 namespace qfn = gufo::models::qwen4exp;
