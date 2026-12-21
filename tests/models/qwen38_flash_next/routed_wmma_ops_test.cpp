@@ -1028,8 +1028,8 @@ void CheckVectorGrouping(bool down = false) {
   CheckHip(hipFree(di), "grouping IDs free");
 }
 
-void CheckPairedMmq(q::WeightType type) {
-  constexpr int experts = 8, rows = 64, cols = 512, tokens = 65, used = 3;
+void CheckPairedMmqCase(q::WeightType type, int tokens, bool use_hints) {
+  constexpr int experts = 8, rows = 64, cols = 512, used = 3;
   const auto make = [&](std::uint32_t seed) {
     return type == q::WeightType::kQ4_K   ? MakeQ4K(experts, rows, cols, seed)
            : type == q::WeightType::kQ5_K ? MakeQ5K(experts, rows, cols, seed)
@@ -1068,10 +1068,23 @@ void CheckPairedMmq(q::WeightType type) {
     return raw(weights, dx, di, out, rows, cols, tokens, experts, used,
                nullptr);
   };
+  if (use_hints) {
+    std::array<unsigned, experts> counts{};
+    for (auto e : ids)
+      ++counts[e];
+    qwen4exp_mmq_set_routed_max_expert_rows(
+        *std::max_element(counts.begin(), counts.end()));
+    qwen4exp_mmq_set_routed_tile_cols(
+        qwen4exp_mmq_routed_tile_cols_for_counts(counts.data(), experts));
+  }
   if (separate(wa, ra) || separate(wb, rb) ||
       qwen4exp_mmq_moe_pair(static_cast<int>(type), wa, wb, dx, di, pa, pb,
                             rows, cols, tokens, experts, used, nullptr)) {
     throw std::runtime_error("paired MMQ launch failed");
+  }
+  if (use_hints) {
+    qwen4exp_mmq_set_routed_tile_cols(0);
+    qwen4exp_mmq_set_routed_max_expert_rows(0);
   }
   const bool equal = Download(ra, zeros.size()) == Download(pa, zeros.size()) &&
                      Download(rb, zeros.size()) == Download(pb, zeros.size());
@@ -1082,6 +1095,17 @@ void CheckPairedMmq(q::WeightType type) {
     CheckHip(hipFree(ptr), "paired MMQ free");
   if (!equal)
     throw std::runtime_error("paired MMQ differs from separate projections");
+}
+
+void CheckPairedMmq(q::WeightType type) {
+  CheckPairedMmqCase(type, 65, false);
+  // At 9 and 16 tokens, automatic tiling can select different widths for
+  // separate and joined IQ2_S projections. Exercise the executor's common
+  // per-expert counts and width on these short batches.
+  if (type == q::WeightType::kIQ2_S) {
+    for (int n : {9, 16})
+      CheckPairedMmqCase(type, n, true);
+  }
 }
 
 void CheckGroupedIqPair() {
@@ -1499,6 +1523,47 @@ bool CheckPassRoutes(q::WeightType gate_type, q::WeightType down_type,
   return ok;
 }
 
+// Mix short and full buckets in one launch. The second 128-row tile must
+// retain its original offset even when only a single panel is live.
+void CheckIqPanelTails() {
+  constexpr unsigned m = 65, k = 256;
+  constexpr std::array<unsigned, 18> counts{
+      0, 1, 15, 16, 17, 31, 32, 33, 48, 63, 64, 65, 80, 96, 112, 127, 128, 129};
+  constexpr auto experts = counts.size();
+  std::vector<std::int32_t> ids;
+  for (unsigned e = 0; e < experts; ++e)
+    ids.insert(ids.end(), counts[e], e);
+  const Routing routing(ids, 0, ids.size(), 1, experts);
+  std::vector<__half> x(ids.size() * k);
+  std::uint32_t state = 0x51A7E;
+  for (auto& v : x)
+    v = __float2half(Uniform(&state, 0.1F));
+  auto* input = UploadExact(x);
+  for (auto type : {q::WeightType::kIQ4_XS, q::WeightType::kIQ2_S,
+                    q::WeightType::kIQ3_XXS, q::WeightType::kIQ3_S}) {
+    const auto make = [&](std::uint32_t seed) {
+      const auto w = type == q::WeightType::kIQ4_XS
+                         ? MakeIQ4(type, experts, m, k, seed)
+                         : MakePackedQuant(type, experts, m, k, seed);
+      return UploadExact(w.packed);
+    };
+    auto* gate = make(0xA11CE);
+    auto* up = make(0xB0B0);
+    const auto ref = SeparateSwiglu(routing, gate, up, type, input, m, k, 48);
+    const auto out = PairedSwiglu(routing, gate, up, type, input, m, k);
+    CheckHip(hipFree(gate), "free IQ gate");
+    CheckHip(hipFree(up), "free IQ up");
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      const float value = __half2float(out[i]);
+      if (!std::isfinite(value) || value != __half2float(ref[i]))
+        throw std::runtime_error(std::string(TypeName(type)) +
+                                 " paired tail differs at row " +
+                                 std::to_string(i / m));
+    }
+  }
+  CheckHip(hipFree(input), "free IQ input");
+}
+
 bool CheckQ5_0() {
   bool ok = true;
   for (std::uint32_t n : {1U, 8U, 9U, 32U, 33U})
@@ -1548,6 +1613,7 @@ int main(int argc, char** argv) {
           "--iq-gate-batch-only]");
     if (!CheckQ5_0())
       throw std::runtime_error("Q5_0 routed expert check failed");
+    CheckIqPanelTails();
     CheckGatedDecodeShape();
     CheckGroupedIqPair();
     bool routes = true;

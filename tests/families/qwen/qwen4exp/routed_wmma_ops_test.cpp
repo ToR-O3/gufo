@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -1560,13 +1561,20 @@ bool CheckPassRoutes(q::WeightType gate_type, q::WeightType down_type,
   return ok;
 }
 
-void CheckDeviceTiles() {
-  const std::vector<std::uint32_t> counts{0, 1, 15, 16, 127, 128, 129, 96};
-  constexpr unsigned slots = 512, capacity = (slots + 127 * 8) / 128;
+void CheckDeviceTiles(const std::vector<std::uint32_t>& counts, unsigned used) {
+  const unsigned slots = std::accumulate(counts.begin(), counts.end(), 0U);
+  const unsigned tokens = slots / used;
+  if (slots % used || *std::max_element(counts.begin(), counts.end()) > tokens)
+    throw std::runtime_error("invalid device expert test counts");
+  const unsigned experts = counts.size();
+  const unsigned capacity = std::min(slots, (slots + 127 * experts) / 128);
   constexpr int marker = -4321;
-  std::vector<int> ids, expected, bounds{0};
-  for (unsigned e = 0; e < counts.size(); ++e) {
-    ids.insert(ids.end(), counts[e], e);
+  std::vector<int> ids(slots), expected, bounds{0};
+  // Deal each expert's slots across tokens so a token never repeats an ID.
+  unsigned next = 0;
+  for (unsigned e = 0; e < experts; ++e) {
+    for (unsigned row = 0; row < counts[e]; ++row, ++next)
+      ids[(next % tokens) * used + next / tokens] = e;
     bounds.push_back(bounds.back() + ((counts[e] + 15) & ~15u));
     for (unsigned row = 0; row < counts[e]; row += 128)
       expected.push_back(e | ((row / 128) << 16));
@@ -1585,14 +1593,32 @@ void CheckDeviceTiles() {
   auto* slot = alloc(bounds.back());
   auto* status = Upload(std::vector<int>{0, 0});
   const auto run = [&](unsigned layer) {
-    q::RoutedCompact(id, count, padded, cursor, token, slot, slots, 1,
-                     counts.size(), nullptr, {tiles, capacity, status, layer});
+    q::RoutedCompact(id, count, padded, cursor, token, slot, tokens, used,
+                     experts, nullptr, {tiles, capacity, status, layer});
   };
   run(0);
   if (Download(tiles, capacity + 1) != expected ||
       Download(padded, bounds.size()) != bounds ||
       Download(status, 2) != std::vector<int>{0, 0})
     throw std::runtime_error("device expert tile map or bounds differ");
+  const auto rows = Download(slot, bounds.back());
+  const auto input = Download(token, bounds.back());
+  std::vector<bool> seen(slots);
+  for (unsigned e = 0; e < experts; ++e) {
+    for (int row = bounds[e]; row < bounds[e + 1]; ++row) {
+      const int s = rows[row];
+      if (static_cast<unsigned>(row - bounds[e]) >= counts[e]) {
+        if (s != -1 || input[row] != -1)
+          throw std::runtime_error("device expert padding was not cleared");
+      } else {
+        if (s < 0 || static_cast<unsigned>(s) >= slots || seen[s] ||
+            ids[s] != static_cast<int>(e) ||
+            input[row] != s / static_cast<int>(used))
+          throw std::runtime_error("device expert scatter differs");
+        seen[s] = true;
+      }
+    }
+  }
   int invalid = -1;
   auto n = counts.back() - 1;
   CheckHip(hipMemcpy(id + slots - 1, &invalid, sizeof(invalid),
@@ -1895,7 +1921,18 @@ bool CheckFusedDownInput() {
 
 int main() {
   try {
-    CheckDeviceTiles();
+    CheckDeviceTiles({0, 1, 15, 16, 127, 128, 129, 96}, 1);
+    // Flash-Next: 144 tokens at top-10. Each of 256 threads handles two
+    // experts. Exercise padding at the boundary and a final partial tile.
+    std::vector<std::uint32_t> flash(512, 2);
+    flash[0] = flash[254] = 0;
+    flash[255] = 15;
+    flash[256] = 16;
+    flash[257] = 17;
+    flash[509] = 127;
+    flash[510] = 128;
+    flash[511] = 129;
+    CheckDeviceTiles(flash, 10);
     CheckGatedDecodeShape();
     CheckQ6KHeadWidths();
     CheckQ6KHeadWmma();

@@ -1,0 +1,34 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -2565,7 +2565,8 @@
+ bool Executor::DeviceWideRoutes(const DeviceLayer& l,
+                                 std::uint32_t n_tokens) const {
+   return active_route_failure_ && prefill_phase && WmmaExperts(l, n_tokens) &&
+-         (l.ffn_gate_exps.type != GgmlType::kIQ4_XS ||
++         (l.ffn_gate_exps.cols != kQwen4_35B_A3BGeometry.hidden ||
++          l.ffn_gate_exps.type != GgmlType::kIQ4_XS ||
+           ext::qwen::qwen4::HasRoutedIq4BoundedGatedF16());
+ }
+
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
+@@ -369,12 +369,13 @@
+       return false;
+     }
+   }
+-  // Only the standard Qwen4 GGUF prompt consumes these bounded tile lists.
+-  // Custom stages retain their published host counts and exact-length maps.
+-  const bool device_routes = prefill_phase && c.hidden_size == 2048 &&
+-                             c.expert_ff == 512 && c.num_experts == 256 &&
+-                             c.num_experts_used == 8 && default_stages_ &&
+-                             !active_route_failure_;
++  // Use bounded lists only with the standard executor. Extension stages
++  // retain their host counts and TP ranks keep their original maps.
++  const bool device_routes =
++      prefill_phase && default_stages_ && !active_route_failure_ &&
++      ((c.hidden_size == 2048 && c.expert_ff == 512 && c.num_experts == 256 &&
++        c.num_experts_used == 8) ||
++       (model_->tp_world_size() == 1 && c.MatchGeometry() == kFlashNextGeometry));
+   auto* route_status = counts_host_ + c.num_experts;
+   const auto body = [&] {
+     // A nested layer-hook forward must not reset its caller's failure latch.
