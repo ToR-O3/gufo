@@ -1,6 +1,6 @@
 # Gufo v0.44.0 の取り込みと検査
 
-[カスタム台帳](../../../customizations.md) · [v0.43の記録](../v0430/README.ja.md) · [公式の変更履歴](../../../../CHANGELOG.md) · [公式タグ](https://github.com/gufo-org/gufo/releases/tag/v0.44.0)
+[カスタム台帳](../../../customizations.md) · [v0.43の記録](../v0430/README.ja.md) · [公式の変更履歴](../../../../CHANGELOG.md) · [公式タグ](https://github.com/gufo-org/gufo/releases/tag/v0.44.0) · [UMA復帰後の作業計画](resume-plan.ja.md)
 
 ## 取り込みの基準
 

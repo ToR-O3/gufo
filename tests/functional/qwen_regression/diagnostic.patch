@@ -1,0 +1,106 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -3,4 +3,7 @@
+ #include <algorithm>
+ #include <array>
++#include <bit>
++#include <cstdio>
++#include <gufo/ext/sha256.hpp>
+ #include <chrono>
+ #include <cmath>
+@@ -1884,4 +1887,14 @@
+   }
+   const auto anchor = static_cast<std::int32_t>(sampler.Sample(logits_));
++  // Test-only. The prompt hash joins distinct concurrent requests to solo runs.
++  const auto trace_hash = [](const auto& v) {
++    return gufo::crypto::Sha256Hex(
++        {reinterpret_cast<const std::uint8_t*>(v.data()),
++         v.size() * sizeof(*v.data())});
++  };
++  std::fprintf(stderr, "QREG A %p %zu %d %08x %s %s\n",
++               static_cast<void*>(session_.get()), tokens_.size(), anchor,
++               std::bit_cast<unsigned>(logits_[anchor]), trace_hash(logits_).c_str(),
++               trace_hash(tokens_).c_str());
+   auto anchor_logprobs =
+       sampling::CollectLogprobs(logits_, anchor, sampler.config().logprobs);
+@@ -2273,4 +2286,18 @@
+           std::span<const float>(raw).subspan((keep - 1) * vocab, vocab),
+           *stop_token, sampler.config().logprobs);
++  }
++  // Observe all proposed tokens, including the first rejected position.
++  if (k > 1) {
++    std::vector<float> trace_rows(std::size_t{k - 1} * vocab);
++    if (!exec.ReadVerificationRows(0, trace_rows, error_msg))
++      return false;
++    for (std::uint32_t i = 1; i < k; ++i) {
++      const auto* row = trace_rows.data() + std::size_t{i - 1} * vocab;
++      const auto digest = gufo::crypto::Sha256Hex(
++          {reinterpret_cast<const std::uint8_t*>(row), vocab * sizeof(float)});
++      std::fprintf(stderr, "QREG V %p %u %d %08x %s %d\n",
++                   static_cast<void*>(session_.get()), unsigned(base + i), chain[i],
++                   std::bit_cast<unsigned>(row[chain[i]]), digest.c_str(), int(i < keep));
++    }
+   }
+   D2Commit(false, base, keep, pending.batch_offset);
+--- a/src/families/qwen/qwen4exp_engine/rocm/batch.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/batch.cpp
+@@ -2,4 +2,6 @@
+ #include <array>
+ #include <bit>
++#include <cstdio>
++#include <gufo/ext/sha256.hpp>
+ #include <cstring>
+ #include <gufo/ext/experimental/managed_alloc.hpp>
+@@ -1825,4 +1827,26 @@
+         q8t_cols_ = value_dim;
+       }
++      // v0.42 AR failure, zero-based layer and element. No speculative ring.
++      if (il == 12 && l.linear && single_token_ar && items.size() > 1) {
++        for (const auto& item : items) {
++          const auto pos = item.session->position_;
++          if (pos < 2135 || pos > 2136)
++            continue;
++          std::vector<float> trace(std::size_t{heads.ssm_v} * heads.ssm_dim *
++                                   heads.ssm_dim);
++          if (trace.size() <= 445308)
++            continue;
++          const auto bytes = trace.size() * sizeof(float);
++          if (!Check(hipMemcpyAsync(trace.data(), item.session->linear_[il].state,
++                                    bytes, hipMemcpyDeviceToHost, stream_), error) ||
++              !Check(hipStreamSynchronize(stream_), error))
++            return false;
++          const auto hash = gufo::crypto::Sha256Hex(
++              {reinterpret_cast<const std::uint8_t*>(trace.data()), bytes});
++          std::fprintf(stderr, "QREG G %p %u %08x %s\n",
++                       static_cast<void*>(item.session), unsigned(pos),
++                       std::bit_cast<unsigned>(trace[445308]), hash.c_str());
++        }
++      }
+       if (!DenseBatch(l.linear ? l.ssm_out : l.attn_out,
+                       l.linear ? base.gdn_out : base.ctx, base.block_out, rows,
+@@ -1878,4 +1902,25 @@
+         moe_vec_pending_ = false;
+         return false;
++      }
++      // Record top-k IDs per verified row, grouped by request and position.
++      if (items.size() > 1 && rows > 8 && rows > kDecodeRows) {
++        const auto top = c.num_experts_used;
++        std::vector<std::int32_t> ids(std::size_t{rows} * top);
++        if (!Check(hipMemcpyAsync(ids.data(), base.ids, ids.size() * sizeof(ids[0]),
++                                  hipMemcpyDeviceToHost, stream_), error) ||
++            !Check(hipStreamSynchronize(stream_), error))
++          return false;
++        for (std::size_t i = 0; i < items.size(); ++i) {
++          const auto& item = items[i];
++          for (std::size_t j = 0; j < item.tokens.size(); ++j) {
++            std::string line;
++            for (std::size_t e = 0; e < top; ++e)
++              line += " " + std::to_string(ids[(offsets[i] + j) * top + e]);
++            std::fprintf(stderr, "QREG E %p %u %u %u%s\n",
++                         static_cast<void*>(item.session),
++                         unsigned(item.session->position_ + j), unsigned(il),
++                         unsigned(rows), line.c_str());
++          }
++        }
+       }
+       const float* next_norm =

@@ -4,6 +4,9 @@ The runners start isolated local servers and check real HTTP responses. Manual
 suites use production binaries and local weights. Devlab CI downloads only its
 selected models from pinned revisions.
 
+The [Qwen regression guide](qwen_regression/README.ja.md) covers opt-in baseline capture,
+offline comparison and replay of historical split, GDN, MTP and cache failures.
+
 ## Qwen4 phase-aware quality comparison
 
 Use [thinking_temperature_bench.py](thinking_temperature_bench.py) with a dedicated

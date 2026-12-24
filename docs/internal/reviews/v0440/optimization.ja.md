@@ -1,6 +1,6 @@
 # v0.44 統合後のOrca・Flash-Nextの改善候補
 
-[カスタム台帳](../../../customizations.md) · [取り込み時の検査](README.ja.md)
+[カスタム台帳](../../../customizations.md) · [取り込み時の検査](README.ja.md) · [基準データの取得と回帰試験](../../../../tests/functional/qwen_regression/README.ja.md) · [UMA復帰後の作業計画](resume-plan.ja.md)
 
 比較の基準は `codex/v0440-integration` の `1d20cc66`。gfx1151、ROCm 10.1、Releaseで基準版と候補を分けてビルドした。公式の512トークン分割、Q4_Kの丸め、GDNのセッション別処理、Orca外部拡張の構成は共通とした。ここでの個別試験は定例ベンチの集計に含めない。
 
