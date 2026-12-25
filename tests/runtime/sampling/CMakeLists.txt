@@ -3,6 +3,11 @@ gufo_add_test(sampling_test
   LIBS gufo_core
   LABELS cpu sampling)
 
+gufo_add_test(runner_temperature_test DISCOVER
+  SOURCES runner_temperature_test.cpp
+  LIBS gufo_core
+  LABELS cpu sampling)
+
 # The Rust token sampler against the bit patterns recorded from the C++ it
 # replaced.
 gufo_add_test(sampling_parity_test
