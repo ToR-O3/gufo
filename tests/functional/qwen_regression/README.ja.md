@@ -2,7 +2,7 @@
 
 [改善候補と基準版](../../../docs/internal/reviews/v0440/optimization.ja.md) · [機能試験一覧](../README.md) · [UMA復帰後の作業計画](../../../docs/internal/reviews/v0440/resume-plan.ja.md)
 
-v0.44の実モデル基準値は未取得。UMAを64 GBに戻し、同時作業のメモリ使用状況を確認するまで、実機の手順は保留する。通常版のコンテナと起動設定には触れない。
+v0.44の実モデル試験は[検証記録](../../../docs/internal/reviews/v0440/qualification.ja.md)を参照。v0.45の実モデル比較は未実施。通常版のコンテナと起動設定には触れない。
 
 ## 今すぐ確認できる範囲
 
@@ -59,7 +59,7 @@ python3 /probe/capture.py --run-live --model orca --case split \
   --reference /results/base-split
 ```
 
-Flash-Nextの `ar` は `--gdn-test` で同じ版の `qwen38_flash_next_continuation_adapter_test` を指定し、ビルド時の位置で [gdn-ar-c8.txt](../../models/qwen38_flash_next/fixtures/gdn-ar-c8.txt) を読めるようにする。終了77やログ不足は未検証。Flash-Nextの `mtp` と `dflash2` は対応する別体GGUFを `--draft` で指定する。分割モデルは先頭のGGUFを指定する。
+Flash-Nextの `ar` は `--gdn-test` で同じ版の `qwen38_flash_next_continuation_adapter_test` を指定し、ビルド時の位置で [gdn-ar-c8.txt](../../../src/models/qwen38_flash_next/tests/fixtures/gdn-ar-c8.txt) を読めるようにする。終了77やログ不足は未検証。Flash-Nextの `mtp` と `dflash2` は対応する別体GGUFを `--draft` で指定する。分割モデルは先頭のGGUFを指定する。
 
 ### 内部診断
 

@@ -18,7 +18,6 @@
 #   eager            BF16 eager-parity Qwen3 operators (ENGINE_ENABLE_HIP only)
 #   qwen4exp_mmq     vendored quantized GEMM tier of the qwen4exp models
 #                    (ENGINE_ENABLE_HIP only)
-#   dflash           DFlash model and private draft state for Qwen 27B
 #   vision           vision encoder, image prompt, image cache
 #   qwen4exp_model   host model layer of the qwen4exp models (CPU)
 #   qwen4exp_kernels header-only qwen4exp HIP kernels and launch table
@@ -39,7 +38,6 @@ if (ENGINE_ENABLE_HIP)
   add_subdirectory(eager)
   add_subdirectory(qwen4exp_mmq)
 endif()
-add_subdirectory(dflash)
 add_subdirectory(vision)
 add_subdirectory(qwen4exp_model)
 if (ENGINE_ENABLE_HIP)

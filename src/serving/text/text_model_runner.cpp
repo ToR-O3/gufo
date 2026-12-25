@@ -1652,9 +1652,10 @@ void TextRunnerPool::Request::Advance() {
   impl_->state_reusable = true;
 }
 
-bool TextRunnerPool::Request::greedy_constrained() const noexcept {
+bool TextRunnerPool::Request::constrained() const noexcept {
   return impl_ && impl_->sampler.HasConstraint() &&
-         !impl_->sampler.may_use_random_sampling();
+         !(impl_->sampler.config().thinking_temperature &&
+           impl_->sampler.may_use_random_sampling());
 }
 
 TextDecodeStep TextRunnerPool::Request::DecodeStep(std::size_t max_tokens) {
@@ -1746,8 +1747,7 @@ TextRunnerPool::Request::CommitMetrics TextRunnerPool::Request::Commit() {
   }
   checkpoint.resize(position);
   // As in Cancel: an unaligned prefill frontier is not kept live. The lease
-  // drops the state after publishing the prompt snapshot, which reads its
-  // positions.
+  // drops the state after publishing the prompt snapshot.
   if (position % impl_->alignment != 0 &&
       position > impl_->lease->cached_tokens() &&
       position <= impl_->prefill_offset) {

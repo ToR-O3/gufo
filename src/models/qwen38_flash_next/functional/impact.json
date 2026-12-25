@@ -21,7 +21,8 @@
       "id": "flash-next-runtime",
       "paths": [
         "src/models/qwen38_flash_next/**",
-        "src/families/qwen/qwen4exp_*/**"
+        "src/families/qwen/**",
+        "tests/families/qwen/qwen4exp/**"
       ],
       "priority": 10,
       "profiles": [
@@ -89,8 +90,8 @@
       "id": "flash-private-quant",
       "paths": [
         "src/families/qwen/qwen4exp_engine/rocm/native_quant.*",
-        "tests/models/qwen38_flash_next/native_quant*_test.cpp",
-        "tests/models/qwen38_flash_next/fixtures/native_quant.*"
+        "src/models/qwen38_flash_next/tests/native_quant*_test.cpp",
+        "src/models/qwen38_flash_next/tests/fixtures/native_quant.*"
       ],
       "priority": 10,
       "profiles": [

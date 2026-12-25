@@ -4,6 +4,33 @@
 
 The routing prototype matched the tested single-request outputs and recovered after a deliberately invalid expert. The IQ3_XXS tail prototype matched all FP16 output bits with three real weight pairs and synthetic routing. [Full-model tests](../../reviews/v0440/qualification.ja.md) also matched the reference text and returned log probabilities for both prototypes on three single-request inputs with built-in PLE. Parallel inference with the prototypes was not tested.
 
+## Screened output head and draft lengths, December 22, 2026
+
+UD-Q4_K_XL on gfx1151 against `main` `e355a35d8`.
+
+- **Same logits.** A screened row holds exact logits, computed as the whole
+  head computes them. `qwen4exp_head_screen_test` and
+  `qwen4exp_q6k_head_screen_test` compare its rows with the whole head's bit for
+  bit, with penalties, grammar masks and cut thresholds.
+- **Same selection.** `qwen4exp_screened_row_test` compares about 49,000
+  selections with those from the whole row: every one the short row decides is
+  bit-identical, and the others read the whole row. The test fails when the
+  check that a cut row decides its top-p set is removed, when penalties are
+  ignored in it, and when the penalty bound is halved.
+- **Same text.** Over HTTP (29 requests: greedy, sampled, penalties, log
+  probabilities, JSON schema, tool calls, two turns, four clients), every text
+  and log probability without a drafter matches `main`; with MTP or DFlash2
+  every greedy, schema and tool-call text does.
+- **Same distribution.** With a drafter, sampled requests draw other texts than
+  `main` because blocks end elsewhere. A block's length depends only on
+  probabilities known before each draw. An exact enumeration in rational
+  arithmetic (40 random targets and drafters) gives the target's distribution
+  in every case; ending blocks by the drawn token's own probability is off by up
+  to 0.134 in total variation. `mtp_sampling_test` checks the block frequencies
+  with the model's fitted rule.
+- **Same text in a batch.** Eight seeded and eight greedy requests give the
+  same text alone and beside three others with DFlash2.
+
 ## Text LoRA with extension stages, December 15, 2026
 
 On gfx1151 with UD-Q4_K_XL, `qwen38_flash_next_text_lora_test` ran all 300 dense adapter sites through custom stages. With zero B at every site, the frontier logits matched the same stages without an adapter byte for byte after 40 and 1,025 prompt rows and after the next decode step. Separate nonzero adapters for Q, K, V, attention output, GDN QKV, GDN gate, GDN output, shared gate, shared up and shared down each changed logits on a 40-row prefill and when enabled only for decode after an identical stock prefix. With a nonzero adapter, all 3,228,160 logits from a packed batch of 2, 7 and 4 rows matched independent sessions byte for byte.
@@ -125,70 +152,6 @@ HUIHUI file registered and held (2.3 MB of factors resident) but not
 selected, the executing thread matched as well; in the DFlash2 window the
 page-pool thread cleared one more page (4,637 dispatches).
 
-## WSL eager decode, December 5, 2026
-
-The weight-prefetch change preserved all 24 single-request outputs, processed token counts and MTP round, proposal and acceptance counts at 0–131,072 cached depth. All 24 external-PLE C8 responses matched their isolated AR control. [Paired HTTP evidence](../../reviews/v0400/external-ple-decode.ja.md)
-
-## Weight-source integration with v0.37, November 26, 2026
-
-The upstream Q4_K short-row rounding fix now passes the existing strict
-draft-head checks for both Q8_0 and Q6_K sources: reference quantizer bytes,
-source preservation, reconstruction, and bitwise batch-width invariance.
-Draft prefixes use the upstream dense kernel at decode widths. Ordinary
-Q4_K projections retain their native route; the wider draft fallback remains.
-
-External PLE is owned by the GGUF weight source. The existing metadata and
-cache-identity checks still pass. Floating uploads support host-shard inputs
-with the same bounded scratch and explicit rounding as mapped GGUF inputs.
-
-The real-model stage-seam check passes on Unsloth v3.1 IQ4_XS: neutral hooks
-preserve prefill and decode bits, AR/MTP tokens, source identities, and encoded
-n-gram rows. Routing hooks retain the test's separate arithmetic contract.
-An added FP32/F16 input check failed before the integration fix: the custom
-HC optimization left stale FP32 rows for external stages. External stages
-now receive materialized FP32 inputs. Only the default GGUF stages omit those
-rows, retaining the existing qualified fast paths. The same regression check
-passes after the fix without relaxing its assertions.
-
-DFlash2 remains supported through the GGUF entry point. External weight
-sources are rejected before loading because the DFlash backend expects plain
-GGUF tensor storage. This does not qualify DFlash2 over EXL3. EXL3 weights
-and other GGUF variants have not been run in this validation.
-
-The production build passes the selected HTTP suites in AR, built-in PLE
-with MTP, external Q8 PLE with MTP, and DFlash2. Each profile passes all
-17 report entries, covering responses, conversations, structured output,
-streamed tools, sampling ranges, long context, cancellation, and cache
-persistence/reuse. These are functional results; paired request timings are
-recorded separately.
-
-## Mixed-quantization integration with v0.36, November 25, 2026
-
-Focused GPU checks pass for the retained Q6_K draft head: independent Q4_K
-reference bytes, reconstruction, source preservation, and exact projections
-across batch widths. Dense dispatch keeps the original Q6_K target and uses
-the separate draft prefix. Real-model session checks pass for AR/MTP at
-C2–C8, mixed small/full heads, RNG state, restores, cancellation, and slot
-reuse. These checks use Unsloth v3.1 IQ4_XS; they do not qualify other model
-variants or image inputs.
-
-The new upstream Q4_K short-row kernel is not selected for the draft prefix.
-It differed from the retained MMVQ path by up to 8.94e-8 at one row while
-matching it at eight rows, failing the existing bitwise batch-invariance
-check. The original strict check passes with MMVQ; its tolerance is unchanged.
-
-IQ grouped experts use the upstream routing layout with two counters and
-reuse its grouping implementation without splitting singleton groups. The
-independent routed WMMA and paired-projection checks pass. The external PLE
-CPU fixtures pass with the new GGUF reader, including compatible integer
-metadata, invalid metadata rejection, and mapped-file lifetime checks.
-
-DFlash target features now use the active prefill scratch allocation. The
-GPU scratch test confirms exact features against fixed storage after Forward
-returns to the narrow view, with transient mapping active, and rejects reads
-after release. Real-model two-session DFlash checks pass. These are numerical
-and lifecycle results; end-to-end timing is recorded separately.
-
 ## Q4_K draft head, November 13, 2026
 
 Main `6858788b` against the candidate on the same host and toolchain; the
@@ -257,49 +220,6 @@ Build identities, every raw request, reports, follow-ups and microbenchmark
 sources are retained in `/home/fbozzo/projects/validation/issue716-20261109/`.
 The shared formatting check and extension API surface check pass; the API
 remains 0.2.23. Windows and CPUs without AVX-512 were not executed here.
-
-## Native quantized paths (November 8, 2026)
-
-The Q5_0 routed F16 path is checked against independently decoded packed
-weights, MMQ and an FP64 dot product. Generic 16/48/128-token tiles retain
-split-pass rounding. The specialized 128-token candidate failed an exact F16
-comparison and was rejected without relaxing the contract.
-
-Input reuse and the grouped Q6_K projection preserve the candidate's numerical
-results: all 159 fixed-history logit rows are byte-identical before and after
-each change. Q6_K additionally matches the previous FP32 launcher exactly for
-distinct rows at widths 9, 129, 257, 2034, 2049 and 2057. Independent CPU checks
-and the existing allocation-boundary checks pass.
-
-A separate CPU FP32 oracle evaluates the actual mixed weights, including IQ4_XS, IQ3_XXS and
-Q5_0, over English, Japanese, prose, code and JSON. Using the unchanged
-reference scorer, the 159-position comparison is:
-
-| Metric | Before routed Q5_0 F16 | Candidate |
-| --- | ---: | ---: |
-| Mean KL lower bound (top 256 plus tail) | 0.0136270 | 0.0113673 |
-| Maximum KL lower bound | 0.2149023 | 0.1215895 |
-| Top-1 agreement | 147/159 | 143/159 |
-| Mean next-token NLL (158 positions) | 2.3192346 | 2.3292876 |
-
-The paired mean KL change is -0.0022597 (95% bootstrap interval
-[-0.0049904, 0.0003327]); NLL changes by +0.0100530
-([-0.0188430, 0.0389105]). Both intervals include zero, while top-1 agreement
-falls. This small sample does not establish an overall quality improvement or
-qualify other weight sets and architectures. The new prefill arithmetic can
-change generated prose and MTP acceptance; those trajectories are recorded
-separately from exact-output timing controls.
-
-
-Cache and long-context functional assertions pass in built-in PLE AR/MTP
-and external Q8_0 PLE MTP. Final AR and external-PLE runs each cover all
-11 selected suites, including cancellation and restarted disk reuse. A
-focused final MTP replay reaches the long JSON stop case with identical
-output, token counts and draft acceptance: decode is 192.82 versus 194.23 ms,
-with no repeat of the earlier slowdown. The strict comparison still records
-changed cancellation continuations and inconclusive phase timings; it is not
-a complete timing pass. Those results are retained separately from functional
-success and the matched projection controls.
 
 ## PR #877 controls, November 4, 2026
 
@@ -1540,7 +1460,7 @@ context exceeds 262,144 tokens.
 
 ## Reproduce
 
-Tests live in [`tests/models/qwen38_flash_next`](../../../../tests/models/qwen38_flash_next).
+Tests live in [`src/models/qwen38_flash_next/tests`](../../../../src/models/qwen38_flash_next/tests).
 Use `--batch-only`, `--sampling-only`, `--prefill-only` or `--cache-only` on the
 session test; the snapshot test covers persistent image/text state.
 
@@ -1552,7 +1472,7 @@ For independent MTP checks:
 ```sh
 nix develop -c cmake --build --preset gpu-test \
   --target qwen38_flash_next_model_tests qwen38_flash_next_gpu_probe
-nix develop -c build/gpu-test/tests/models/qwen38_flash_next/qwen38_flash_next_gpu_probe \
+nix develop -c build/gpu-test/src/models/qwen38_flash_next/tests/qwen38_flash_next_gpu_probe \
   --model "$MODEL" --mtp-model "$MTP" --batch 2048 --mtp-audit
 ```
 
@@ -1563,20 +1483,20 @@ weights. [Vision reproduction](../qwen3.8-27b/QUALITY.md#vision).
 
 ### F32 reference fixtures
 
-[`tests/fixtures/qwen38_flash_next/f32_reference`](../../../../tests/fixtures/qwen38_flash_next/f32_reference)
+[`src/models/qwen38_flash_next/tests/fixtures/f32_reference`](../../../../src/models/qwen38_flash_next/tests/fixtures/f32_reference)
 holds the CPU F32 reference's log-sum-exp and top-256 logits for 2,479 prefill
 positions over four prompts (documentation, C++ source, chat, tool calls),
 for the model shards and reference revision in its `manifest.json`. Score
 a build in about a minute, without the CPU reference:
 
 ```sh
-F=tests/fixtures/qwen38_flash_next/f32_reference
-PROBE=build/gpu-test/tests/models/qwen38_flash_next/qwen38_flash_next_gpu_probe
+F=src/models/qwen38_flash_next/tests/fixtures/f32_reference
+PROBE=build/gpu-test/src/models/qwen38_flash_next/tests/qwen38_flash_next_gpu_probe
 for p in docs:2048 code:512 chat:512 tools:512; do
   "$PROBE" --model "$MODEL" --prompt-file "$F/prompts/${p%%:*}.txt" \
     --batch "${p##*:}" --context 4096 --logit-rows 256 --dump "dumps/${p%%:*}.bin"
 done
-nix develop -c python3 tests/models/qwen38_flash_next/f32_reference.py compare \
+nix develop -c python3 tests/families/qwen/qwen4exp/f32_reference.py compare \
   --manifest "$F/manifest.json" --dumps dumps [--against main-dumps]
 ```
 
@@ -1592,7 +1512,16 @@ next-token NLL over a long prompt file in 2,048-token passes.
 
 ## Benchmark method
 
-All Gufo tables were refreshed on October 18, 2026, with the clean production
+The published one-host Gufo tables are from December 24, 2026: Nix build
+`f1e62536` (binary SHA-256 prefix `5249b24f6f3b827f`) on Gorgon Halo, measured with
+`tools/bench/bench-model.py qwen3.8-flash-next --all-drafters`. The GPU edge
+stayed at or below 87 °C, and every multi-user DFlash2 and MTP completion
+matched its one-user AR control. The Strix Halo tables copy these values. The
+rest of this section describes the
+October 18 refresh, whose Gufo rows they replace, and the retained llama.cpp
+runs.
+
+The October 18, 2026 refresh used the clean production
 Nix build `fec4759d` (ELF SHA-256 prefix `1d822fb97b4639c61`).
 The pinned compiler and dependencies are unchanged; the package includes the
 qualified ROCr host-memory patch. Every single-user row reproduces the

@@ -28,7 +28,7 @@ def stream(width, mode, text="answer", n=128, cached=2039):
 
 class Cases(unittest.TestCase):
     def test_pinned_profiles(self):
-        flash = INPUTS.parents[2] / "models/qwen38_flash_next/fixtures/gdn-ar-c8.txt"
+        flash = INPUTS.parents[3] / "src/models/qwen38_flash_next/tests/fixtures/gdn-ar-c8.txt"
         self.assertEqual(flash.read_text(), profile("flash")["messages"][0]["content"])
         self.assertEqual(len(load(INPUTS / "distinct.json")), 7)
         self.assertEqual(request("split", "solo", [])["presence_penalty"], 1.5)
