@@ -1,0 +1,1041 @@
+--- a/extension.cmake
++++ b/extension.cmake
+@@ -81,11 +81,16 @@
+     nemochonk_runner.cpp
+     nemochonk_speculative.cpp
+     nemochonk_state_layout.cpp
++    nemosand/assets.cpp
++    nemosand/vocab.cpp
++    nemosand/vocab_gguf.cpp
++    nemosand/projection.cpp
+   LINK_LIBRARIES
+     gufo_nemochonk_nano
+     gufo_ext_runtime
+     gufo_ext_core
+     gufo_ext_cache
++    ICU::uc
+     gufo_ext_hip
+     hip::host
+     roc::hipblaslt
+@@ -96,6 +101,7 @@
+   # result independent of the rows sharing its launch.
+   gufo_extension_hip_sources(gufo_nemochonk_nano_hip
+     SOURCES
++      nemosand/projection.hip
+       hip/nemochonk_draft_head.hip
+       hip/nemochonk_head_screen.hip
+       hip/nemochonk_kernels.hip
+--- a/extension.json
++++ b/extension.json
+@@ -1,14 +1,13 @@
+ {
+   "schema": 1,
+   "name": "nemochonk_nano",
+-  "version": "0.1.0",
+-  "api_version": ">= 0.3.90",
++  "version": "0.1.1",
++  "api_version": ">= 0.3.129",
+   "entry": "nemochonk_nano_register",
+   "registration_target": "gufo_nemochonk_nano",
+   "depends": [],
+   "platforms": [
+-    "linux",
+-    "windows"
++    "linux"
+   ],
+   "providers": [
+     {
+@@ -81,6 +80,19 @@
+   ],
+   "options": [
+     {
++      "name": "--nemosand-config",
++      "type": "path",
++      "commands": [
++        "serve",
++        "bench",
++        "prompt"
++      ],
++      "providers": [
++        "nemochonk-nano"
++      ],
++      "help": "Verified NemoSand Engram configuration (disabled when omitted)"
++    },
++    {
+       "name": "--mtp-model",
+       "type": "path",
+       "commands": [
+--- a/hip/nemochonk_kernels.hip
++++ b/hip/nemochonk_kernels.hip
+@@ -542,6 +542,37 @@
+     else
+       reinterpret_cast<float4*>(out)[i4] = float4{o0, o1, o2, o3};
+   }
++}
++
++// Use the same float4 groups and the same reduction as HcWriteReadKernel.
++// Keep both existing outputs byte-for-byte on a closed gate, even when
++// another lane or a speculative sibling fired.
++__global__ __launch_bounds__(256) void HcRefreshKernel(
++    const float* streams, int first, const float* applied, const float* r,
++    const float* norm, float* out, const float* r2, const float* norm2,
++    float* out2, float eps, int ldo, bool f16) {
++  if (!(applied[blockIdx.x] > 0))
++    return;
++  const int t = first + blockIdx.x;
++  const auto* src = reinterpret_cast<const float4*>(
++      streams + static_cast<std::size_t>(t) * kStreams * kEmbd);
++  float n[kStreams][kPerThread];
++#pragma unroll
++  for (int m = 0; m < kStreams; ++m) {
++#pragma unroll
++    for (int g = 0; g < kPerThread / 4; ++g) {
++      const auto v = src[m * (kEmbd / 4) + threadIdx.x + g * 256];
++      n[m][4 * g] = v.x;
++      n[m][4 * g + 1] = v.y;
++      n[m][4 * g + 2] = v.z;
++      n[m][4 * g + 3] = v.w;
++    }
++  }
++  __shared__ float red[32];
++  HcReadRegs(n, r, norm, HcRow(out, f16, t, ldo), eps, red, f16);
++  if (r2 != nullptr)
++    HcReadRegs(n, r2, norm2, out2 + static_cast<std::size_t>(t) * ldo, eps,
++               red);
+ }
+
+ /// One block per row: HcWriteKernel's update, then HcReadKernel's reads.
+@@ -4345,6 +4376,14 @@
+                                       eps, ldo, out_f16 ? 1 : 0);
+ }
+
++void HcRefresh(hipStream_t s, const float* streams, int first, int rows,
++               const float* applied, const float* r, const float* norm,
++               float* out, const float* r2, const float* norm2, float* out2,
++               float eps, int ldo, bool out_f16) {
++  HcRefreshKernel<<<rows, 256, 0, s>>>(streams, first, applied, r, norm, out,
++                                       r2, norm2, out2, eps, ldo, out_f16);
++}
++
+ void HcWriteRead(hipStream_t s, float* streams, int rows, const float* mix,
+                  const float* w, const float* update, const float* r,
+                  const float* norm, float* out, const float* r2,
+--- a/hip/nemochonk_kernels.hpp
++++ b/hip/nemochonk_kernels.hpp
+@@ -133,6 +133,13 @@
+ void HcRead(hipStream_t s, const float* streams, int rows, const float* r,
+             const float* norm, float* out, const float* r2, const float* norm2,
+             float* out2, float eps, int ldo = 3072, bool out_f16 = false);
++
++// Refresh only rows modified by the gate. Applied is local to the chunk,
++// while streams and the precomputed reads cover the entire pass.
++void HcRefresh(hipStream_t s, const float* streams, int first, int rows,
++               const float* applied, const float* r, const float* norm,
++               float* out, const float* r2, const float* norm2, float* out2,
++               float eps, int ldo, bool out_f16);
+
+ /// Hyper-connection write: S'[m] = sum_k mix[m][k] S[k] + w[m] u.
+ void HcWrite(hipStream_t s, float* streams, int rows, const float* mix,
+--- a/nemochonk_engine.cpp
++++ b/nemochonk_engine.cpp
+@@ -16,6 +16,7 @@
+
+ #include "hip/nemochonk_prefill.hpp"
+ #include "nemochonk_weights.hpp"
++#include "nemosand/engram.hpp"
+
+ namespace gufo::models::nemochonk {
+
+@@ -630,7 +631,15 @@
+     throw std::runtime_error("nemochonk: cannot settle MTP pages: " + error);
+ }
+
++void Engine::InstallEngram(std::unique_ptr<nemosand::Engram> engram) {
++  if (!engram || engram_)
++    throw std::logic_error("nemochonk: invalid Engram installation");
++  weight_bytes_ += nemosand::Projection::DeviceBytes();
++  engram_ = std::move(engram);
++}
++
+ Engine::~Engine() {
++  engram_.reset();
+   for (auto ev : cancel_ev_)
+     if (ev != nullptr)
+       (void)hipEventDestroy(ev);
+@@ -1512,6 +1521,40 @@
+         "h_last");
+ }
+
++void Engine::Inject(Session& s, Scratch& sc, int row0, int rows,
++                    std::size_t pos0, const PrefillYield* yield) {
++  if (!sc.hc_read_ready)
++    throw std::logic_error("NemoSand: missing fused block-1 reads");
++  const auto& b = blocks_[1];
++  const bool moe = b.kind.ffn == Ffn::kMoe;
++  const bool f16 = sc.prefill && !sc.snap &&
++                   kPrefillPrecision == hipk::ActPrecision::kF16 &&
++                   b.kind.mixer == Mixer::kGdp;
++  const auto refresh = [&](int first, int count, const float* applied) {
++    hipk::HcRefresh(stream_, sc.streams, row0 + first, count, applied,
++                    b.hc_attn_read, b.attn_norm, sc.xa,
++                    moe ? b.hc_moe_read : nullptr, b.pre_exp_norm, sc.xs,
++                    config_.rms_eps, kLdE, f16);
++    Check(hipGetLastError(), "NemoSand HC refresh");
++  };
++  const auto cancel = [&] {
++    if (yield && yield->cancelled && yield->cancelled())
++      throw PrefillCancelled();
++  };
++  auto* dst = sc.streams +
++              static_cast<std::size_t>(row0) * Config::kStreams * Config::kEmbd;
++  try {
++    const bool verify =
++        verify_session_ == &s || (sc.nlanes && sc.lanes[0].snap != nullptr);
++    engram_->Inject(stream_, dst, s.sand_regions_, s.sand_rows_,
++                    s.sand_pending_, verify, s.history(), pos0, rows,
++                    sc.tree_mode, sc.prefill, cancel, refresh);
++  } catch (...) {
++    Check(hipStreamSynchronize(stream_), "drain interrupted injection");
++    throw;
++  }
++}
++
+ void Engine::Pass(Session& s, Scratch& sc, const std::int32_t* tokens_host,
+                   int rows, int logit_rows, float* logits_out,
+                   const PrefillYield* yield, bool follow) {
+@@ -1530,6 +1573,8 @@
+   int next_group = 1;
+   const bool cancellable = yield != nullptr && yield->cancelled;
+   for (int il = 0; il < n; ++il) {
++    if (il == 1 && engram_)
++      Inject(s, sc, 0, rows, pos0, yield);
+     Block(s, sc, il, rows, pos0);
+     if (cancellable) {
+       // Launches stay one block ahead of the device, so a cancellation
+@@ -1775,8 +1820,12 @@
+     sc.CopyTokens(stream_, tokens.data(), rows);
+     hipk::EmbedQ8(stream_, token_embd_, sc.tokens, rows, sc.streams);
+     sc.hc_read_ready = false;
+-    for (int il = 0; il < static_cast<int>(blocks_.size()); ++il)
++    for (int il = 0; il < static_cast<int>(blocks_.size()); ++il) {
++      if (il == 1 && engram_)
++        for (const auto& lane : lanes)
++          Inject(*lane.s, sc, lane.row0, lane.rows, lane.pos0, nullptr);
+       Block(*lanes[0].s, sc, il, rows, 0);
++    }
+     hipk::HcRead(stream_, sc.streams, rows, hc_head_read_, output_norm_, sc.xh,
+                  nullptr, nullptr, nullptr, config_.rms_eps);
+     Head(sc, sc.xh, logits, rows, sc.screen);
+@@ -1951,6 +2000,8 @@
+     if (keep < L.rows)
+       Rollback(s, L.snap, keep);
+     s.pos_ = L.pos0 + static_cast<std::size_t>(keep);
++    if (engram_ && engram_->report && !engram_->assets.settings.prefill_only)
++      engram_->report->Accept(s.sand_pending_, keep);
+     if (s.history_.size() > s.pos_)
+       s.history_.resize(s.pos_);
+     if (mtp_loaded_)
+@@ -1964,6 +2015,8 @@
+   if (keep < verify_rows_)
+     Rollback(s, snap_, keep);
+   s.pos_ = verify_pos0_ + static_cast<std::size_t>(keep);
++  if (engram_ && engram_->report && !engram_->assets.settings.prefill_only)
++    engram_->report->Accept(s.sand_pending_, keep);
+   if (s.history_.size() > s.pos_)
+     s.history_.resize(s.pos_);
+   if (mtp_loaded_)
+@@ -2016,6 +2069,9 @@
+   }
+   hipk::CopyRegions(stream_, list);
+   s.pos_ = verify_pos0_ + static_cast<std::size_t>(keep);
++  s.sand_regions_.Rewind(dst_pos);
++  if (engram_ && engram_->report && !engram_->assets.settings.prefill_only)
++    engram_->report->Accept(s.sand_pending_, keep, true);
+   if (s.history_.size() > dst_pos)
+     s.history_[dst_pos] = verify_row3_token_;
+   if (s.history_.size() > s.pos_)
+--- a/nemochonk_engine.hpp
++++ b/nemochonk_engine.hpp
+@@ -23,6 +23,12 @@
+ #include "hip/nemochonk_kernels.hpp"
+ #include "hip/nemochonk_sparse_gemv.hpp"
+ #include "nemochonk_config.hpp"
++#include "nemosand/metrics.hpp"
++#include "nemosand/rows.hpp"
++
++namespace nemosand {
++struct Engram;
++}
+
+ namespace gufo::core {
+ class GgufReader;
+@@ -136,8 +142,10 @@
+   [[nodiscard]] std::span<const std::int32_t> history() const {
+     return history_;
+   }
++  const nemosand::RowStats& sand_rows() const { return sand_rows_; }
+   void SetHistory(std::span<const std::int32_t> tokens) {
+     history_.assign(tokens.begin(), tokens.end());
++    sand_regions_.Rewind(0);
+   }
+   /// Input rows that replace the token embeddings of positions [first,
+   /// first + count): `rows` [count][3072] F32 on the device (image
+@@ -177,6 +185,9 @@
+   std::size_t mtp_rows_{0};
+   std::vector<InputRows> input_rows_;
+   std::vector<std::int32_t> history_;
++  nemosand::Regions sand_regions_;
++  nemosand::RowStats sand_rows_;
++  std::vector<nemosand::GateEvent> sand_pending_;  // model checks only
+   /// Records `rows` tokens run from position pos0 (history known only
+   /// while contiguous).
+   void Record(std::size_t pos0, const std::int32_t* tokens, int rows);
+@@ -223,6 +234,8 @@
+       std::function<void(std::size_t index, const PrefillCheckpoint&)>;
+
+   ~Engine();
++  void InstallEngram(std::unique_ptr<nemosand::Engram> engram);
++  [[nodiscard]] const nemosand::Engram* engram() const { return engram_.get(); }
+   /// Opens the trunk GGUF (first shard), uploads and repacks its weights;
+   /// with `mtp_model`, also the MTP head of that sidecar GGUF (its
+   /// token_embd and output are byte-identical to the trunk's and are not
+@@ -400,6 +413,8 @@
+   void Pass(Session& s, Scratch& sc, const std::int32_t* tokens_host, int rows,
+             int logit_rows, float* logits_out, const PrefillYield* yield,
+             bool follow);
++  void Inject(Session& s, Scratch& sc, int row0, int rows, std::size_t pos0,
++              const PrefillYield* yield);
+   void Block(Session& s, Scratch& sc, int il, int rows, std::size_t pos0);
+   /// The K, V and indexer-key rows of an MQA block for `xa` (sc.proj holds
+   /// them after; with `with_q`, the queries too).
+@@ -469,6 +484,7 @@
+   const float* output_norm_{};
+   const float* hc_head_read_{};
+   void* arena_{nullptr};
++  std::unique_ptr<nemosand::Engram> engram_;
+   std::size_t weight_bytes_{0};
+   hipStream_t stream_{};
+   std::unique_ptr<Scratch> prefill_scratch_;  // kNarrowPassRows, resident
+--- a/nemochonk_runner.cpp
++++ b/nemochonk_runner.cpp
+@@ -40,6 +40,8 @@
+ #include "nemochonk_engine.hpp"
+ #include "nemochonk_speculative.hpp"
+ #include "nemochonk_state_layout.hpp"
++#include "nemosand/engram.hpp"
++#include "nemosand/temperature_sampler.hpp"
+ #include "text/nemochonk_chat_template.hpp"
+ #include "text/nemochonk_gguf_meta.hpp"
+ #include "text/nemochonk_gufo_adapter.hpp"
+@@ -91,7 +93,7 @@
+   /// The request's cancellation check (prompt passes poll it per block).
+   CancellationCheck cancelled;
+   void Invalidate() noexcept override {
+-    pending.reset();
++    ResetSampling();
+     (void)adapter_->Invalidate(*slot_);
+   }
+   [[nodiscard]] NemoChonkSlot& slot() const { return *slot_; }
+@@ -115,7 +117,21 @@
+   std::unique_ptr<speculative::SpeculativeVerifier> verifier;
+   /// The verifier's target (owned by it).
+   NemoChonkTargetExecutor* executor{nullptr};
+-  /// The request's images (SetPromptContext; null for a text-only prompt).
++  NemoChonkMtpDraftBackend* draft{nullptr};  // owned by verifier
++  std::unique_ptr<sand::TemperatureSampler> phases;
++  std::optional<sampling::SamplerState::DrawState> preview_draw;
++
++  void ResetSampling() noexcept {
++    pending.reset();
++    preview_draw.reset();
++    phases.reset();
++    if (executor)
++      executor->Reset();
++    if (draft)
++      draft->SetPhases(std::nullopt);
++  }
++
++  /// The request's images and framing (SetPromptContext).
+   std::shared_ptr<const NemoChonkPromptContext> prompt;
+
+ private:
+@@ -185,6 +201,7 @@
+
+ /// What a request tells the runner beyond its tokens: its images.
+ struct NemoChonkPromptContext final : g::TextPromptContext {
++  bool strict_json{false};  // generation only, not part of input identity
+   std::vector<std::unique_ptr<ImageEntry>> images;
+   /// The encoder identity the image cache identity starts with.
+   std::string vision_identity;
+@@ -226,6 +243,7 @@
+       std::span<const g::TextRunnerToken> aligned, std::size_t common,
+       std::size_t seam, std::size_t aligned_seam) const override {
+     auto out = std::make_shared<NemoChonkPromptContext>();
++    out->strict_json = strict_json;
+     out->vision_identity = vision_identity;
+     out->ids = ids;
+     // Where the next moved image's tokens may begin.
+@@ -265,7 +283,7 @@
+ class NemoChonkRunner final : public g::HipTextModelRunner {
+ public:
+   NemoChonkRunner(std::shared_ptr<EngineAccess> access,
+-                  std::unique_ptr<nt::Tokenizer> tok, std::uint32_t max_context,
++                  std::shared_ptr<nt::Tokenizer> tok, std::uint32_t max_context,
+                   cache::Identity identity, bool durable,
+                   speculative::SpeculativeOptions spec_options,
+                   std::unique_ptr<v::VisionEncoder> vision)
+@@ -307,6 +325,7 @@
+     d.state_abi = std::string(kStateAbi);
+     d.max_context = max_context_;
+     auto& c = d.capabilities;
++    c.phase_aware_sampling = true;
+     c.incremental_prefill = true;
+     c.final_token_advance_required = false;
+     // MTP: several verified tokens per DecodeStep.
+@@ -317,7 +336,8 @@
+         static_cast<std::size_t>(Engine::kMaxDecodeBatch);
+     // The streamed pieces are the text (PieceOf()), Decode() included.
+     c.incremental_text_is_exact = true;
+-    c.prefix_reuse = true;
++    c.prefix_reuse =
++        !engine().engram() || !engine().engram()->assets.settings.prefill_only;
+     // With the mmproj (--mmproj): images in user and tool messages.
+     c.supports_vision = vision_ != nullptr;
+     // Checkpoints inside a pass are captured in place (PrefillThrough), so
+@@ -456,7 +476,7 @@
+       throw std::invalid_argument("NemoChonk prompt: " + err);
+     g::TextPreparedPrompt p;
+     p.tokens.assign(pt.ids.begin(), pt.ids.end());
+-    if (!images.empty()) {
++    if (!images.empty() || request.response_format) {
+       if (pt.images.size() != images.size())
+         throw std::logic_error("NemoChonk prompt lost an image");
+       for (const auto& span : pt.images)
+@@ -469,7 +489,9 @@
+       context->images = std::move(images);
+       context->vision_identity = vision_identity_;
+       context->ids = image_ids_;
+-      context->IdentifyImages();
++      context->strict_json = static_cast<bool>(request.response_format);
++      if (!context->images.empty())
++        context->IdentifyImages();
+       p.context = std::move(context);
+     }
+     // System prompts and tools: the prefix other conversations share.
+@@ -497,6 +519,7 @@
+         std::dynamic_pointer_cast<const NemoChonkPromptContext>(context);
+     if (context != nullptr && prompt == nullptr)
+       throw std::invalid_argument("model does not support this prompt context");
++    st.ResetSampling();
+     st.prompt = std::move(prompt);
+   }
+   [[nodiscard]] g::InitialOutputState InitialOutputState(
+@@ -533,9 +556,10 @@
+     if (spec_) {
+       auto target = std::make_unique<NemoChonkTargetExecutor>(*spec_, s);
+       state->executor = target.get();
++      auto draft = std::make_unique<NemoChonkMtpDraftBackend>(*spec_, s);
++      state->draft = draft.get();
+       state->verifier = std::make_unique<speculative::SpeculativeVerifier>(
+-          std::move(target),
+-          std::make_unique<NemoChonkMtpDraftBackend>(*spec_, s), spec_options_);
++          std::move(target), std::move(draft), spec_options_);
+     }
+     return state;
+   }
+@@ -545,6 +569,11 @@
+     if (Require(state).session().position() != position)
+       throw std::logic_error(
+           "NemoChonk restored position does not match the cache frontier");
++  }
++  [[nodiscard]] g::TextRunnerNgramRows NgramRows(
++      const g::TextRunnerState& state) const override {
++    const auto& totals = Require(state).session().sand_rows();
++    return {totals.rows, 0, totals.hits, totals.rows - totals.hits};
+   }
+   [[nodiscard]] bool HasDecodeFrontier(
+       const g::TextRunnerState& state) const override {
+@@ -563,18 +592,42 @@
+       sampling::SamplerState& sampler) const override {
+     auto& st = Require(state);
+     auto selection = SelectNext(st, sampler);
+-    if (!selection.stop)
++    if (!selection.stop) {
+       st.pending = selection;
++      // The host previews on a sampler copy. Publish the spent draw with
++      // the pending token when the real request consumes it.
++      st.preview_draw = sampler.SaveDrawState();
++    }
+     return selection;
+   }
++  [[nodiscard]] bool CanContinue(const g::TextRunnerState& state,
++                                 std::size_t prompt_tokens) const override {
++    const auto* sand = engine().engram();
++    if (!sand)
++      return true;
++    const auto& st = Require(state);
++    if (sand->assets.settings.prefill_only)
++      return st.session().position() == 0;
++    if (st.prompt) {
++      for (const auto& image : st.prompt->images)
++        if (image->first > prompt_tokens ||
++            image->tokens() > prompt_tokens - image->first)
++          return false;
++    }
++    return true;
++  }
++
+   /// A new request on a reused prefix: a selection the last request made
+   /// (with its own sampler) is not this one's, and the draft policy starts
+   /// over.
+   void PreparePrefixReuse(
+       g::TextRunnerState& state,
+-      std::span<const g::TextRunnerToken> /*prefix*/) const override {
++      std::span<const g::TextRunnerToken> prefix) const override {
+     auto& st = Require(state);
+-    st.pending.reset();
++    // A full hit can skip RunPrefill. Rebuild for either control independently.
++    const std::vector<std::int32_t> ids(prefix.begin(), prefix.end());
++    st.session().SetHistory(ids);
++    st.ResetSampling();
+     if (st.verifier)
+       st.verifier->BeginRequest();
+   }
+@@ -632,6 +685,10 @@
+     if (st.pending) {
+       auto sel = std::move(*st.pending);
+       st.pending.reset();
++      if (st.preview_draw) {
++        sampler.RestoreDrawState(*st.preview_draw);
++        st.preview_draw.reset();
++      }
+       return sel;
+     }
+     if (st.session().position() >= max_context_)
+@@ -639,7 +696,24 @@
+     if (!st.slot().has_logits)
+       throw std::runtime_error("NemoChonk token selection has no logits");
+     const std::lock_guard lock(access_->mutex);
+-    return SelectRow(st, sampler, st.session().logits(), nullptr);
++    if (!st.phases)
++      StartPhases(st, sampler);
++    if (!st.phases)
++      return SelectRow(st, sampler, st.session().logits(), nullptr);
++    auto& active = st.phases->Active(sampler);
++    if (st.phases->position().force_close()) {
++      const auto id = sand::TemperatureCursor::kClose;
++      if (!active.config().logprobs)
++        return Selection(st, id, {});
++      auto& e = *access_->engine;
++      e.FullLogits(st.session());
++      const auto row = HostLogits(st, st.session().logits());
++      return Selection(
++          st, id, sampling::CollectLogprobs(row, id, active.config().logprobs));
++    }
++    auto selected = SelectRow(st, active, st.session().logits(), nullptr);
++    sampler.CopyDrawStateFrom(active);
++    return selected;
+   }
+
+   void Advance(g::TextRunnerState& state,
+@@ -657,6 +731,7 @@
+       auto& e = *access_->engine;
+       e.Decode(session, std::span<const std::int32_t>(&id, 1), nullptr);
+       HipCheck(hipStreamSynchronize(e.stream()), "decode");
++      CommitPhase(st, token);
+     } catch (...) {
+       st.Invalidate();
+       throw;
+@@ -706,6 +781,8 @@
+       const std::lock_guard lock(access_->mutex);
+       e.DecodeBatch(sessions, ids);
+       HipCheck(hipStreamSynchronize(e.stream()), "batched decode");
++      for (std::size_t i = 0; i < states.size(); ++i)
++        CommitPhase(*states[i], static_cast<sampling::TokenId>(ids[i]));
+     } catch (...) {
+       for (std::size_t i = 0; i < states.size(); ++i) {
+         states[i]->Invalidate();
+@@ -752,6 +829,7 @@
+         budgets[i] = static_cast<std::uint32_t>(budget);
+         current[i][0] =
+             static_cast<sampling::TokenId>(steps[i].selections.front().token);
++        StartVerification(st, working[i], current[i][0]);
+         spec.push_back(i);
+       } catch (...) {
+         steps[i].failure = std::current_exception();
+@@ -838,6 +916,7 @@
+         speculative::SpeculativeVerifier::StepResult result;
+         try {
+           const std::lock_guard lock(access_->mutex);
++          StartVerification(st, working, current[0]);
+           std::optional<speculative::SpeculativeVerifier::StepResult> tree;
+           if (working.config().can_use_unmodified_argmax() &&
+               !working.config().logprobs)
+@@ -869,6 +948,82 @@
+ private:
+   [[nodiscard]] const Engine& engine() const { return *access_->engine; }
+
++  void StartPhases(NemoChonkState& st,
++                   const sampling::SamplerState& initial) const {
++    const auto& c = initial.config();
++    const auto& budget = c.reasoning_budget;
++    // The host leaves the budget absent for explicitly content-only turns.
++    if (!c.thinking_temperature || !budget)
++      return;
++    using Cursor = sand::TemperatureCursor;
++    float answer = c.temperature;
++    if (!budget->opener) {
++      // config() exposes the effective temperature. A prompt-opened
++      // thought hides the answer value until its close is accepted.
++      auto after = initial;
++      after.Accept(Cursor::kClose);
++      answer = after.config().temperature;
++    }
++    if (*c.thinking_temperature == answer)
++      return;
++    using namespace nt::control;
++    const auto tool = tok_->FindSpecial(kCalls);
++    const auto inst = tok_->FindSpecial(kInstEnd);
++    const auto result = tok_->FindSpecial(kResultsEnd);
++    if (!tool || !inst || !result ||
++        tok_->FindSpecial(kThink) != Cursor::kOpen ||
++        tok_->FindSpecial(kThinkEnd) != Cursor::kClose ||
++        budget->forced.size() != 1 || budget->forced[0] != Cursor::kClose)
++      throw std::invalid_argument("NemoSand reasoning control IDs mismatch");
++    Cursor pos{*tool, answer, *c.thinking_temperature, budget->tokens,
++               st.prompt && st.prompt->strict_json};
++    // Never carry the prior turn's thought, budget or sampler into a
++    // continuation. Replay only the current assistant tail after the
++    // template's last user/tool boundary.
++    if (!budget->opener) {
++      pos.thinking = true;
++      for (const auto id : budget->prompt)
++        pos.Accept(id, tok_->TokenBytes(id));
++    } else {
++      pos.Restore(st.session().history(), *inst, *result, tok_->eos_id(),
++                  [this](auto id) { return tok_->TokenBytes(id); });
++    }
++    st.phases = std::make_unique<sand::TemperatureSampler>(initial, pos);
++  }
++
++  void CommitPhase(NemoChonkState& st, sampling::TokenId id) const {
++    if (st.phases)
++      st.phases->Accept(id, tok_->TokenBytes(id));
++  }
++
++  void StartVerification(NemoChonkState& st, sampling::SamplerState& working,
++                         sampling::TokenId anchor) const {
++    if (st.phases) {
++      // Anchor was chosen, possibly from pending. Only accepted drafts
++      // later reach CommitPhase via Finish. The final draw stays pending.
++      CommitPhase(st, anchor);
++      st.executor->SetPhases(st.phases.get());
++      st.draft->SetPhases(st.phases->path());
++      working = sand::TemperatureSampler::Carrier(working);
++      return;
++    }
++    // A 0/0 override creates an unlimited tracker in the HTTP layer.
++    // Without constraints or penalties it must retain the greedy tree.
++    const auto& c = working.config();
++    if (c.thinking_temperature == 0.0F && c.temperature == 0.0F &&
++        c.reasoning_budget &&
++        c.reasoning_budget->tokens == sampling::ReasoningBudget::kUnlimited &&
++        !c.constraint && !c.penalties_enabled()) {
++      auto fixed = c;
++      fixed.thinking_temperature.reset();
++      fixed.reasoning_budget.reset();
++      fixed.seed = 0;
++      sampling::SamplerState plain(fixed);
++      plain.CopyDrawStateFrom(working);
++      working = std::move(plain);
++    }
++  }
++
+   /// The step's first token (SelectNext's), published. False at a stop.
+   [[nodiscard]] bool Anchor(NemoChonkState& st, sampling::SamplerState& working,
+                             g::TextDecodeStep& step) const {
+@@ -916,12 +1071,15 @@
+         st.pending = std::move(sel);
+         break;
+       }
++      CommitPhase(st, sel.token);
+       working.Accept(sel.token);
+       step.selections.push_back(std::move(sel));
+     }
+     step.draft_rounds = result.draft_count > 0 ? 1 : 0;
+     step.draft_tokens = result.draft_count;
+     step.draft_accepted_tokens = result.accepted_count;
++    step.lookup_tokens = result.lookup_tokens;
++    step.lookup_accepted_tokens = result.lookup_accepted_tokens;
+     step.execution_plan = {.kind = result.physical_width > 1
+                                        ? g::TextExecutionPlanKind::kBatched
+                                        : g::TextExecutionPlanKind::kSerial,
+@@ -970,7 +1128,7 @@
+       std::vector<std::int32_t> known(prompt.begin(), prompt.begin() + offset);
+       session.SetHistory(known);
+     }
+-    st.pending.reset();
++    st.ResetSampling();
+     const std::vector<std::int32_t> ids(prompt.begin() + offset,
+                                         prompt.begin() + offset + n);
+     // Image rows inside this pass replace their [IMG] tokens' embeddings
+@@ -1182,7 +1340,7 @@
+   }
+
+   std::shared_ptr<EngineAccess> access_;
+-  std::unique_ptr<nt::Tokenizer> tok_;
++  std::shared_ptr<nt::Tokenizer> tok_;
+   std::uint32_t max_context_;
+   cache::Identity identity_;
+   bool durable_;
+@@ -1262,6 +1420,8 @@
+      << "max_context=" << engine.max_context() << '\n'
+      << "pass_rows=" << Engine::kPassRows << '\n'
+      << "speculative=" << speculative << "\nadapters=none\n";
++  if (const auto* sand = engine.engram())
++    id << "external=" << sand->assets.identity << '\n';
+   const auto text = id.str();
+   return {text.begin(), text.end()};
+ }
+@@ -1323,11 +1483,22 @@
+       return nullptr;
+     }
+     const core::GgufReader& reader = access->engine->reader();
+-    auto tok = nt::Tokenizer::CreateFromGguf(reader, &why);
++    std::shared_ptr<nt::Tokenizer> tok =
++        nt::Tokenizer::CreateFromGguf(reader, &why);
+     if (!tok) {
+       if (error)
+         *error = "nemochonk: tokenizer: " + why;
+       return nullptr;
++    }
++    if (const auto* path = ext::FindOption<std::string>(
++            options.provider_options, "--nemosand-config")) {
++      auto sand = std::make_unique<nemosand::Engram>(
++          *path, tok, access->engine->config().rms_eps);
++      if (sand->assets.settings.prefill_only &&
++          !options.disk_cache.directory.empty())
++        throw std::invalid_argument(
++            "NemoSand prefill mode requires disk cache off");
++      access->engine->InstallEngram(std::move(sand));
+     }
+     // A disk cache needs an identity that outlives the process: the hash of
+     // the whole artifact (Gufo caches it by inode/size/mtime).
+--- a/nemochonk_speculative.cpp
++++ b/nemochonk_speculative.cpp
+@@ -185,6 +185,35 @@
+     std::size_t row) {
+   return HostRow(shared_->verify_logits() +
+                  (static_cast<std::size_t>(last_row0_) + row) * kVocabRow);
++}
++
++sampling::TokenId NemoChonkTargetExecutor::SampleLastLogits(
++    sampling::SamplerState& draws) {
++  if (!phase_)
++    return ISpeculativeTargetExecutor::SampleLastLogits(draws);
++  return phase_->Sample(CopyLastLogits(), draws);
++}
++
++sampling::TokenId NemoChonkTargetExecutor::SampleVerificationLogits(
++    std::size_t row, sampling::SamplerState& draws) {
++  if (!phase_)
++    return ISpeculativeTargetExecutor::SampleVerificationLogits(row, draws);
++  return phase_->Sample(CopyVerificationLogits(row), draws);
++}
++
++speculative::SampledVerificationResult
++NemoChonkTargetExecutor::VerifySampledToken(
++    std::size_t row, sampling::TokenId draft,
++    std::span<const sampling::TokenId> ids, std::span<const float> probs,
++    double q, sampling::SamplerState& draws) {
++  if (!phase_)
++    return ISpeculativeTargetExecutor::VerifySampledToken(row, draft, ids,
++                                                          probs, q, draws);
++  const auto logits = CopyVerificationLogits(row);
++  const auto decision = phase_->Verify(logits, draft, ids, probs, q, draws);
++  if (decision.accepted)
++    phase_->Accept(draft, DecodeToken(draft));
++  return {.token = decision.token, .accepted = decision.accepted};
+ }
+
+ std::size_t NemoChonkTargetExecutor::VocabularySize() const noexcept {
+@@ -206,8 +235,10 @@
+   auto& e = shared_->engine();
+   // Greedy verification reads only each row's argmax, sampled rows only
+   // the tokens their filters can keep: a screened head.
+-  const std::optional<float> screen =
+-      capture_logits ? sampled_screen_ : std::optional<float>(0.0F);
++  const std::optional<float> screen = phase_ ? std::nullopt
++                                      : capture_logits
++                                          ? sampled_screen_
++                                          : std::optional<float>(0.0F);
+   e.Verify(session(), ids, shared_->verify_logits(), screen);
+   pending_ = Pending{.pos0 = start_pos,
+                      .rows = static_cast<int>(rows),
+@@ -279,6 +310,10 @@
+   // rows stay exact for its own).
+   std::optional<float> screen = 0.0F;
+   for (std::size_t i = 0; i < items.size() && screen; ++i) {
++    if (executors[i]->phase_) {
++      screen.reset();
++      break;
++    }
+     if (!items[i].capture_logits)
+       continue;
+     const auto m = executors[i]->sampled_screen_;
+@@ -575,6 +610,7 @@
+                                  max_tokens, room}));
+     }
+     if (!hit.empty()) {
++      proposal.from_lookup = true;
+       proposal.tokens = hit;
+       if (sampled)
+         for (const sampling::TokenId t : hit)
+@@ -587,15 +623,30 @@
+       return proposal;
+     }
+   }
++  auto cursor = phase_;  // proposed parents only, never the request cursor
+   for (int d = 0; d < depth; ++d) {
++    if (cursor) {
++      temperature = cursor->position.temperature();
++      // Do not sample through a forced close. The target's bonus draw will
++      // emit it, and the following round can propose answer tokens.
++      if (cursor->position.force_close())
++        break;
++    }
+     std::int32_t token = -1;
+     float prob = 0.0F;
+-    if (!sampled) {
++    if (temperature == 0.0F) {
+       const auto pick = e.MtpDraftGreedy(s, last, d);
+       token = pick.token;
+       prob = pick.prob;
+       if (token < 0 || static_cast<std::size_t>(token) >= vocab)
+         break;
++      // A block with a greedy phase still carries sparse q for every row.
++      if (sampled)
++        for (std::size_t i = 0; i < kSampledCandidates; ++i) {
++          proposal.candidate_ids.push_back(
++              static_cast<sampling::TokenId>((token + i) % vocab));
++          proposal.candidate_probabilities.push_back(i == 0 ? 1.0F : 0.0F);
++        }
+     } else {
+       // The kSampledCandidates best logits of the draft's shortlist, best
+       // first, selected on the device.
+@@ -640,6 +691,9 @@
+     }
+     proposal.tokens.push_back(static_cast<sampling::TokenId>(token));
+     last = token;
++    if (cursor && !cursor->Propose(static_cast<sampling::TokenId>(token),
++                                   shared_->tokenizer().TokenBytes(token)))
++      break;
+     if (prob < Engine::kDraftGate)
+       break;
+   }
+--- a/nemochonk_speculative.hpp
++++ b/nemochonk_speculative.hpp
+@@ -13,9 +13,11 @@
+ #include <optional>
+ #include <span>
+ #include <string_view>
++#include <utility>
+ #include <vector>
+
+ #include "nemochonk_engine.hpp"
++#include "nemosand/temperature_sampler.hpp"
+
+ namespace nemochonk::text {
+ class Tokenizer;
+@@ -76,7 +78,26 @@
+   NemoChonkTargetExecutor(NemoChonkVerifyShared& shared, NemoChonkSlot& slot);
+   ~NemoChonkTargetExecutor() override;
+
+-  void Reset() noexcept override {}
++  void Reset() noexcept override { phase_.reset(); }
++  /// Select on the executor's retained, full device rows. The executor
++  /// downloads each row on demand and owns its tentative phase history.
++  void SetPhases(const sand::TemperatureSampler* sampler) {
++    if (sampler)
++      phase_ = std::make_unique<sand::TemperatureSampler>(*sampler);
++    else
++      phase_.reset();
++  }
++  [[nodiscard]] bool SupportsDeviceResidentSampling() const noexcept override {
++    return phase_ != nullptr;
++  }
++  [[nodiscard]] sampling::TokenId SampleLastLogits(
++      sampling::SamplerState& draws) override;
++  [[nodiscard]] sampling::TokenId SampleVerificationLogits(
++      std::size_t row, sampling::SamplerState& draws) override;
++  [[nodiscard]] speculative::SampledVerificationResult VerifySampledToken(
++      std::size_t row, sampling::TokenId draft,
++      std::span<const sampling::TokenId> ids, std::span<const float> probs,
++      double q, sampling::SamplerState& draws) override;
+   /// The screen margin of the next verifications' captured (sampled) rows:
+   /// every row that can come within it of its row's maximum keeps its
+   /// logit (NemoChonkSampledScreen); none: captured rows are whole.
+@@ -140,6 +161,7 @@
+   NemoChonkVerifyShared* shared_;
+   NemoChonkSlot* slot_;
+   std::optional<Pending> pending_;
++  std::unique_ptr<sand::TemperatureSampler> phase_;
+   std::optional<float> sampled_screen_;
+   int last_row0_{0};  // the last pass's first row (CopyVerificationLogits)
+   std::vector<float> host_;
+@@ -153,6 +175,9 @@
+ class NemoChonkMtpDraftBackend final : public speculative::IDraftBackend {
+ public:
+   static constexpr std::size_t kSampledCandidates = 32;
++  void SetPhases(std::optional<sand::TemperatureSampler::Path> cursor) {
++    phase_ = std::move(cursor);
++  }
+   NemoChonkMtpDraftBackend(NemoChonkVerifyShared& shared, NemoChonkSlot& slot);
+
+   [[nodiscard]] std::string_view Name() const noexcept override {
+@@ -172,6 +197,7 @@
+   }
+
+ private:
++  std::optional<sand::TemperatureSampler::Path> phase_;
+   [[nodiscard]] speculative::DraftProposal Run(
+       std::span<const sampling::TokenId> prompt_tokens,
+       std::uint32_t current_pos, std::uint32_t max_tokens, float temperature,
+--- a/tests/cache/nemochonk_cache_test.cpp
++++ b/tests/cache/nemochonk_cache_test.cpp
+@@ -57,6 +57,7 @@
+
+ #include "nemochonk_cache_adapter.hpp"
+ #include "nemochonk_engine.hpp"
++#include "nemosand/test_engram.hpp"
+
+ // An external extension target may not link gufo_cache (the `gufo` binary has
+ // it), so this tool carries its own copy of the 40 lines of
+@@ -129,6 +130,7 @@
+ };
+
+ struct Checkpoint {
++  std::vector<std::int32_t> history;
+   std::vector<gc::ComponentPosition> positions;
+   // per component: rows [lo, hi) or the private bytes
+   std::vector<std::vector<std::byte>> data;
+@@ -328,6 +330,12 @@
+                      gufo::hip::TransferPool* pool = nullptr) const {
+     Checkpoint cp;
+     cp.positions = a.Positions(slot);
++    if (e.engram()) {
++      const auto ids = S(slot).session().history();
++      const auto n = static_cast<std::size_t>(cp.positions.front().valid_rows);
++      REQUIRE(n <= ids.size(), "missing NemoSand checkpoint history");
++      cp.history.assign(ids.begin(), ids.begin() + n);
++    }
+     const auto comps = a.Components();
+     cp.data.resize(comps.size());
+     for (std::size_t i = 0; i < comps.size(); ++i) {
+@@ -398,6 +406,12 @@
+       }
+     }
+     REQUIRE(a.Validate(slot, cp.positions), "Validate refused the restore");
++    if (e.engram()) {
++      auto& session = S(slot).session();
++      REQUIRE(cp.history.size() == session.position(),
++              "wrong NemoSand history length");
++      session.SetHistory(cp.history);
++    }
+   }
+ };
+
+@@ -447,6 +461,7 @@
+ }  // namespace
+
+ int main(int argc, char** argv) {
++  nemosand::TestEngram sand(argc, argv);
+   std::string model, mtp, idsf;
+   std::size_t n = 2600, tail = 32, gen = 24,
+               inpass = nc::Engine::kPassRows + 1104;
+@@ -508,6 +523,7 @@
+     std::fprintf(stderr, "load: %s\n", err.c_str());
+     return 1;
+   }
++  sand.Install(*access->engine);
+   nc::Engine& eng = *access->engine;
+   std::fprintf(stderr, "loaded in %.1f s (MTP %s)\n", Seconds(t_load),
+                eng.has_mtp() ? "yes" : "no");
+--- a/tests/oracle/nemochonk_batch_check.cpp
++++ b/tests/oracle/nemochonk_batch_check.cpp
+@@ -31,6 +31,7 @@
+ #include <vector>
+
+ #include "nemochonk_engine.hpp"
++#include "nemosand/test_engram.hpp"
+
+ namespace {
+
+@@ -69,6 +70,7 @@
+ }  // namespace
+
+ int main(int argc, char** argv) {
++  nemosand::TestEngram sand(argc, argv);
+   std::string model, ids_path, mtp;
+   std::size_t gen = 32;
+   int batch = Engine::kMaxDecodeBatch;
+@@ -125,6 +127,7 @@
+     std::fprintf(stderr, "load: %s\n", err.c_str());
+     return 1;
+   }
++  sand.Install(*e);
+   const std::span<const std::int32_t> all_ids(ids);
+   std::vector<float> host(kV);
+   const auto b = static_cast<std::size_t>(batch);
+--- a/tests/oracle/nemochonk_oracle.cpp
++++ b/tests/oracle/nemochonk_oracle.cpp
+@@ -25,6 +25,7 @@
+ #include <vector>
+
+ #include "nemochonk_engine.hpp"
++#include "nemosand/test_engram.hpp"
+ #include "text/nemochonk_tokenizer.hpp"
+
+ namespace {
+@@ -45,6 +46,7 @@
+ }  // namespace
+
+ int main(int argc, char** argv) {
++  nemosand::TestEngram sand(argc, argv);
+   std::string model, text, ids_in, ids_out, out, ref, mtp;
+   std::size_t n = 1024;
+   int pass = 64;
+@@ -134,6 +136,7 @@
+     std::fprintf(stderr, "load: %s\n", err.c_str());
+     return 1;
+   }
++  sand.Install(*engine);
+   const auto t1 = std::chrono::steady_clock::now();
+   std::fprintf(stderr, "loaded %.2f GB in %.1f s\n",
+                engine->weight_bytes() / 1e9,
+--- a/tests/oracle/nemochonk_spec_check.cpp
++++ b/tests/oracle/nemochonk_spec_check.cpp
+@@ -27,6 +27,7 @@
+ #include <vector>
+
+ #include "nemochonk_engine.hpp"
++#include "nemosand/test_engram.hpp"
+
+ namespace {
+
+@@ -284,6 +285,7 @@
+ }  // namespace
+
+ int main(int argc, char** argv) {
++  nemosand::TestEngram sand(argc, argv);
+   std::string model, mtp, ids_path;
+   std::size_t prompt = 512, gen = 128, chunk = 77;
+   int depth = 2;
+@@ -335,6 +337,7 @@
+     std::fprintf(stderr, "load: %s\n", err.c_str());
+     return 1;
+   }
++  sand.Install(*e);
+   float* vl = nullptr;
+   if (hipMalloc(&vl, kV * 4 * Engine::kMaxVerifyRows) != hipSuccess)
+     return 1;

@@ -1,0 +1,68 @@
+# NemoSand 外部版（Gufo v0.44、Linux / gfx1151）
+
+ToR-O3/gufo v0.44（`7f0edcfe`）を基準とする凍結中の実験用モジュール。
+[標準の NemoChonk](../../docs/models/nemochonk-nano.md) と同名の `nemochonk_nano` を専用ストアで使う。
+通常イメージ、標準ソース、共通API、Qwen、Orca、拡張ロックは変更しない。
+
+**Engramを無効にした状態でSDKビルド、登録、生成、温度切り替え、復元まで実機で確認した。** 実際の表を用いた注入と品質・速度の評価は保留中。MTPの再思考で終了記号が本文に残る例がある。
+[凍結記録・設計・再開手順](../../docs/internal/models/nemochonk-nano/nemosand/README.md) と [NemoSandの原ライセンス](LICENSE.NemoSand) を参照。
+データを取得したり、サーバーを起動したりする処理は組み立て・CPU試験に含まれない。
+
+## 実装の所在
+
+| 対象 | 仕組み |
+|---|---|
+| [固定した版](upstream.lock) と [組み立て](tools/assemble.py) | Gitの固定コミットからモデルツリーを取り出し、自己参照のインクルードとCMakeの参照先を外部用に変える。HIPオプションは個別の条件式に分け、外部ターゲットの検査に通す。標準との比較用に、これだけを施した版も生成できる。 |
+| [標準からの差分](patches/nemochonk.patch) | 外部コピーの登録、ビルド定義、ランナー、エンジン、投機生成を接続。データを読み込むときだけ `--nemosand-config` を渡す。 |
+| [温度](nemosand/temperature_sampler.hpp) | ToR-O3の起動既定とリクエスト指定を使用。回答温度で開始し、ID 34の次から思考、ID 35の次から回答。再思考時も残り予算を維持。提案・本体検証・確定履歴を分離し、未採択の区間を確定側へ持ち込まない。 |
+| [入力窓と行番号](nemosand/rows.hpp)・[語彙](nemosand/vocab.cpp) | 最大8トークンを再分割し、直近4 IDから2〜4-gramを各8行取得。Q8_0表を読み取り専用でマップし、参照した行をFP32へ展開。最大131,072行を再利用する。 |
+| [残差への加算](nemosand/engram.hpp) | ブロック1直前で M4-Sparse の slot 0 を適用。24行×256値を射影し、ゲートを通った分をストリーム2に加える。既存のQ8演算でK2とVだけを求める。発火した行だけを、直前のブロックと同じ `HcReadRegs` に通す。 |
+| [設定と履歴](nemosand/settings.hpp) | 入力行の直前の確定履歴から強さ `alpha` と閾値 `tau` を選択。通常入力は親の値。制御行には注入しない。分割、並列レーン、木の別枝、復元を区別。資産と有効な注入条件をキャッシュ識別に含める。 |
+
+[NemoSandの参照版](https://github.com/RNA4219/NemoSand/tree/8daeed473b134b5d449faa974084494052331878) を基にした移植。
+温度切り替えとEngramは独立で、どちらも指定を省けば無効。
+`alpha=0` はその区間の行参照・演算を省く。表自体を開かない試験では設定ファイルを外す。
+[NemoSand PR #2](https://github.com/RNA4219/NemoSand/pull/2) の `59860888` に合わせ、UTF-8の末尾が文字の途中なら、その位置の参照だけを見送る。元のバイトを保持し、次の位置でも現在位置を含む直近8トークン以内から組み立てる。KVの処理版は `nemosand:v2`。学習用の抽出器や公開重みは変更しない。
+
+アダプタは全体のハッシュ、長さ、有限値を検査し、後半6,144行だけを同じ順序で量子化・転送する。256位置ごとの作業領域を含む追加GPU領域は、構造体の寸法で97.54 MiBから51.79 MiBへ減る。45.75 MiBは計算値で、実メモリ量や速度は未測定。
+
+## 起動を伴わない再確認
+
+このディレクトリで実行する。固定したGitオブジェクト、Python 3.11以降、Bash、flock、G++（C++20とサンプラー試験用C++23）、CMake 3.27以上、ICU開発用ヘッダーとライブラリ、Rust（確認版1.92.0）が必要。Rustのパスは `RUSTC` で指定できる。
+
+```sh
+python3 tools/assemble.py --base
+python3 tools/assemble.py
+python3 tools/prepare_assets.py examples/common.json --check-config
+python3 tools/prepare_assets.py examples/phase.json --check-config
+for v in base module; do
+  cmake -S tests/cmake -B "build/check-$v" -DGUFO_EXTENSION_DIRS="$PWD/build/$v"
+done
+bash tests/run_cpu.sh
+bash tests/run_gate_compare.sh
+bash tests/run_sampler.sh
+python3 tests/host_syntax.py
+```
+
+`build/base` と `build/module` は再生成される。変更を残すには `nemosand/` またはパッチを編集する。
+`run_gate_compare.sh` は [旧版の比較用ヘッダー](tests/reference/projection_math.hpp)（`eb8ce1ed` からそのまま保存）を使用する。CPU構文検査はGufoの試験用HIP宣言を補って使う。HIPコンパイラーによるコード生成・リンクは含まない。
+[確認記録と実機手順](tests/README.md) に合否を分けて記載した。
+
+## 実機試験用の資産と設定
+
+1. [本体2分割](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/tree/25d0e9572ce7fec24a70273d1b1e745f5f052290/UD-Q4_K_XL) は標準版と共通。両方を `upstream.lock` のSHA-256と照合する。起動時に指定するのは先頭ファイル。
+2. [DeepSeekのQ8_0表](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/tree/d84dcdef7b153330554f89c54070152486b12b8f/engram) と[語彙を含む先頭シャード](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/tree/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS) を用意する。語彙用は `00001-of-00006` だけでよい。
+3. [M4-Sparse v0.1.0](https://github.com/RNA4219/NemoSand/releases/tag/v0.1.0) の原本を保存。設定の `adapter_dir` 直下に `ds41_engram_meta.json`、`ds41_token_map.bin`、`adapter_m4mx_slot0_kv_f16.bin`、`adapter_m4mx_slot0_gate_f32.bin` を置く。新規取得は計約262.43 GB。展開領域、MTP、画像用モデルは別途必要。
+4. [共通設定](examples/common.json) または[区間別設定](examples/phase.json) を検証用設定領域にコピーする。次の例はホストの `$MODELS` が検証環境で `/models` に見える場合。
+
+```sh
+python3 tools/prepare_assets.py "$CONFIG/phase.json" --models "$MODELS" \
+  --archive "$MODELS/NemoSand/nemosand-m4-sparse-adapter-v0.1.0.tar.gz"
+```
+
+この処理は表全体を読み、原本・展開済みファイル・語彙を照合し、設定の隣に `phase.json.assets.json` を出力する。検証済みの範囲でのみ設定と証跡を一緒に読み取り専用で配置する。共通設定にも対応する証跡が必要。
+起動時は大きな表の再ハッシュを避け、固定ハッシュの記録、名前、サイズ、更新時刻、テンソル情報を照合する。更新時刻とサイズを保った差し替えは検出できない。資産を入れ替えた場合は再照合する。
+
+`all` は全区間、`shuffled` は同じバケット内でのシャッフル対照（整数の `shuffle_seed` が必要）。
+`prefill` は入力処理に限る評価用で、接頭辞再利用を無効にし、ディスクキャッシュ指定を拒否する。
+試験値は常用値に未採用。

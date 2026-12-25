@@ -1,0 +1,179 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "nemosand/settings.hpp"
+
+namespace nemosand {
+
+// One byte per known input position. The committed ID history stays in Session.
+// Rewind before a new pass. An accepted alternate changes the token at dst.
+class Regions {
+public:
+  void Rewind(std::size_t pos) {
+    if (after_.size() > pos)
+      after_.resize(pos);
+  }
+  void Extend(std::span<const std::int32_t> ids) {
+    if (ids.size() < after_.size())
+      throw std::logic_error("NemoSand: phase history ahead of tokens");
+    while (after_.size() < ids.size()) {
+      const auto i = after_.size();
+      after_.push_back(NextRegion(Before(i), ids[i]));
+    }
+  }
+  Region Before(std::size_t position) const {
+    return position == 0 ? Region::Input : after_.at(position - 1);
+  }
+
+private:
+  std::vector<Region> after_;
+};
+
+// The row's ID is always physical. For the last alternate the prefix ends
+// immediately after a (mode 1) or d0 (mode 2), excluding its siblings.
+inline std::size_t Prefix(std::size_t start, std::size_t row, int tree) {
+  if (tree < 0 || tree > 2 || (tree && row > 3))
+    throw std::invalid_argument("NemoSand: bad tree");
+  return start + ((tree && row == 3) ? static_cast<std::size_t>(tree) : row);
+}
+
+template<class Tokenizer>
+std::string Window(std::span<const std::int32_t> ids, std::size_t prefix,
+                   std::int32_t current, const Tokenizer& tok) {
+  if (prefix > ids.size())
+    throw std::logic_error("NemoSand: missing prefix");
+  const auto boundary = [&](std::int32_t id) {
+    if (id < 1000)
+      return true;
+    const auto index = static_cast<std::uint32_t>(id);
+    if (index >= tok.VocabSize())
+      throw std::out_of_range("NemoSand: invalid input token");
+    return tok.IsSpecial(index);
+  };
+  if (boundary(current))
+    return {};
+  auto begin = prefix;
+  while (begin && prefix - begin < 7 && !boundary(ids[begin - 1]))
+    --begin;
+  std::string text;
+  for (auto i = begin; i < prefix; ++i)
+    text.append(tok.TokenBytes(static_cast<std::uint32_t>(ids[i])));
+  text.append(tok.TokenBytes(static_cast<std::uint32_t>(current)));
+  return text;
+}
+
+// The eight-token window may *begin* in a UTF-8 continuation. Inspect only
+// the final code point (NemoSand #2), without repairing or reading ahead.
+inline bool CompleteEnd(std::string_view text) {
+  if (text.empty())
+    return false;
+  auto i = text.size() - 1;
+  while (i && text.size() - i < 4 && (text[i] & 0xc0) == 0x80)
+    --i;
+  const auto lead = static_cast<unsigned char>(text[i]);
+  if (lead < 0x80)
+    return i + 1 == text.size();
+  if (lead < 0xc2 || lead > 0xf4)
+    return false;
+  return text.size() - i == (lead < 0xe0 ? 2u : lead < 0xf0 ? 3u : 4u);
+}
+
+using Ids = std::array<std::uint64_t, 4>;
+using Rows = std::array<std::uint32_t, 24>;
+struct Buckets {
+  Ids multiplier;
+  Rows offset, size;
+  void Validate(std::uint64_t count) const {
+    std::uint64_t next = 0;
+    for (std::size_t c = 0; c < 24; ++c) {
+      if (offset[c] != next || !size[c] || next + size[c] > count)
+        throw std::invalid_argument("NemoSand: invalid bucket " +
+                                    std::to_string(c));
+      next += size[c];
+    }
+  }
+
+  Rows Select(const Ids& ids, std::optional<std::uint64_t> seed) const {
+    Rows selected{};
+    std::uint64_t h = ids[0] * multiplier[0];
+    for (std::size_t c = 0; c < selected.size(); ++c) {
+      if (c % 8 == 0) {
+        const auto j = 1 + c / 8;
+        h ^= ids[j] * multiplier[j];
+      }
+      auto local = h % size[c];
+      if (seed) {
+        // NemoSand 8daeed47 nc_shuffle_in_bucket, adapter slot zero.
+        auto x = local + 0x9e3779b97f4a7c15ULL * (*seed * 64 + c + 1);
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        local = (x ^ (x >> 31)) % size[c];
+      }
+      selected[c] = offset[c] + static_cast<std::uint32_t>(local);
+    }
+    return selected;
+  }
+};
+
+inline constexpr std::size_t kWidth = 256, kStride = 272;
+using Decoded = std::array<float, kWidth>;
+
+// Direct-mapped cache, owned by one mapped asset under the engine lock.
+class RowCache {
+public:
+  explicit RowCache(std::span<const std::uint8_t> payload,
+                    std::size_t capacity = 131072)
+      : payload_(payload), slots_(capacity) {
+    if (!capacity || payload.empty() || payload.size() % kStride)
+      throw std::invalid_argument("NemoSand: Q8_0 table size");
+  }
+  const Decoded& Read(std::uint32_t row) {
+    if (row >= payload_.size() / kStride)
+      throw std::out_of_range("NemoSand: Q8_0 row out of range");
+    auto& slot = slots_[row % slots_.size()];
+    if (slot.tag == row) {
+      ++hits;
+      return slot.values;
+    }
+    slot.tag = invalid;
+    const auto* p = payload_.data() + kStride * row;
+    for (std::size_t block = 0; block < 8; ++block, p += 34) {
+      _Float16 half;
+      std::memcpy(&half, p, 2);
+      const auto scale = static_cast<float>(half);
+      if (!std::isfinite(scale))
+        throw std::invalid_argument("NemoSand: invalid Q8_0 scale");
+      for (std::size_t j = 0; j < 32; ++j)
+        slot.values[32 * block + j] =
+            scale * static_cast<float>(std::bit_cast<std::int8_t>(p[j + 2]));
+    }
+    slot.tag = row;
+    ++misses;
+    return slot.values;
+  }
+  std::uint64_t hits{}, misses{};
+
+private:
+  static constexpr auto invalid = std::numeric_limits<std::uint32_t>::max();
+  struct Slot {
+    std::uint32_t tag{invalid};
+    Decoded values;
+  };
+  std::span<const std::uint8_t> payload_;
+  std::vector<Slot> slots_;
+};
+
+}  // namespace nemosand
