@@ -3,6 +3,7 @@
 #include <bit>
 #include <cstring>
 #include <gufo/ext/experimental/managed_alloc.hpp>
+#include <gufo/ext/families/qwen/models/qwen4_35b_a3b/routed_iq4.hpp>
 #include <stdexcept>
 #include <utility>
 
@@ -1150,6 +1151,23 @@ bool Executor::MoeBatch(const DeviceLayer& l, const float* x, float* out,
   // slot keeps its dot and reduction. Down and the epilogue stay per chunk.
   const auto& gate = l.ffn_gate_exps;
   const auto& up = l.ffn_up_exps;
+  // Only the joined target verification rows take this FP32 route. The
+  // optional extension reuses up_e for its map and writes gate_e in slot
+  // order. Down, LoRA and the epilogue still run in their original chunks.
+  bool iq4_ready = false;
+  if (group_iq && external_iq4 && rows > kDecodeRows && rows <= kRouteRows &&
+      rows <= scratch_rows_ && c.MatchGeometry() == kQwen4_35B_A3BGeometry &&
+      gate.type == up.type && !gate.format_state && !up.format_state &&
+      gate.rows == c.expert_ff && up.rows == gate.rows &&
+      gate.cols == c.hidden_size && up.cols == gate.cols &&
+      gate.experts == c.num_experts && up.experts == gate.experts) {
+    if (auto fused = ext::qwen::qwen4::GetRoutedIq4GatedF32()) {
+      if (!fused(gate.data, up.data, x, base.ids, base.gate_e, base.up_e, rows,
+                 stream_))
+        return Fail(error, "batched Qwen4 IQ4_XS FP32 gate/up failed");
+      iq4_ready = true;
+    }
+  }
   const bool q8_pairs = gate.type == core::GgmlType::kQ8_0 &&
                         up.type == gate.type && gate.format_state == nullptr &&
                         up.format_state == nullptr &&
@@ -1188,7 +1206,7 @@ bool Executor::MoeBatch(const DeviceLayer& l, const float* x, float* out,
       }
       ready = ready_next = true;
     }
-    gated_ready_ = ready || grouped_iq;
+    gated_ready_ = ready || grouped_iq || iq4_ready;
     down_ready_ = ready && q8_down;
     const bool ok = MoeExperts(l, x + std::size_t{r} * c.hidden_size,
                                out + std::size_t{r} * c.hidden_size,

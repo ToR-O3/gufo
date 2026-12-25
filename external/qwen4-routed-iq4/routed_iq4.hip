@@ -30,8 +30,18 @@ __device__ __forceinline__ float Accumulate(float sum, float scale,
   return sum + scale * (values[code & 15] * low + values[code >> 4] * high);
 }
 
+// The engine compiles SwigluKernel with fast math on gfx1151. Use
+// the same product order and native reciprocal without changing the
+// compilation flags of the FP32 dot products.
+__device__ __forceinline__ float DecodeSwiglu(float gate, float up) {
+  float product = gate * up;
+  asm volatile("" : "+v"(product));
+  return product * __builtin_amdgcn_rcpf(1.0f + __expf(-gate));
+}
+
 // Keep the scalar path for decode and the tokens whose gate output held the
 // map.
+template<bool Fused = false>
 __device__ __forceinline__ void ProjectSlot(const Block* gate, const Block* up,
                                             const float* input, float* gate_out,
                                             float* up_out, unsigned expert,
@@ -57,12 +67,18 @@ __device__ __forceinline__ void ProjectSlot(const Block* gate, const Block* up,
     u += __shfl_down(u, distance, 32);
   }
   if (lane == 0) {
-    gate_out[slot * 512 + row] = g;
-    up_out[slot * 512 + row] = u;
+    if constexpr (Fused) {
+      // Match the two FP32 projections followed by SwigluKernel.
+      asm volatile("" : "+v"(g), "+v"(u));
+      gate_out[slot * 512 + row] = DecodeSwiglu(g, u);
+    } else {
+      gate_out[slot * 512 + row] = g;
+      up_out[slot * 512 + row] = u;
+    }
   }
 }
 
-template<unsigned TileTokens, unsigned LeadingTokens>
+template<unsigned TileTokens, unsigned LeadingTokens, bool Fused = false>
 __global__ void GateUp(const Block* gate, const Block* up, const float* input,
                        const std::int32_t* ids, float* gate_out, float* up_out,
                        unsigned tokens) {
@@ -76,11 +92,12 @@ __global__ void GateUp(const Block* gate, const Block* up, const float* input,
   if (expert >= 256) {
     if (threadIdx.x % 32 == 0) {
       gate_out[slot * 512 + row] = 0;
-      up_out[slot * 512 + row] = 0;
+      if constexpr (!Fused)
+        up_out[slot * 512 + row] = 0;
     }
     return;
   }
-  ProjectSlot(gate, up, input, gate_out, up_out, expert, row, slot);
+  ProjectSlot<Fused>(gate, up, input, gate_out, up_out, expert, row, slot);
 }
 
 constexpr unsigned kTileTokens = 2048;
@@ -173,6 +190,68 @@ __global__ void GroupRoutes(const std::int32_t* ids, float* gate_out,
     const unsigned e = min(static_cast<unsigned>(ids[base + i]), kExperts);
     const unsigned pos = atomicAdd(&cursor[e], 1U);
     map->Groups()[first[e] + pos / Routes].slots[pos % Routes] = i;
+  }
+}
+
+// Verify several sessions in one launch, retaining every slot's FP32
+// arithmetic. Only weights and scales are shared between two input rows.
+static_assert(alignof(RouteMap<2>) <= alignof(float));
+static_assert(MapBytes<2>(64 * 8) <= 9 * 8 * 512 * sizeof(float));
+
+__global__ void PairedGateUp(const Block* gate, const Block* up,
+                             const float* input, RouteMap<2>* map,
+                             float* output) {
+  if (blockIdx.y >= map->count)
+    return;
+  const auto& group = map->Groups()[blockIdx.y];
+  const unsigned row = blockIdx.x * 4 + threadIdx.x / 32;
+  const unsigned lane = threadIdx.x % 32;
+  const unsigned expert = group.expert;
+  const unsigned a = group.slots[0];
+  if (expert >= kExperts) {
+    if (lane == 0) {
+      output[a * 512 + row] = 0;
+      if (group.count == 2)
+        output[group.slots[1] * 512 + row] = 0;
+    }
+    return;
+  }
+  if (group.count == 1) {
+    ProjectSlot<true>(gate, up, input, output, nullptr, expert, row, a);
+    return;
+  }
+  const unsigned b = group.slots[1];
+  const float* xa = input + (a / 8) * 2048;
+  const float* xb = input + (b / 8) * 2048;
+  const unsigned offset = (expert * 512 + row) * 8;
+  float ga = 0, ua = 0, gb = 0, ub = 0;
+  for (unsigned block = 0; block < 8; ++block) {
+    const Block& gw = gate[offset + block];
+    const Block& uw = up[offset + block];
+#pragma unroll
+    for (unsigned pair = 0; pair < 4; ++pair) {
+      const unsigned scale_group = pair * 2 + lane / 16;
+      const unsigned packed = pair * 32 + lane;
+      const float gs = Scale(gw, scale_group), us = Scale(uw, scale_group);
+      const unsigned gc = gw.packed[packed], uc = uw.packed[packed];
+      const unsigned k = block * 256 + scale_group * 32 + lane % 16;
+      ga = Accumulate(ga, gs, gc, xa[k], xa[k + 16]);
+      ua = Accumulate(ua, us, uc, xa[k], xa[k + 16]);
+      gb = Accumulate(gb, gs, gc, xb[k], xb[k + 16]);
+      ub = Accumulate(ub, us, uc, xb[k], xb[k + 16]);
+    }
+  }
+  for (unsigned distance = 16; distance; distance /= 2) {
+    ga += __shfl_down(ga, distance, 32);
+    ua += __shfl_down(ua, distance, 32);
+    gb += __shfl_down(gb, distance, 32);
+    ub += __shfl_down(ub, distance, 32);
+  }
+  if (lane == 0) {
+    asm volatile("" : "+v"(ga), "+v"(ua));
+    asm volatile("" : "+v"(gb), "+v"(ub));
+    output[a * 512 + row] = DecodeSwiglu(ga, ua);
+    output[b * 512 + row] = DecodeSwiglu(gb, ub);
   }
 }
 
@@ -630,6 +709,31 @@ bool Qwen4RoutedIq4(const void* gate, const void* up, const float* input,
   GateUp<kTileTokens, kLeadingTokens>
       <<<dim3(512 / 4, 8, tiles * kLeadingTokens), 128, 0, hip_stream>>>(
           g, u, input, ids, gate_out, up_out, tokens);
+  return hipGetLastError() == hipSuccess;
+}
+
+bool Qwen4RoutedIq4GatedF32(const void* gate, const void* up, const float* input,
+                            const std::int32_t* ids, float* output,
+                            float* scratch, std::uint32_t tokens, void* stream) {
+  if (!tokens)
+    return true;
+  if (tokens > 8 && tokens <= 64) {
+    if (!scratch)
+      return false;
+    const auto s = static_cast<hipStream_t>(stream);
+    auto* map = reinterpret_cast<RouteMap<2>*>(scratch);
+    GroupRoutes<2, 0><<<1, 256, 0, s>>>(ids, nullptr, tokens, map);
+    if (hipGetLastError() != hipSuccess)
+      return false;
+    PairedGateUp<<<dim3(512 / 4, MaxGroups<2>(tokens * 8)), 128, 0, s>>>(
+        static_cast<const Block*>(gate), static_cast<const Block*>(up), input,
+        map, output);
+    return hipGetLastError() == hipSuccess;
+  }
+  GateUp<1, 1, true><<<dim3(512 / 4, 8, tokens), 128, 0,
+                       static_cast<hipStream_t>(stream)>>>(
+      static_cast<const Block*>(gate), static_cast<const Block*>(up), input, ids,
+      output, scratch, tokens);
   return hipGetLastError() == hipSuccess;
 }
 

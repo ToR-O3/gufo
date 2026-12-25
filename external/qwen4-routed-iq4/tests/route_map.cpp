@@ -110,6 +110,51 @@ void Run(const unsigned char* weights, unsigned tokens, bool all_invalid,
       }
   }
 }
+// Compare the joined verifier to its ordinary <=8-row chunks bit for bit.
+// Include singleton, repeated, invalid and odd expert counts. The first row
+// also has a known exact result: the sigmoid rounds to either 0 or 1.
+void CheckDecode(const unsigned char* weights, unsigned tokens) {
+  const size_t slots = tokens * 8, values = slots * 512;
+  std::vector<float> x(tokens * 2048);
+  std::vector<std::int32_t> ids(slots);
+  x[0] = 32.0f;
+  for (unsigned t = 1; t < tokens; ++t)
+    x[t * 2048] = (int(t % 17) - 8) / 128.0f;
+  for (size_t i = 0; i < slots; ++i)
+    ids[i] = i % 37 == 0 ? -1 : int((i * 13 + i / 8) % 31);
+  Buffer<float> in(x.size()), gate(values), scratch(values);
+  Buffer<std::int32_t> index(slots);
+  Check(hipMemcpy(in.ptr, x.data(), x.size() * sizeof(float), hipMemcpyHostToDevice));
+  Check(hipMemcpy(index.ptr, ids.data(), slots * sizeof(ids[0]), hipMemcpyHostToDevice));
+  const auto run = [&](unsigned step) {
+    Check(hipMemset(gate.ptr, 0xff, values * sizeof(float)));
+    for (unsigned t = 0; t < tokens; t += step)
+      if (!Qwen4RoutedIq4GatedF32(weights, weights + expert_bytes,
+                                  in.ptr + t * 2048, index.ptr + t * 8,
+                                  gate.ptr + t * 4096, scratch.ptr + t * 4096,
+                                  std::min(step, tokens - t), nullptr))
+        throw std::runtime_error("FP32 gate/up launch failed");
+    std::vector<float> out(values);
+    Check(hipMemcpy(out.data(), gate.ptr, values * sizeof(float), hipMemcpyDeviceToHost));
+    return out;
+  };
+  const auto chunks = run(8);
+  const auto joined = run(tokens);
+  if (std::memcmp(chunks.data(), joined.data(), values * sizeof(float)) != 0)
+    throw std::runtime_error("joined FP32 gate/up differs from chunked decode");
+  for (size_t i = 0; i < values; ++i) {
+    const auto id = ids[i / 512];
+    if (!std::isfinite(joined[i]) || (id < 0 && joined[i] != 0))
+      throw std::runtime_error("invalid FP32 routed result");
+    if (i < 4096 && id >= 0) {
+      const float g = codes[(id + i) % 16] * x[0];
+      const float u = codes[(id + i + 1) % 16] * x[0];
+      if (joined[i] != (g > 0 ? g * u : 0.0f))
+        throw std::runtime_error("incorrect FP32 gate/up activation");
+    }
+  }
+}
+
 // Deliberately permute both maps. The second tile ends at a partial
 // bucket and must leave the padding and guards untouched.
 void CheckFused(const unsigned char* weights, unsigned slots) {
@@ -232,6 +277,8 @@ int main() {
       Run(weights.ptr, n, false, true);
     Run(weights.ptr, 2053, true, true);
     CheckPrefillSplit(weights.ptr);
+    for (unsigned rows : {9, 12, 15, 16, 17, 24, 31, 32, 33, 63, 64})
+      CheckDecode(weights.ptr, rows);
     for (unsigned rows :
          {15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 136})
       CheckFused(weights.ptr, rows);

@@ -534,6 +534,15 @@ bool Executor::GatedExperts(const DeviceTensor& a, const DeviceTensor& b,
     return true;
   }
   if (a.type == GgmlType::kIQ4_XS && a.cols == kQwen4_35B_A3BGeometry.hidden) {
+    if (!prefill_phase && n_tokens <= kVecBatch && n_used == 8 &&
+        b.type == a.type) {
+      if (auto fused = ext::qwen::qwen4::GetRoutedIq4GatedF32()) {
+        if (fused(a.data, b.data, x, ids, out, s_.up_e, n_tokens, stream_))
+          return true;
+        AssignError(error_msg, "Qwen4 IQ4_XS fused decode failed");
+        return false;
+      }
+    }
     auto kernel = ext::qwen::qwen4::GetRoutedIq4();
     auto prefill =
         prefill_phase ? ext::qwen::qwen4::GetRoutedIq4Prefill() : nullptr;
