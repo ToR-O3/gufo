@@ -935,7 +935,6 @@ __launch_bounds__(256) __global__
       // This lane's K16 half of the row's block, as RoutedF16GEMMKernel
       // forms it: (scale, bias) = (d, 0) for Q8_0, (d, m) for Q5_1.
       std::uint32_t scale_bias;
-      std::uint32_t q5k_high = 0;
       uint4 c;
       if constexpr (kQ5K || kQ4K) {
         const int sb32 = (kb0 % 8) + kb;
@@ -960,13 +959,6 @@ __launch_bounds__(256) __global__
             row_live ? __high2float(dm) * static_cast<float>(mn) : 0.0F;
         scale_bias = __builtin_bit_cast(std::uint32_t,
                                         __floats2half2_rn(scale, -offset));
-        if constexpr (kQ5K) {
-          const uint4 qh = q5k_qh[S];
-          const std::uint32_t qhw[4] = {qh.x, qh.y, qh.z, qh.w};
-#pragma unroll
-          for (int i = 0; i < 4; ++i)
-            q5k_high |= GatherBit(qhw[i], sb32) << (4 * i);
-        }
         const unsigned nib_shift = 4U * static_cast<unsigned>(kb);
         const uint4 codes = q5k_c[S];
         c = make_uint4((codes.x >> nib_shift) & 0x0F0F0F0FU,
@@ -1009,7 +1001,10 @@ __launch_bounds__(256) __global__
           nib = ((words[i] >> (4U * f_c)) & 0x0F0F0F0FU) |
                 SpreadHighBits((w_high[S][kb] >> (16 * f_c + 4 * i)) & 0xFU);
         } else if constexpr (kQ5K) {
-          nib = words[i] | SpreadHighBits((q5k_high >> (4 * i)) & 0xFU);
+          const uint4 qh = q5k_qh[S];
+          const std::uint32_t high[4] = {qh.x, qh.y, qh.z, qh.w};
+          const int bit = (kb0 % 8) + kb;
+          nib = words[i] | (((high[i] >> bit) & 0x01010101U) << 4);
         } else if constexpr (kQ6K || kQ4K) {
           nib = words[i];
         } else {
@@ -1205,11 +1200,11 @@ __launch_bounds__(256) __global__
   // loaded with its first stage's fetch and decoded at that stage's commit.
   uint4 raw_header;
   uint4 raw_codes[4];  ///< chunk f_c of groups 0-3
-  uint4 raw_qh[2];     ///< Q5_K: the 32 high-bit bytes
+  uint4 raw_qh;        ///< Q5_K: this lane's 16 high-bit bytes
   // The committed superblock: header, nibble-packed codes per group.
   uint4 header = make_uint4(0u, 0u, 0u, 0u);
   uint4 codes[4];
-  uint4 qh[2];
+  uint4 qh;
   uint4 a_data[kActFetch];
 #pragma unroll
   for (int i = 0; i < kActFetch; ++i)
@@ -1221,10 +1216,8 @@ __launch_bounds__(256) __global__
       const auto* chunks = reinterpret_cast<const uint4*>(blk);
       constexpr int kCodeChunk = kQ5K ? 3 : 1;
       raw_header = chunks[0];
-      if constexpr (kQ5K) {
-        raw_qh[0] = chunks[1];
-        raw_qh[1] = chunks[2];
-      }
+      if constexpr (kQ5K)
+        raw_qh = chunks[1 + f_c];
 #pragma unroll
       for (int g = 0; g < 4; ++g)
         raw_codes[g] = chunks[kCodeChunk + (g * 2) + f_c];
@@ -1237,20 +1230,15 @@ __launch_bounds__(256) __global__
     }
   };
 
-  // The committed stage's (scale, bias) for K32 block kb of the group, and
-  // Q5_K's high-bit word.
   std::uint32_t own_scale = 0;  ///< block 2G + f_c
-  std::uint32_t own_high = 0;   ///< Q5_K: block 2G + f_c
   const auto commit_stage = [&]<int G>() {
     if constexpr (G == 0) {
       header = raw_header;
 #pragma unroll
       for (int g = 0; g < 4; ++g)
         codes[g] = raw_codes[g];
-      if constexpr (kQ5K) {
-        qh[0] = raw_qh[0];
-        qh[1] = raw_qh[1];
-      }
+      if constexpr (kQ5K)
+        qh = raw_qh;
     }
     const int sb32 = (2 * G) + f_c;
     // The first four scale/min bytes live in y/z; the others' low nibbles
@@ -1275,16 +1263,6 @@ __launch_bounds__(256) __global__
         row_live ? __high2float(dm) * static_cast<float>(mn) : 0.0F;
     own_scale =
         __builtin_bit_cast(std::uint32_t, __floats2half2_rn(scale, -offset));
-    if constexpr (kQ5K) {
-      // Bit sb32 of the 32 high-bit bytes, packed as the Q5_1 word.
-      const std::uint32_t q[8] = {qh[0].x, qh[0].y, qh[0].z, qh[0].w,
-                                  qh[1].x, qh[1].y, qh[1].z, qh[1].w};
-      std::uint32_t high = 0;
-#pragma unroll
-      for (int i = 0; i < 8; ++i)
-        high |= GatherBit(q[i], sb32) << (4 * i);
-      own_high = high;
-    }
 #pragma unroll
     for (int i = 0; i < kActFetch; ++i)
       s_act[a_slot[i]] = a_data[i];
@@ -1300,21 +1278,21 @@ __launch_bounds__(256) __global__
     const uint4 c = codes[G];
     const std::uint32_t words[4] = {c.x, c.y, c.z, c.w};
     const std::uint32_t peer_scale = SwapHalves(own_scale);
-    const std::uint32_t peer_high = kQ5K ? SwapHalves(own_high) : 0U;
 #pragma unroll
     for (int kb = 0; kb < BK; ++kb) {
       const __half2 sb =
           __builtin_bit_cast(__half2, f_c == kb ? own_scale : peer_scale);
       const __half2 scale2 = __low2half2(sb);
       const __half2 bias2 = __high2half2(sb);
-      const std::uint32_t high =
-          kQ5K ? ((f_c == kb ? own_high : peer_high) >> (16U * f_c)) : 0U;
       __half2 h[8];
 #pragma unroll
       for (int i = 0; i < 4; ++i) {
         std::uint32_t nib = (words[i] >> (4U * kb)) & 0x0F0F0F0FU;
-        if constexpr (kQ5K)
-          nib |= SpreadHighBits((high >> (4 * i)) & 0xFU);
+        if constexpr (kQ5K) {
+          // The fifth bits already have the same byte lanes as the codes.
+          const std::uint32_t high[4] = {qh.x, qh.y, qh.z, qh.w};
+          nib |= ((high[i] >> (2 * G + kb)) & 0x01010101U) << 4;
+        }
         CodesToHalves(nib, magic, scale2, bias2, h[2 * i], h[2 * i + 1]);
       }
       using v8u = __attribute__((__vector_size__(32))) std::uint32_t;

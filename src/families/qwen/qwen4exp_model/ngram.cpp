@@ -578,6 +578,15 @@ void NgramTable::Worker() {
     std::copy_n(jobs_.data() + next_job_, count, batch.data());
     next_job_ += count;
     lock.unlock();
+    // Queue independent file reads before blocking on the first random row.
+    // Decode, resident tables and custom encodings keep their existing path.
+    if (platform::kAdviseReachesOs && count > 1 && !resident_ && !read_row_ &&
+        !decode_ && row_dim_ == kQwen4_35B_A3BGeometry.ple_head_dim) {
+      for (std::size_t i = 1; i < count; ++i) {
+        platform::Advise(file_, platform::AdviseHint::kWillNeed,
+                         base_offset_ + batch[i].row * row_bytes_, row_bytes_);
+      }
+    }
     bool ok = true;
     for (std::size_t i = 0; i < count; ++i) {
       ok = ReadOne(batch[i].row, batch[i].dst, buf, batch[i].owner) && ok;
