@@ -50,6 +50,11 @@ void Validation() {
       models::qwen38_flash_next::Traits(), artifact, draft, true, 4096, 4, 1,
       "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, {},
       ext::kGgufIdentityScheme, draft);
+  const auto bf16 = models::qwen4exp::Qwen4expCompatibilityIdentity(
+      models::qwen38_flash_next::Traits(), artifact, draft, true, 4096, 4, 1,
+      "absolute-v1", ext::kGgufIdentityScheme, ext::kGgufIdentityScheme, {},
+      ext::kGgufIdentityScheme, {}, true);
+  Require(embedded != bf16, "FP32 and BF16 prefill caches alias");
   Require(embedded != external, "embedded and external PLE caches alias");
   Require(external != other_external, "different PLE tables alias");
   Reject(

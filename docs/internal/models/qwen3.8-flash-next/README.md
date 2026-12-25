@@ -111,7 +111,7 @@ hidden rows. Seeded sampled requests and batched cycles keep the ordinary
 width, so their proposals and random draws do not depend on scheduling.
 
 The official template defaults to thinking on, `xhigh` effort and preserving
-prior reasoning. Use the [reasoning controls](../../../server.md#reasoning-controls)
+prior reasoning. Use the [reasoning controls](../../../server/text.md#reasoning)
 for explicit effort/thinking overrides. Native context is 262144. A larger
 context needs YaRN and `--enable-yarn`: `gufo serve llm` refuses to
 start with `--context` above 262144 without it, and `gufo bench` refuses a
@@ -206,6 +206,22 @@ with `--mmproj`. PNG/JPEG CLI and HTTP requests use the
 in prefill, decoding, verification, multi-turn reuse and disk cache identity.
 The predictor embeds shifted text IDs; visual information comes from target
 hidden states and mRoPE. Image snapshots require matching prompt attachment.
+
+## TP=2
+
+Two hosts can serve the model together
+([options and link setup](../../server.md#tp2-across-two-hosts)). Each rank
+loads every trunk layer's half: the routed experts' intermediate dimension
+(`qwen4exp_engine/distributed/tp_partition`), the GDN and attention heads with their KV cache
+and recurrent state, and the shared expert where its shape splits (otherwise
+rank 0 computes it and rank 1 contributes zeros). Each mixer and each MoE
+block ends with one exchange that sums the two partial results in place,
+queued on the GPU stream (`src/runtime/distributed/rdma_communicator`). The MTP draft
+block, the LM head, the token embeddings and the n-gram table stay whole on
+both ranks. TP=2 changes only the order of the partial sums, so the ranks'
+results are identical to each other but not bit-identical to one host.
+[Benchmarks](BENCHMARKS.md#two-hosts-over-rdma) and
+[measured follow-ups](EXPERIMENTS.md#tp2-follow-ups-december-15-2026).
 
 ## Tools and artifacts
 

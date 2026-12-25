@@ -408,7 +408,9 @@ if (ENGINE_ENABLE_HIP)
   # Experimental: streams mixture-of-experts weights from files into a bounded
   # device cache for extensions (include/gufo/ext/experimental/expert_stream.hpp).
   add_library(gufo_expert_stream_hip STATIC
-    src/runtime/hip/expert_stream/store.cpp)
+    src/runtime/hip/expert_stream/file_reads.cpp
+    src/runtime/hip/expert_stream/store.cpp
+    src/runtime/hip/expert_stream/store_setup.cpp)
   target_compile_definitions(gufo_expert_stream_hip PRIVATE _GNU_SOURCE
     ENGINE_ENABLE_HIP=1)
   target_link_libraries(gufo_expert_stream_hip PUBLIC gufo_hip_host
@@ -453,8 +455,15 @@ target_include_directories(gufo_diagnostics PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(gufo_diagnostics PUBLIC gufo_platform gufo_json)
 # For the fingerprint's SHA-256 (src/platform/crypto/sha256.hpp).
 target_link_libraries(gufo_diagnostics PRIVATE gufo_core)
+# The compiler that built this binary, as diagnostics report it ("GCC 16.2.0").
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(GUFO_CXX_COMPILER "GCC ${CMAKE_CXX_COMPILER_VERSION}")
+else()
+  set(GUFO_CXX_COMPILER "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+endif()
 target_compile_definitions(gufo_diagnostics PRIVATE
-  GUFO_REVISION="${GUFO_REVISION}")
+  GUFO_REVISION="${GUFO_REVISION}"
+  GUFO_CXX_COMPILER="${GUFO_CXX_COMPILER}")
 
 if (ENGINE_ENABLE_HIP)
   target_sources(gufo_diagnostics PRIVATE
@@ -485,10 +494,14 @@ add_library(gufo_core STATIC
   src/formats/gguf/cpp/gguf_identity.cpp
   src/runtime/constraint/json_constraint.cpp
   src/runtime/constraint/json_constraint_forced.cpp
+  src/runtime/constraint/json_constraint_reasoning.cpp
+  src/runtime/constraint/json_constraint_state.cpp
   src/runtime/constraint/json_tool_syntax.cpp
+  src/runtime/constraint/json_tool_tags.cpp
   src/runtime/constraint/json_schema_lexeme.cpp
   src/runtime/constraint/json_schema_regex.cpp
   src/runtime/lora/text_adapter.cpp
+  src/runtime/lora/steering.cpp
   src/runtime/lora/adapter.cpp
   src/runtime/sampling/sampling.cpp
   src/runtime/hip/hipblaslt_plan_database.cpp
@@ -500,9 +513,22 @@ target_include_directories(gufo_core PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(gufo_core PUBLIC gufo_platform gufo_npu ICU::uc ICU::i18n
   Threads::Threads gufo_json gufo_safetensors gufo_rust PkgConfig::WEBP)
 
+# The TP=2 transport, shared by the families and models that run as a pair.
+add_subdirectory(src/runtime/distributed)
+
 # Family libraries come before the model that needs them; they may depend on
 # gufo_core and on each other, never on a model directory.
 add_subdirectory(src/families/qwen)
+# The Qwen family libraries a test or tool links without a Qwen model; they
+# build whatever GUFO_EXTENSIONS selects. GUFO_QWEN_LIBRARIES adds the 27B
+# model when the qwen extension is selected.
+set(GUFO_QWEN_FAMILY_LIBRARIES
+  gufo_qwen_config
+  gufo_qwen_control_tokens
+  gufo_qwen_draft_vocab
+  gufo_qwen_hip_common
+  gufo_qwen_text
+  gufo_qwen_vision)
 
 find_package(OpenMP)
 if (OpenMP_CXX_FOUND)
@@ -545,6 +571,7 @@ if (ENGINE_ENABLE_HIP)
   target_sources(gufo_core PRIVATE
     src/runtime/lora/device_lora.cpp
     src/runtime/lora/low_rank.hip
+    src/runtime/lora/steering.hip
     src/runtime/hip/weight_upload.cpp
     src/runtime/speculative/speculative_verifier.cpp
   )
@@ -570,7 +597,8 @@ if (ENGINE_ENABLE_HIP)
     ${ROCPRIM_INCLUDE_DIR})
   # `hip_utils.hpp` in the public surface includes hipBLAS.
   target_link_libraries(gufo_ext_hip INTERFACE $<LINK_ONLY:gufo_hip_host>
-    $<LINK_ONLY:gufo_expert_stream_hip> hip::host roc::hipblas)
+    $<LINK_ONLY:gufo_expert_stream_hip> $<LINK_ONLY:gufo_distributed_hip>
+    hip::host roc::hipblas)
 else()
   target_link_libraries(gufo_ext_cache INTERFACE $<LINK_ONLY:gufo_cache>)
 endif()
@@ -602,6 +630,19 @@ add_subdirectory(src/ext)
 # src/ext on its own stay free of Rust.
 target_link_libraries(gufo_ext_runtime PUBLIC gufo_json gufo_safetensors)
 
+# TP=2 rank control (Linux only, like TP=2 itself): the authenticated control
+# channel between the two ranks and the bulk connection that mirrors rank 0's
+# disk cache on rank 1, over TCP or an RDMA queue pair. The wire protocol is
+# the Rust tp_wire component in gufo_rust.
+if(NOT WIN32)
+add_library(gufo_tp_control STATIC src/serving/text/tp_control.cpp
+  src/serving/text/tp_bulk.cpp
+  src/serving/text/tp_link.cpp)
+target_include_directories(gufo_tp_control PUBLIC ${PROJECT_SOURCE_DIR})
+target_compile_features(gufo_tp_control PUBLIC cxx_std_20)
+target_link_libraries(gufo_tp_control PUBLIC gufo_core gufo_platform
+  gufo_logging gufo_rust Threads::Threads)
+endif()
 # The text-serving tier the gufo executable used to compile into
 # itself. Scheduler, runner pool, component text cache and InferenceBackend
 # live here; queueing, retention/admission and API policy stay on this core
@@ -618,6 +659,18 @@ add_library(gufo_serving STATIC
   src/serving/text/speculative_settings.cpp)
 target_link_libraries(gufo_serving PUBLIC gufo_ext_runtime gufo_logging
   gufo_core gufo_cache gufo_sched gufo_mem)
+# Rank 1's store of rank 0's cache entries, mirrored over the bulk connection,
+# and the executor that replays rank 0's model calls on rank 1's runner.
+if(NOT WIN32)
+  target_sources(gufo_serving PRIVATE src/serving/text/tp_executor.cpp
+    src/serving/text/tp_executor_worker.cpp
+    src/serving/text/tp_serve.cpp)
+  target_link_libraries(gufo_serving PUBLIC gufo_tp_control gufo_tp_peer_store
+    gufo_distributed_host)
+  # `gufo serve llm --tp-world-size 2` (inference_backend.cpp,
+  # text_serve_launch.cpp).
+  target_compile_definitions(gufo_serving PUBLIC GUFO_HAS_TP2=1)
+endif()
 # The executable's own objects carried production NDEBUG, the test binaries that
 # re-compiled these sources forced assertions on. One library can only pick
 # one: test builds keep assertions, so a test-preset `gufo` now asserts where it
@@ -769,7 +822,7 @@ if (ENGINE_ENABLE_HIP AND GUFO_BUILD_TOOLS)
       gufo_kernel_bench_support
       gufo_diagnostics
       gufo_core
-      ${GUFO_QWEN_LIBRARIES}
+      ${GUFO_QWEN_FAMILY_LIBRARIES}
       gufo_qwen_kernels
       ${ROCTX_LIBRARY})
   else()
@@ -830,6 +883,7 @@ if (BUILD_TESTING)
   add_subdirectory(tests/runtime/cache)
   add_subdirectory(tests/runtime/sched)
   add_subdirectory(tests/runtime/mem)
+  add_subdirectory(tests/runtime/distributed)
   add_subdirectory(tests/extensions)
 
   # Opt-in live process-failure checks, never preloaded into hosted tests or
@@ -1079,6 +1133,11 @@ endfunction()
   add_test(NAME strix_diagnose_json COMMAND gufo diagnose --json --section platform)
   set_tests_properties(strix_diagnose_json PROPERTIES LABELS "cpu")
 
+  # Passes with or without libibverbs: a missing library is a warning.
+  add_test(NAME strix_diagnose_rdma COMMAND gufo diagnose --json --section rdma)
+  set_tests_properties(strix_diagnose_rdma PROPERTIES LABELS "cpu"
+    PASS_REGULAR_EXPRESSION "\"name\": \"rdma\"")
+
   add_test(NAME strix_prompt_help COMMAND gufo prompt --help)
   set_tests_properties(strix_prompt_help PROPERTIES LABELS "cpu;server;cli")
 
@@ -1108,6 +1167,51 @@ endfunction()
 
   add_test(NAME strix_prompt_smoke COMMAND gufo prompt "Hello world")
   set_tests_properties(strix_prompt_smoke PROPERTIES LABELS "cpu;server;cli")
+
+  if(NOT WIN32)
+  add_executable(tp_control_test tests/serving/text/tp_control_test.cpp)
+  target_link_libraries(tp_control_test PRIVATE gufo_tp_control)
+  add_test(NAME tp_control_test COMMAND tp_control_test)
+  set_tests_properties(tp_control_test PROPERTIES LABELS "cpu;tp2" TIMEOUT 30)
+
+  # `gufo serve llm --tp-*` usage errors, and the transport the ranks choose
+  # while they pair over loopback.
+  add_executable(tp_serve_options_test
+    tests/serving/text/tp_serve_options_test.cpp)
+  target_link_libraries(tp_serve_options_test PRIVATE gufo_serve_launch)
+  add_test(NAME tp_serve_options_test COMMAND tp_serve_options_test)
+  set_tests_properties(tp_serve_options_test PROPERTIES
+    LABELS "cpu;tp2;cli" TIMEOUT 30)
+
+  # Two hosts, so never run by CTest: pairing, control latency and bulk
+  # throughput of a TP=2 pair over TCP or RDMA.
+  if (GUFO_BUILD_TOOLS)
+    add_executable(tp_link_bench tests/serving/text/tp_link_bench.cpp)
+    target_link_libraries(tp_link_bench PRIVATE gufo_tp_control)
+  endif()
+
+  # A measurement, not a gate: it asserts no threshold and never fails on a
+  # slow result. It takes well under a second, so the cpu run keeps it; it is
+  # not in check-pr.
+  add_executable(tp_instruction_latency_test
+    tests/serving/text/tp_instruction_latency_test.cpp)
+  target_link_libraries(tp_instruction_latency_test PRIVATE gufo_tp_control)
+  add_test(NAME tp_instruction_latency_test
+    COMMAND tp_instruction_latency_test)
+  set_tests_properties(tp_instruction_latency_test PROPERTIES
+    LABELS "cpu;tp2;performance" TIMEOUT 300)
+
+  add_executable(tp_executor_test tests/serving/text/tp_executor_test.cpp)
+  target_link_libraries(tp_executor_test PRIVATE gufo_cache_fake gufo_serving)
+  add_test(NAME tp_executor_test COMMAND tp_executor_test)
+  set_tests_properties(tp_executor_test PROPERTIES LABELS "cpu;tp2" TIMEOUT 60)
+  # The same cases with rank 1 reading its stored loads ahead (the default
+  # with a disk tier, which these toy runs do not configure).
+  add_test(NAME tp_executor_read_ahead_test
+    COMMAND tp_executor_test --load-read-ahead 8)
+  set_tests_properties(tp_executor_read_ahead_test PROPERTIES
+    LABELS "cpu;tp2" TIMEOUT 60)
+  endif()
 
   add_executable(transcribe_cli_test
     tests/cli/transcribe/transcribe_test.cpp
@@ -1184,6 +1288,11 @@ endfunction()
   target_link_libraries(admission_memory_test PRIVATE gufo_core)
   add_test(NAME admission_memory_test COMMAND admission_memory_test)
   set_tests_properties(admission_memory_test PROPERTIES LABELS "cpu;hip;core")
+
+  add_executable(arch_product_test tests/runtime/hip/arch_product_test.cpp)
+  target_link_libraries(arch_product_test PRIVATE gufo_core)
+  add_test(NAME arch_product_test COMMAND arch_product_test)
+  set_tests_properties(arch_product_test PROPERTIES LABELS "cpu;hip;core")
 
   add_executable(sampling_test tests/runtime/sampling/sampling_test.cpp)
   target_link_libraries(sampling_test PRIVATE gufo_core)
@@ -1363,6 +1472,19 @@ endfunction()
   set_tests_properties(rerank_api_test PROPERTIES
     LABELS "cpu;server;http;api;correctness" TIMEOUT 30)
 
+  add_executable(audio_asr_result_test
+    tests/serving/api/audio_asr_result_test.cpp)
+  target_link_libraries(audio_asr_result_test PRIVATE gufo_http)
+  add_test(NAME audio_asr_result_test COMMAND audio_asr_result_test)
+  set_tests_properties(audio_asr_result_test PROPERTIES
+    LABELS "cpu;server;audio;asr" TIMEOUT 10)
+
+  add_executable(audio_buffer_test tests/serving/audio/audio_buffer_test.cpp)
+  target_link_libraries(audio_buffer_test PRIVATE gufo_http)
+  add_test(NAME audio_buffer_test COMMAND audio_buffer_test)
+  set_tests_properties(audio_buffer_test PROPERTIES
+    LABELS "cpu;server;audio;asr" TIMEOUT 15)
+
   # These HTTP/WebSocket suites drive raw POSIX sockets or fork() directly.
   if (NOT WIN32)
   add_executable(http_server_test tests/serving/api/http_server_test.cpp)
@@ -1501,10 +1623,22 @@ endfunction()
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_docs_test.py)
   set_tests_properties(check_docs_test PROPERTIES LABELS "cpu;docs" TIMEOUT 30)
 
+  add_test(NAME benchmarks_test
+    COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/benchmarks_test.py)
+  set_tests_properties(benchmarks_test PROPERTIES LABELS "cpu;docs" TIMEOUT 120)
+
   add_test(NAME check_pr_title_test
     COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_pr_title_test.py)
   set_tests_properties(check_pr_title_test PROPERTIES LABELS "cpu;docs" TIMEOUT 30)
+
+  # Benchmark freshness gate of perf pull requests (tools/ci/check-benchmarks-fresh.py).
+  add_test(NAME check_benchmarks_fresh_test
+    COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_benchmarks_fresh_test.py)
+  set_tests_properties(check_benchmarks_fresh_test PROPERTIES
+    LABELS "cpu;repository" TIMEOUT 120)
 
   add_test(NAME cache_growth_test
     COMMAND ${Python3_EXECUTABLE}
@@ -1584,7 +1718,7 @@ endfunction()
 
   add_executable(text_model_runner_test tests/serving/text/text_model_runner_test.cpp)
   target_link_libraries(text_model_runner_test PRIVATE gufo_cache_fake gufo_serving
-    ${GUFO_QWEN_LIBRARIES})
+    ${GUFO_QWEN_FAMILY_LIBRARIES})
   add_test(NAME text_model_runner_test COMMAND text_model_runner_test)
   set_tests_properties(text_model_runner_test PROPERTIES
     LABELS "cpu;server;runner;cache;state;lifecycle")
@@ -1639,16 +1773,19 @@ endfunction()
   add_test(NAME prompt_cli_test COMMAND prompt_cli_test)
   set_tests_properties(prompt_cli_test PROPERTIES LABELS "cpu;server;cli")
 
-  add_executable(bench_cli_test
-    tests/cli/bench/bench_test.cpp
-    tests/support/cli_command_line.cpp
-  )
-  target_link_libraries(bench_cli_test PRIVATE gufo_llm_cli gufo_cli_host
-    gufo_qwen38_flash_next)
-  gufo_target_extensions(bench_cli_test EXTENSIONS ${gufo_selected_extensions})
+  # The bench options test also checks Flash-Next's YaRN rule.
+  if (TARGET gufo_qwen38_flash_next)
+    add_executable(bench_cli_test
+      tests/cli/bench/bench_test.cpp
+      tests/support/cli_command_line.cpp
+    )
+    target_link_libraries(bench_cli_test PRIVATE gufo_llm_cli gufo_cli_host
+      gufo_qwen38_flash_next)
+    gufo_target_extensions(bench_cli_test EXTENSIONS ${gufo_selected_extensions})
 
-  add_test(NAME bench_cli_test COMMAND bench_cli_test)
-  set_tests_properties(bench_cli_test PROPERTIES LABELS "cpu;server;cli")
+    add_test(NAME bench_cli_test COMMAND bench_cli_test)
+    set_tests_properties(bench_cli_test PROPERTIES LABELS "cpu;server;cli")
+  endif()
 
   add_executable(text_cli_dispatch_test tests/cli/text_cli_dispatch_test.cpp
     tests/support/cli_command_line.cpp)
@@ -1839,7 +1976,9 @@ endfunction()
   set_tests_properties(linux_sysfs_test PROPERTIES LABELS "cpu;diagnostics")
 
   add_executable(bandwidth_test tests/runtime/diagnostics/bandwidth_test.cpp)
-  target_compile_definitions(bandwidth_test PRIVATE TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/diagnostics")
+  target_compile_definitions(bandwidth_test PRIVATE TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/diagnostics"
+    GUFO_TEST_EXPECTED_REVISION="${GUFO_REVISION}"
+    GUFO_TEST_EXPECTED_CXX_COMPILER="${GUFO_CXX_COMPILER}")
   target_link_libraries(bandwidth_test PRIVATE gufo_diagnostics)
 
   add_test(NAME bandwidth_test COMMAND bandwidth_test)
@@ -1858,6 +1997,11 @@ endfunction()
   target_link_libraries(text_lora_test PRIVATE gufo_core)
   add_test(NAME text_lora_test COMMAND text_lora_test)
   set_tests_properties(text_lora_test PROPERTIES LABELS "cpu;core;gguf")
+
+  add_executable(steering_test tests/runtime/lora/steering_test.cpp)
+  target_link_libraries(steering_test PRIVATE gufo_core)
+  add_test(NAME steering_test COMMAND steering_test)
+  set_tests_properties(steering_test PROPERTIES LABELS "cpu;core;gguf")
 
   add_executable(gguf_header_test tests/formats/gguf/gguf_header_test.cpp)
   target_link_libraries(gguf_header_test PRIVATE gufo_core)
@@ -1904,6 +2048,14 @@ endfunction()
     LABELS "cpu;models;minimax-h3;safetensors;residency;failure-injection")
   endif()
 
+  if (TARGET gufo_yue2)
+  add_executable(yue2_cpu_test tests/models/yue2/cpu_test.cpp)
+  target_link_libraries(yue2_cpu_test PRIVATE gufo_yue2)
+  add_test(NAME yue2_cpu_test COMMAND yue2_cpu_test)
+  set_tests_properties(yue2_cpu_test PROPERTIES
+    LABELS "cpu;models;yue2;quality")
+  endif()
+
   if (TARGET gufo_qwen3_tts)
   add_executable(qwen3_tts_loader_test
     tests/models/qwen3_tts/loader_test.cpp)
@@ -1936,6 +2088,14 @@ endfunction()
   set_tests_properties(qwen3_tts_predictor_cpu_test PROPERTIES
     LABELS "cpu;models;qwen3-tts;npu"
     SKIP_RETURN_CODE 77)
+
+  add_executable(qwen3_tts_prefix_cache_test
+    tests/models/qwen3_tts/prefix_cache_test.cpp)
+  target_include_directories(qwen3_tts_prefix_cache_test PRIVATE
+    ${PROJECT_SOURCE_DIR})
+  add_test(NAME qwen3_tts_prefix_cache_test COMMAND qwen3_tts_prefix_cache_test)
+  set_tests_properties(qwen3_tts_prefix_cache_test PROPERTIES
+    LABELS "cpu;models;qwen3-tts")
 
   add_executable(qwen3_tts_audio_test
     tests/models/qwen3_tts/audio_test.cpp)
@@ -2037,10 +2197,12 @@ endfunction()
   add_test(NAME ggml_gemm_parity_test COMMAND ggml_gemm_parity_test)
   set_tests_properties(ggml_gemm_parity_test PROPERTIES LABELS "cpu;core;quant")
 
-  add_executable(exact_token_test tests/models/qwen/exact_token_test.cpp)
-  target_link_libraries(exact_token_test PRIVATE gufo_core ${GUFO_QWEN_LIBRARIES})
-  add_test(NAME exact_token_test COMMAND exact_token_test)
-  set_tests_properties(exact_token_test PROPERTIES LABELS "cpu;quality;tokens")
+  if (TARGET gufo_qwen27b)
+    add_executable(exact_token_test tests/models/qwen/exact_token_test.cpp)
+    target_link_libraries(exact_token_test PRIVATE gufo_core ${GUFO_QWEN_LIBRARIES})
+    add_test(NAME exact_token_test COMMAND exact_token_test)
+    set_tests_properties(exact_token_test PROPERTIES LABELS "cpu;quality;tokens")
+  endif()
 
   add_test(NAME eval_http_test
     COMMAND ${Python3_EXECUTABLE}
@@ -2102,6 +2264,78 @@ endfunction()
     set_tests_properties(platform_library_relocated_test PROPERTIES
       LABELS "cpu;platform"
       ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:platform_library_fixture>")
+  endif()
+  add_executable(platform_rdma_test tests/platform/os/platform_rdma_test.cpp)
+  target_link_libraries(platform_rdma_test PRIVATE gufo_platform)
+  add_test(NAME platform_rdma_test COMMAND platform_rdma_test)
+  set_tests_properties(platform_rdma_test PROPERTIES LABELS "cpu;platform")
+  if(NOT WIN32)
+    # The leaf transcribes the libibverbs ABI; this compares it with
+    # rdma-core's header wherever the compiler finds one (the Nix test build
+    # and dev shell have it) and skips elsewhere. Found at every configure and
+    # passed as a definition, so a compiler cache keys on it: the header comes
+    # from the environment, which the cache does not see.
+    include(CheckIncludeFileCXX)
+    unset(GUFO_RDMA_VERBS_HEADER CACHE)
+    check_include_file_cxx(infiniband/verbs.h GUFO_RDMA_VERBS_HEADER)
+    add_executable(platform_rdma_abi_test
+      tests/platform/os/platform_rdma_abi_test.cpp)
+    target_compile_definitions(platform_rdma_abi_test PRIVATE
+      GUFO_RDMA_VERBS_HEADER=$<BOOL:${GUFO_RDMA_VERBS_HEADER}>)
+    add_test(NAME platform_rdma_abi_test COMMAND platform_rdma_abi_test)
+    set_tests_properties(platform_rdma_abi_test PROPERTIES
+      LABELS "cpu;platform" SKIP_RETURN_CODE 77)
+    # The leaf's event and completion bookkeeping against a fake
+    # libibverbs.so.1, current and pre-rdma-core-32, each in a directory only
+    # its test puts on LD_LIBRARY_PATH.
+    add_executable(platform_rdma_events_test
+      tests/platform/os/platform_rdma_events_test.cpp)
+    target_link_libraries(platform_rdma_events_test PRIVATE gufo_platform
+      ${CMAKE_DL_LIBS})
+    add_library(platform_rdma_fake_verbs_current SHARED
+      tests/platform/os/platform_rdma_fake_verbs.cpp)
+    add_library(platform_rdma_fake_verbs_old SHARED
+      tests/platform/os/platform_rdma_fake_verbs.cpp)
+    target_compile_definitions(platform_rdma_fake_verbs_old PRIVATE
+      GUFO_FAKE_VERBS_OLD)
+    foreach(variant current old)
+      target_include_directories(platform_rdma_fake_verbs_${variant}
+        PRIVATE ${PROJECT_SOURCE_DIR})
+      set_target_properties(platform_rdma_fake_verbs_${variant} PROPERTIES
+        OUTPUT_NAME ibverbs PREFIX lib SUFFIX .so.1
+        LIBRARY_OUTPUT_DIRECTORY
+          "${CMAKE_CURRENT_BINARY_DIR}/tests/platform/os/fake-verbs-${variant}")
+      add_dependencies(platform_rdma_events_test
+        platform_rdma_fake_verbs_${variant})
+    endforeach()
+    add_test(NAME platform_rdma_events_test
+      COMMAND platform_rdma_events_test current)
+    set_tests_properties(platform_rdma_events_test PROPERTIES
+      LABELS "cpu;platform" TIMEOUT 30 ENVIRONMENT
+      "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:platform_rdma_fake_verbs_current>")
+    add_test(NAME platform_rdma_events_old_test
+      COMMAND platform_rdma_events_test old)
+    set_tests_properties(platform_rdma_events_old_test PROPERTIES
+      LABELS "cpu;platform" TIMEOUT 30 ENVIRONMENT
+      "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:platform_rdma_fake_verbs_old>")
+    # The TP communicator's fatal path when the driver stops the link,
+    # against the same fake (injected flushed completion and ENOTCONN).
+    if(TARGET gufo_distributed_hip)
+      add_executable(distributed_rdma_link_stop_test
+        tests/runtime/distributed/rdma_link_stop_test.cpp)
+      set_source_files_properties(
+        tests/runtime/distributed/rdma_link_stop_test.cpp
+        PROPERTIES LANGUAGE HIP)
+      target_link_libraries(distributed_rdma_link_stop_test PRIVATE
+        gufo_distributed_hip hip::host ${CMAKE_DL_LIBS})
+      add_dependencies(distributed_rdma_link_stop_test
+        platform_rdma_fake_verbs_current)
+      add_test(NAME distributed_rdma_link_stop_test
+        COMMAND distributed_rdma_link_stop_test)
+      set_tests_properties(distributed_rdma_link_stop_test PROPERTIES
+        LABELS "distributed;hip;gpu;rdna35" TIMEOUT 60 ENVIRONMENT
+        "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:platform_rdma_fake_verbs_current>")
+    endif()
   endif()
 
   add_library(npu_dispatch_fixture SHARED tests/platform/npu/npu_dispatch_fixture.cpp)
@@ -2227,6 +2461,16 @@ endfunction()
     set_tests_properties(qwen3_tts_base_encoders_hip_test PROPERTIES
       LABELS "hip;gpu;rdna35;models;qwen3-tts;base;speech-encoder;speaker-encoder;quality;external-model;slow"
       SKIP_RETURN_CODE 77)
+    endif()
+
+    if (TARGET gufo_yue2_hip)
+    add_executable(yue2_hip_oracle_test tests/models/yue2/hip_oracle_test.cpp)
+    target_link_libraries(yue2_hip_oracle_test PRIVATE
+      gufo_yue2 gufo_yue2_hip hip::host)
+    add_test(NAME yue2_hip_oracle_test COMMAND yue2_hip_oracle_test)
+    set_tests_properties(yue2_hip_oracle_test PROPERTIES
+      LABELS "hip;gpu;gfx1151;models;yue2;quality;external-model;slow"
+      SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     endif()
 
     if (TARGET gufo_minimax_h3_hip)
@@ -2395,7 +2639,7 @@ endfunction()
     add_executable(hipblaslt_runtime_cache_test
       tests/runtime/hip/hipblaslt_runtime_cache_test.cpp)
     target_link_libraries(hipblaslt_runtime_cache_test PRIVATE
-      gufo_core ${GUFO_QWEN_LIBRARIES} hip::host)
+      gufo_core ${GUFO_QWEN_FAMILY_LIBRARIES} gufo_qwen_kernels hip::host)
     add_test(NAME hipblaslt_runtime_cache_test
       COMMAND hipblaslt_runtime_cache_test)
     set_tests_properties(hipblaslt_runtime_cache_test PROPERTIES

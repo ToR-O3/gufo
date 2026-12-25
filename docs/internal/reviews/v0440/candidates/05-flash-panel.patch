@@ -1,0 +1,15 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/kernels_routed_gemm.hip.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/kernels_routed_gemm.hip.cpp
+@@ -600,6 +600,12 @@
+     float* scratch = base + wave_id * plane;
+ #pragma unroll
+     for (int j = 0; j < kTokTiles; ++j) {
++      // The live panel count is uniform across the block, including both
++      // halves of the gate/up pair. Keep the original 128-row tile pitch.
++      if constexpr (kIqXs || kLowIq) {
++        if (j >= live_tok_tiles)
++          break;
++      }
+ #pragma unroll
+       for (int l = 0; l < 8; ++l) {
+         scratch[sub_lane * stride + 2 * l + half_id] = acc[0][j][l];

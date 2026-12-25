@@ -34,22 +34,23 @@ add_qwen38_flash_next_test(native_quant gufo_qwen_qwen4exp_reference "cpu;quant"
 target_link_libraries(qwen38_flash_next_native_quant_test PRIVATE gufo_test_source_path)
 target_compile_definitions(qwen38_flash_next_native_quant_test PRIVATE
   GUFO_NATIVE_QUANT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/native_quant.bin")
-add_qwen38_flash_next_test(continuation_layout gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(ngram gufo_qwen38_flash_next "cpu")
 add_qwen38_flash_next_test(mtp_sampling gufo_qwen38_flash_next "cpu")
-# The shared DFlash2 policy test uses the Flash-Next table. Preserve the
-# model-specific CI target and test name while sharing its executable.
-add_custom_target(qwen38_flash_next_dflash2_policy_test
-  DEPENDS qwen4exp_dflash2_policy_test)
-add_test(NAME qwen38_flash_next.dflash2_policy COMMAND qwen4exp_dflash2_policy_test)
-set_tests_properties(qwen38_flash_next.dflash2_policy PROPERTIES
-  LABELS "qwen38_flash_next;cpu")
-add_dependencies(qwen38_flash_next_tests qwen38_flash_next_dflash2_policy_test)
-add_qwen38_flash_next_test(rope_scaling gufo_qwen38_flash_next "cpu")
-# The HF-oracle/off-bit-identity checks link the scalar model oracle, so
-# (like ngram) this stays out of cmake/Checks.cmake's hosted check-pr set.
-add_qwen38_flash_next_test(rope_scaling_oracle
-  gufo_qwen_qwen4exp_reference "cpu")
+
+# Use the shared engine's reference checks while preserving model-specific
+# targets, CTest names and labels for existing Flash-Next workflows.
+function(add_flash_next_shared_test name labels)
+  set(target qwen38_flash_next_${name}_test)
+  add_custom_target(${target} DEPENDS qwen4exp_${name}_test)
+  add_test(NAME qwen38_flash_next.${name} COMMAND qwen4exp_${name}_test)
+  set_tests_properties(qwen38_flash_next.${name} PROPERTIES
+    LABELS "qwen38_flash_next;${labels}")
+  add_dependencies(qwen38_flash_next_tests ${target})
+endfunction()
+
+foreach(name IN ITEMS continuation_layout dflash2_policy rope_scaling rope_scaling_oracle)
+  add_flash_next_shared_test(${name} "cpu")
+endforeach()
 
 add_executable(qwen38_flash_next_weights_probe EXCLUDE_FROM_ALL weights_probe.cpp)
 target_link_libraries(qwen38_flash_next_weights_probe PRIVATE gufo_qwen38_flash_next)
@@ -61,9 +62,11 @@ if (ENGINE_ENABLE_HIP)
   target_compile_definitions(qwen38_flash_next_test_hip INTERFACE ENGINE_ENABLE_HIP=1)
   target_link_libraries(qwen38_flash_next_runner_options_test PRIVATE
     gufo_serving qwen38_flash_next_test_hip)
-  foreach(name IN ITEMS mtp_ops blaslt_ops hc_mix_ops hc_route_ops gdn_ops
-      attention_ops moe_epilogue_ops moe_ids_ops projection_ops routed_wmma_ops
-      select_ops verification_sampling wide_verification
+  foreach(name IN ITEMS hc_route_ops moe_epilogue_ops moe_ids_ops select_ops verification_sampling)
+    add_flash_next_shared_test(${name} "hip;gpu;gfx1151")
+  endforeach()
+  foreach(name IN ITEMS mtp_ops blaslt_ops hc_mix_ops gdn_ops
+      attention_ops projection_ops routed_wmma_ops wide_verification
       float_upload native_expert_ops swiglu_half iq_expert_ops)
     add_qwen38_flash_next_test(${name} qwen38_flash_next_test_hip "hip;gpu;gfx1151")
   endforeach()
@@ -174,6 +177,35 @@ if (ENGINE_ENABLE_HIP)
     SKIP_RETURN_CODE 77
     RUN_SERIAL TRUE
     TIMEOUT 1800)
+  # Planned decoding (PlanDecode, PlanBatch), as a TP=2 runner runs it,
+  # against unplanned decoding on one host with MTP. Built with
+  # qwen38_flash_next_model_tests; needs the same model variables and is
+  # skipped without them.
+  add_executable(qwen38_flash_next_planned_decode_test EXCLUDE_FROM_ALL
+    planned_decode_test.cpp)
+  target_link_libraries(qwen38_flash_next_planned_decode_test PRIVATE
+    qwen38_flash_next_test_hip)
+  add_test(NAME qwen38_flash_next.planned_decode
+    COMMAND qwen38_flash_next_planned_decode_test)
+  set_tests_properties(qwen38_flash_next.planned_decode PROPERTIES
+    LABELS "qwen38_flash_next;hip;gpu;rdna35;external-model"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+    TIMEOUT 600)
+  # What TP=2 refuses (world size, DFlash2, LoRA, steering), and that a long
+  # prefill reaches its first exchange, with a stub communicator on one
+  # host. Needs the model variables; skipped without.
+  add_executable(qwen38_flash_next_tp_refusal_test EXCLUDE_FROM_ALL
+    tp_refusal_test.cpp)
+  target_link_libraries(qwen38_flash_next_tp_refusal_test PRIVATE
+    qwen38_flash_next_test_hip)
+  add_test(NAME qwen38_flash_next.tp_refusal
+    COMMAND qwen38_flash_next_tp_refusal_test)
+  set_tests_properties(qwen38_flash_next.tp_refusal PROPERTIES
+    LABELS "qwen38_flash_next;hip;gpu;rdna35;external-model"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+    TIMEOUT 600)
   add_executable(qwen38_flash_next_continuation_probe EXCLUDE_FROM_ALL
     continuation_probe.cpp)
   target_link_libraries(qwen38_flash_next_continuation_probe PRIVATE
@@ -183,7 +215,8 @@ if (ENGINE_ENABLE_HIP)
       qwen38_flash_next_text_lora_test
       qwen38_flash_next_continuation_adapter_test
       qwen38_flash_next_layered_prefill_test
-      qwen38_flash_next_stage_seam_test)
+      qwen38_flash_next_stage_seam_test
+      qwen38_flash_next_planned_decode_test qwen38_flash_next_tp_refusal_test)
 
   add_executable(qwen38_flash_next_dense_gemm_bench EXCLUDE_FROM_ALL
     dense_gemm_bench.cpp)

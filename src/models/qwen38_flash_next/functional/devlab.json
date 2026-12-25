@@ -105,9 +105,9 @@
     },
     {
       "id": "private-flash-quant",
-      "priority": 35,
+      "priority": 40,
       "paths": [
-        "src/models/qwen38_flash_next/kernels/rocm/native_quant.*",
+        "src/families/qwen/qwen4exp_engine/rocm/native_quant.*",
         "tests/models/qwen38_flash_next/native_quant*_test.cpp",
         "tests/models/qwen38_flash_next/fixtures/native_quant.*"
       ],
@@ -117,14 +117,15 @@
     },
     {
       "id": "flash-next-gdn-ar",
-      "priority": 35,
+      "priority": 40,
       "paths": [
-        "src/models/qwen38_flash_next/kernels/rocm/batch.cpp",
-        "src/models/qwen38_flash_next/kernels/rocm/executor.*",
-        "src/models/qwen38_flash_next/kernels/rocm/kernels.hip.cpp",
-        "src/models/qwen38_flash_next/kernels/rocm/kernels.hpp",
-        "src/models/qwen38_flash_next/continuation_adapter.*",
-        "src/models/qwen38_flash_next/continuation_layout.*",
+        "src/families/qwen/qwen4exp_engine/rocm/batch.cpp",
+        "src/families/qwen/qwen4exp_engine/rocm/executor.*",
+        "src/families/qwen/qwen4exp_engine/rocm/kernels.hip.cpp",
+        "src/families/qwen/qwen4exp_engine/rocm/kernels_gdn.hip.cpp",
+        "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp",
+        "src/families/qwen/qwen4exp_engine/continuation_adapter.*",
+        "src/families/qwen/qwen4exp_engine/continuation_layout.*",
         "tests/models/qwen38_flash_next/continuation_adapter_test.cpp",
         "tests/models/qwen38_flash_next/fixtures/gdn-ar-c8.txt"
       ],

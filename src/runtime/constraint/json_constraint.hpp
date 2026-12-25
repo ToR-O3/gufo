@@ -48,6 +48,10 @@ public:
     bool whitespace{true};
     // Object members in sorted key order instead of schema order.
     bool sorted_keys{false};
+    // The root object of a closed schema (a tool's parameters) with its
+    // members in any order, each at most once, instead of schema order:
+    // for models that write arguments in their own order.
+    bool any_order_root{false};
     // The root object as keyword arguments, `k='v', n=3`, without braces.
     // Root strings, booleans and null may also use Python's spelling; nested
     // values stay JSON. Property names must be identifiers.
@@ -64,12 +68,36 @@ public:
   // and string="false") raw and JSON values are both admitted where the
   // schema allows them. A key ends at the first byte of raw_value_open, which
   // typed_value_open must share.
+  //
+  // With value_close_prefix and value_close_suffix (both nonempty, and
+  // value_close empty), each value's closer repeats its key instead, as in
+  // MiniMax-M3.1's `<city>Recife</city>`:
+  //   value_close_prefix KEY value_close_suffix
+  // A declared key's raw TEXT ends at its own closer, and a closer naming
+  // another key is refused. An undeclared key (additional properties) cannot
+  // be matched: its raw TEXT ends at the first value_close_prefix, and its
+  // closer admits any key that ends at the first byte of value_close_suffix.
+  //
+  // With xml_item (needing equal openers and per-key closers), a typed value
+  // is spelled as MiniMax-M3.1's to_xml writes it and llama.cpp's MiniMax-M3
+  // grammar admits it (common/parsers/minimax-m3.cpp at 1579b025): a schema
+  // that may be a string is raw TEXT; an object declaring properties is its
+  // members, `parameter_open KEY raw_value_open VALUE Close(KEY)`, required
+  // ones in schema order and then optional ones in any order; an array is any
+  // number of `parameter_open xml_item raw_value_open VALUE Close(xml_item)`;
+  // a union is one of its alternatives; any other value is JSON. Elements are
+  // separated by llama.cpp's SPACE_RULE, which may also end a container.
   struct TaggedArguments {
     std::string parameter_open;
     std::string raw_value_open;
     std::string typed_value_open;
     std::string value_close;
     std::string parameter_separator;
+    std::string value_close_prefix;
+    std::string value_close_suffix;
+    std::string xml_item;
+    // The closer of `key`'s value: value_close, or the per-key closer.
+    [[nodiscard]] std::string Close(std::string_view key) const;
     auto operator<=>(const TaggedArguments&) const = default;
   };
   // A native call written as

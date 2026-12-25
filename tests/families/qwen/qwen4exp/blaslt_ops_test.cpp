@@ -62,6 +62,10 @@ int main() {
           std::tuple{HIP_R_16BF, 256, 8192}, std::tuple{HIP_R_16BF, 8192, 256},
           std::tuple{HIP_R_16BF, 320, 10240},
           std::tuple{HIP_R_16BF, 10240, 320}}) {
+      // Both supported PLE shapes must use the position-invariant kernel.
+      if (type == HIP_R_16BF && (k == 2048 || k == 2560) &&
+          (m == k || m == 4 * k))
+        Require(BlasLt::UsesOwnKernel(type, m, k), "PLE dispatch");
       // Prepare before inputs exist, then compare against lazy plan creation
       // in a fresh instance, including ragged shapes after the prepared one.
       Require(warmed->Prepare(type, m, max_n, k, &error), error);
@@ -98,9 +102,10 @@ int main() {
         // the prefill chunking, and F16 router and recurrent-gate errors
         // amplify across layers.
         for (const auto [total, boundary] :
-             {std::pair{136, 94}, std::pair{2048, 1025}, std::pair{3487, 777},
-              std::pair{1619, 1612}, std::pair{1619, 1618},
-              std::pair{1619, 1523}, std::pair{300, 293}}) {
+             {std::pair{136, 94}, std::pair{2048, 512}, std::pair{2048, 1025},
+              std::pair{3487, 777}, std::pair{1619, 1612},
+              std::pair{1619, 1618}, std::pair{1619, 1523},
+              std::pair{300, 293}}) {
           std::vector<float> bulk(std::size_t(m) * total), split(bulk.size());
           Require(warmed->Gemm(a.data, b.data, static_cast<float*>(c.data),
                                type, m, total, k, &error),

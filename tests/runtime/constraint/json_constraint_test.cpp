@@ -14,8 +14,10 @@
 #include <limits>
 #include <new>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <utility>
 
 #include "src/runtime/constraint/json_constraint_describe.hpp"
@@ -34,6 +36,55 @@ bool Accepts(const JsonConstraint& grammar, std::string_view text) {
       return false;
   }
   return grammar.Complete(state);
+}
+
+// Mistral's calls have no close literal: [TOOL_CALLS]NAME[ARGS]{...} ends with
+// its JSON object. A syntax may omit close only when JSON arguments follow a
+// name suffix; tagged and keyword arguments have no such end.
+void TestToolSyntaxWithoutClose() {
+  JsonConstraint::ToolSyntax syntax{.open = "<[TOOL_CALLS]>",
+                                    .name_suffix = "<[ARGS]>",
+                                    .name_delimiters = "<"};
+  const auto schema = parse(R"({"type":"object","properties":{
+    "part":{"type":"string"}},"required":["part"],"additionalProperties":false})");
+  const auto tools = [&] {
+    std::vector<JsonConstraint::Tool> list;
+    list.emplace_back("lookup_bin",
+                      JsonConstraint::ToolParameters(schema, false, syntax));
+    return list;
+  };
+  const std::string call =
+      R"(<[TOOL_CALLS]>lookup_bin<[ARGS]>{"part": "XK-71"})";
+  const auto required =
+      JsonConstraint::WithTools(nullptr, tools(), true, false, syntax);
+  assert(Accepts(*required, call));
+  assert(!Accepts(*required,
+                  R"(<[TOOL_CALLS]>lookup_bin<[ARGS]>{"part": "XK-71")"));
+  assert(!Accepts(*required, R"(<[TOOL_CALLS]>lookup_bin<[ARGS]>{})"));
+  assert(!Accepts(*required,
+                  R"(<[TOOL_CALLS]>find_bin<[ARGS]>{"part": "XK-71"})"));
+  const auto parallel =
+      JsonConstraint::WithTools(nullptr, tools(), true, true, syntax);
+  assert(Accepts(*parallel, call + call));
+  const auto automatic =
+      JsonConstraint::WithTools(nullptr, tools(), false, false, syntax);
+  assert(Accepts(*automatic, "The bin is A3."));
+  assert(Accepts(*automatic, call));
+  // Without a name suffix, or with keyword arguments, nothing ends the call.
+  const auto refused = [&](JsonConstraint::ToolSyntax broken) {
+    try {
+      (void)JsonConstraint::WithTools(nullptr, tools(), true, false, broken);
+    } catch (const std::invalid_argument&) {
+      return true;
+    }
+    return false;
+  };
+  auto unnamed = syntax;
+  unnamed.name_suffix.clear();
+  assert(refused(unnamed));
+  auto keywords = syntax;
+  keywords.values.keyword_root = true;
+  assert(refused(keywords));
 }
 
 // A required tagged call may follow a short gap, not unbounded whitespace.
@@ -838,6 +889,14 @@ void TestPrimitiveConstraints() {
               R"(},"required":["x"],"additionalProperties":false})"),
         true);
   };
+  // The opening quote and 62 ASCII bytes put the first byte of this
+  // UTF-8 character at the end of a 64-byte literal chunk.
+  const auto prefix = std::string(62, 'a') + "🦉";
+  const auto literal =
+      compile(R"({"type":"string","const":")" + prefix + R"(x"})");
+  assert(Accepts(*literal, R"({"x":")" + prefix + R"(x"})"));
+  assert(!Accepts(*literal, R"({"x":")" + prefix + R"(y"})"));
+
   const auto pattern = compile(
       R"({"type":"string","pattern":"^@[a-zA-Z0-9_]+$","maxLength":6})");
   const auto positive = compile(R"({"type":"number","exclusiveMinimum":0})");
@@ -2745,6 +2804,59 @@ JsonConstraint::ToolSyntax LedgerSyntax() {
   };
 }
 
+// any_order_root: a closed root object's members in any order, each once,
+// with its required members; nested objects keep schema order. Narrow (subset
+// rules) and wide (argument sets, more than 10 members) objects.
+void TestAnyOrderRootArguments() {
+  JsonConstraint::ToolSyntax syntax{
+      .open = "[TOOL_CALLS]", .name_suffix = "[ARGS]", .name_delimiters = "<"};
+  syntax.values.any_order_root = true;
+  const auto narrow = parse(R"({"type":"object","properties":{
+    "action":{"type":"string","enum":["update"]},
+    "status":{"type":"string","enum":["pending","completed"]},
+    "id":{"type":"integer"},
+    "meta":{"type":"object","properties":{"a":{"type":"integer"},
+      "b":{"type":"integer"}},"additionalProperties":false}},
+    "required":["action","id"],"additionalProperties":false})");
+  const auto p = JsonConstraint::ToolParameters(narrow, false, syntax);
+  assert(Accepts(*p, R"({"action": "update", "id": 1})"));
+  assert(Accepts(*p, R"({"id": 1, "action": "update"})"));
+  assert(
+      Accepts(*p, R"({"action": "update", "id": 1, "status": "completed"})"));
+  assert(Accepts(*p, R"({"status": "pending", "id": 2, "action": "update"})"));
+  assert(Accepts(*p,
+                 R"({"meta": {"a": 1, "b": 2}, "id": 1, "action": "update"})"));
+  assert(!Accepts(
+      *p, R"({"meta": {"b": 2, "a": 1}, "id": 1, "action": "update"})"));
+  assert(!Accepts(*p, R"({"action": "update"})"));
+  assert(!Accepts(*p, R"({"action": "update", "id": 1, "id": 2})"));
+  assert(!Accepts(*p, R"({"action": "update", "id": 1,})"));
+  assert(!Accepts(*p, R"({, "action": "update", "id": 1})"));
+  assert(!Accepts(*p, R"({"action": "update", "id": 1, "x": 0})"));
+  // 12 members (as #641's todo tool): argument sets.
+  auto wide = parse(R"({"type":"object","properties":{},
+    "required":["action"],"additionalProperties":false})");
+  for (const char* name :
+       {"action", "subject", "description", "activeForm", "status", "blockedBy",
+        "addBlockedBy", "removeBlockedBy", "owner", "metadata", "id",
+        "includeDeleted"})
+    wide["properties"][name] = parse(R"({"type":"integer"})");
+  const auto w = JsonConstraint::ToolParameters(wide, false, syntax);
+  assert(Accepts(*w, R"({"action": 1, "id": 1, "status": 2})"));
+  assert(Accepts(*w, R"({"status": 2, "action": 1})"));
+  assert(Accepts(*w, R"({"includeDeleted": 0, "subject": 3, "action": 1})"));
+  assert(!Accepts(*w, R"({"id": 1, "status": 2})"));
+  assert(!Accepts(*w, R"({"action": 1, "id": 1, "id": 1})"));
+  assert(!Accepts(*w, R"({})"));
+  // Without the flag, optional members in schema order, as before: id
+  // (declared after status) cannot precede it.
+  JsonConstraint::ToolSyntax ordered = syntax;
+  ordered.values.any_order_root = false;
+  const auto o = JsonConstraint::ToolParameters(wide, false, ordered);
+  assert(Accepts(*o, R"({"action": 1, "status": 2, "id": 1})"));
+  assert(!Accepts(*o, R"({"action": 1, "id": 1, "status": 2})"));
+}
+
 void TestProviderToolSyntax() {
   const auto syntax = LedgerSyntax();
   const auto schema = parse(R"({"type":"object","properties":{
@@ -3141,6 +3253,208 @@ void TestProviderTaggedSyntax() {
   for (const auto format : {Format::kQwen, Format::kTypedTagged})
     assert(ToolParameters(schema, false, format) ==
            JsonConstraint::ToolParameters(schema, false, Syntax(format)));
+}
+
+// #1999: MiniMax-M3.1's tags, where each value's closer repeats its key and
+// every tag carries a namespace token.
+void TestProviderKeyedCloserSyntax() {
+  const std::string ns = "]<]minimax[>[";
+  const JsonConstraint::ToolSyntax minimax{
+      .open = ns + "<tool_call>",
+      .name_prefix = "\n" + ns + "<invoke name=\"",
+      .name_suffix = "\">",
+      .close = ns + "</invoke>",
+      .block_close = "\n" + ns + "</tool_call>",
+      .tagged =
+          JsonConstraint::TaggedArguments{
+              .parameter_open = ns + "<",
+              .raw_value_open = ">",
+              .typed_value_open = ">",
+              .value_close_prefix = ns + "</",
+              .value_close_suffix = ">",
+          },
+  };
+  assert(minimax.tagged->Close("city") == ns + "</city>");
+  assert(Syntax(Dialect::kQwen).tagged->Close("city") == "\n</parameter>\n");
+  const auto weather = parse(R"({"type":"object","properties":{
+    "city":{"type":"string"},"unit":{"type":"string","enum":["c","f"]},
+    "days":{"type":"integer"}},
+    "required":["city","unit"],"additionalProperties":false})");
+  const auto grammar = JsonConstraint::WithTools(
+      nullptr,
+      {{"get_weather",
+        JsonConstraint::ToolParameters(weather, false, minimax)}},
+      true, false, minimax);
+  const auto call = [&](const std::string& arguments) {
+    return ns + "<tool_call>\n" + ns + "<invoke name=\"get_weather\">" +
+           arguments + ns + "</invoke>\n" + ns + "</tool_call>";
+  };
+  const auto tag = [&](const std::string& key, const std::string& value,
+                       const std::string& closer) {
+    return ns + "<" + key + ">" + value + ns + "</" + closer + ">";
+  };
+  assert(Accepts(*grammar, call(tag("city", "Recife", "city") +
+                                tag("unit", "c", "unit"))));
+  assert(Accepts(*grammar,
+                 call(tag("unit", "f", "unit") + tag("days", "3", "days") +
+                      tag("city", "São Paulo </b>", "city"))));
+  // A closer naming another key is refused.
+  assert(!Accepts(*grammar, call(tag("city", "Recife", "unit") +
+                                 tag("unit", "c", "unit"))));
+  assert(!Accepts(*grammar, call(tag("city", "Recife", "city") +
+                                 tag("unit", "c", "city"))));
+  assert(!Accepts(*grammar, call(tag("city", "Recife", "city") +
+                                 tag("unit", "x", "unit"))));
+  assert(!Accepts(
+      *grammar, call(tag("city", "Recife", "city") + tag("unit", "c", "unit") +
+                     tag("days", "x", "days"))));
+  assert(!Accepts(*grammar, call(tag("city", "Recife", "city"))));
+  // The loose route (a pattern it cannot enforce in raw text) and open
+  // parameters keep the keyed closers.
+  const auto patterned = parse(R"({"type":"object","properties":{
+    "v":{"type":"string","pattern":"^[0-9]{4}$"}},"required":["v"]})");
+  const auto loose = JsonConstraint::WithTools(
+      nullptr,
+      {{"get_weather",
+        JsonConstraint::ToolParameters(patterned, false, minimax)}},
+      true, false, minimax);
+  assert(Accepts(*loose, call(tag("v", "2026", "v"))));
+  assert(!Accepts(*loose, call(tag("v", "2026", "w"))));
+  const auto open = JsonConstraint::WithTools(
+      nullptr, {{"get_weather", JsonConstraint::OpenToolParameters(minimax)}},
+      true, false, minimax);
+  assert(Accepts(*open, call(tag("any", "text", "any") + tag("n", "1", "n"))));
+  assert(Accepts(*open, call("")));
+  assert(!Accepts(*open, call(tag("any", "text " + ns + "</x", "any"))));
+  // Either value_close or both keyed parts, never a mix.
+  for (const auto& [close, prefix, suffix] :
+       {std::tuple<std::string, std::string, std::string>{"</v>", ns, ">"},
+        {"", ns, ""},
+        {"", "", ">"},
+        {"", "", ""}}) {
+    auto invalid = minimax;
+    invalid.tagged->value_close = close;
+    invalid.tagged->value_close_prefix = prefix;
+    invalid.tagged->value_close_suffix = suffix;
+    bool rejected = false;
+    try {
+      (void)JsonConstraint::OpenToolParameters(invalid);
+    } catch (const std::invalid_argument&) {
+      rejected = true;
+    }
+    assert(rejected);
+  }
+}
+
+// #2178: with xml_item, nested values are spelled as MiniMax-M3.1's to_xml
+// writes them, as llama.cpp's MiniMax-M3 grammar admits them
+// (common/parsers/minimax-m3.cpp at 1579b025).
+void TestProviderXmlNestedValues() {
+  const std::string ns = "]<]minimax[>[";
+  const JsonConstraint::ToolSyntax minimax{
+      .open = ns + "<tool_call>",
+      .name_prefix = "\n" + ns + "<invoke name=\"",
+      .name_suffix = "\">",
+      .close = ns + "</invoke>",
+      .block_close = "\n" + ns + "</tool_call>",
+      .tagged =
+          JsonConstraint::TaggedArguments{
+              .parameter_open = ns + "<",
+              .raw_value_open = ">",
+              .typed_value_open = ">",
+              .value_close_prefix = ns + "</",
+              .value_close_suffix = ">",
+              .xml_item = "item",
+          },
+  };
+  const auto event = parse(R"({"type":"object","properties":{
+    "title":{"type":"string"},
+    "attendees":{"type":"array","items":{"type":"object","properties":{
+      "name":{"type":"string"},"email":{"type":"string"},
+      "note":{"type":"string"}},"required":["name","email"]}},
+    "options":{"type":"object","properties":{
+      "duration_minutes":{"type":"integer"},
+      "reminders":{"type":"array","items":{"type":"integer"}},
+      "online":{"type":"boolean"}},
+      "required":["duration_minutes","reminders","online"]},
+    "label":{"type":["object","string"]},
+    "room":{"type":["object","null"],"properties":{"floor":{"type":"integer"}}},
+    "extra":{}},
+    "required":["title","attendees","options"]})");
+  const auto grammar = JsonConstraint::WithTools(
+      nullptr,
+      {{"create_event", JsonConstraint::ToolParameters(event, false, minimax)}},
+      true, false, minimax);
+  const auto tag = [&](const std::string& key, const std::string& value) {
+    return ns + "<" + key + ">" + value + ns + "</" + key + ">";
+  };
+  const auto call = [&](const std::string& attendees,
+                        const std::string& options,
+                        const std::string& rest = "") {
+    return ns + "<tool_call>\n" + ns + "<invoke name=\"create_event\">" +
+           tag("title", "Design review") + tag("attendees", attendees) +
+           tag("options", options) + rest + ns + "</invoke>\n" + ns +
+           "</tool_call>";
+  };
+  const auto ana =
+      tag("item", tag("name", "Ana") + tag("email", "ana@example.com"));
+  const auto bruno =
+      tag("item", tag("name", "Bruno") + tag("email", "bruno@example.com"));
+  const auto options = tag("duration_minutes", "45") +
+                       tag("reminders", tag("item", "10") + tag("item", "5")) +
+                       tag("online", "true");
+  assert(Accepts(*grammar, call(ana + bruno, options)));
+  // SPACE_RULE separates elements and may end a container.
+  assert(
+      Accepts(*grammar, call("\n  " + ana + "\n  " + bruno + "\n", options)));
+  assert(!Accepts(*grammar, call("\n\n\n" + ana, options)));
+  // Optional members follow the required ones, in any order.
+  assert(Accepts(*grammar,
+                 call(tag("item", tag("name", "Ana") + tag("email", "a@x") +
+                                      tag("note", "chair")),
+                      options)));
+  assert(!Accepts(
+      *grammar,
+      call(tag("item", tag("email", "a@x") + tag("name", "Ana")), options)));
+  // An item that misses a required key is refused, as is the JSON spelling
+  // the model fell back to.
+  assert(!Accepts(*grammar, call(tag("item", tag("name", "Ana")), options)));
+  assert(!Accepts(*grammar, call("[]", options)));
+  assert(!Accepts(*grammar,
+                  call(ana, R"({"duration_minutes": 45, "reminders": [10, 5], )"
+                            R"("online": true})")));
+  assert(Accepts(*grammar, call("", options)));
+  // Scalars inside are JSON of their schema.
+  assert(!Accepts(*grammar,
+                  call(ana, tag("duration_minutes", "soon") +
+                                tag("reminders", "") + tag("online", "true"))));
+  // A union admitting a string is text; one that does not is one of its
+  // alternatives; an unconstrained value is JSON.
+  assert(Accepts(*grammar, call(ana, options, tag("label", "{\"a\": 1}"))));
+  assert(Accepts(*grammar, call(ana, options, tag("room", tag("floor", "2")))));
+  assert(Accepts(*grammar, call(ana, options, tag("room", "null"))));
+  assert(!Accepts(*grammar, call(ana, options, tag("room", "lobby"))));
+  assert(!Accepts(*grammar, call(ana, options, tag("room", "{\"floor\": 2}"))));
+  assert(Accepts(*grammar, call(ana, options, tag("extra", "[1, 2]"))));
+  assert(!Accepts(*grammar, call(ana, options, tag("extra", "plain"))));
+  // Nested elements need per-key closers and untyped openers.
+  for (const bool keyed : {false, true}) {
+    auto invalid = minimax;
+    if (keyed) {
+      invalid.tagged->typed_value_open = "> ";
+    } else {
+      invalid.tagged->value_close = ns + "</v>";
+      invalid.tagged->value_close_prefix.clear();
+      invalid.tagged->value_close_suffix.clear();
+    }
+    bool rejected = false;
+    try {
+      (void)JsonConstraint::OpenToolParameters(invalid);
+    } catch (const std::invalid_argument&) {
+      rejected = true;
+    }
+    assert(rejected);
+  }
 }
 
 // #1096: after a canonical header the frame newline does not also begin the
@@ -3832,6 +4146,52 @@ void TestForcedPrefixAndTrieTokenization() {
   assert((bpe_toks == std::vector<std::uint32_t>{4, 1, 2, 3}));
 }
 
+void TestSchemaCacheReuse() {
+  const auto exercise = [](const auto& compile) {
+    const auto get = [&](unsigned id, bool strict = false) {
+      const auto name = "field" + std::to_string(1000 + id);
+      return compile(parse(R"({"type":"object","properties":{")" + name +
+                           R"(":{"type":"string"}},"required":[")" + name +
+                           R"("],"additionalProperties":false})"),
+                     strict);
+    };
+    // Holding the previous object prevents address reuse from hiding misses.
+    // A tool list one entry over capacity must not miss on every request.
+    std::array<std::shared_ptr<const JsonConstraint>, 17> previous;
+    for (unsigned round = 0; round < 3; ++round) {
+      unsigned hits = 0;
+      for (unsigned i = 0; i < previous.size(); ++i) {
+        // Adjacent tools share a schema, but have different strictness.
+        auto current = get(100 + i / 2, i % 2 != 0);
+        assert(current);
+        hits += current == previous[i];
+        previous[i] = std::move(current);
+      }
+      if (round)
+        assert(hits >= 15);
+    }
+
+    // A frequently repeated schema can arrive after the cache fills. Even
+    // when it sorts first, one-off schemas must not displace it indefinitely.
+    get(0);
+    get(200);
+    const auto hot = get(0);
+    assert(hot);
+    for (unsigned i = 1; i <= 32; ++i) {
+      get(200 + i);
+      assert(get(0) == hot);
+    }
+  };
+  exercise([](const auto& schema, bool strict) {
+    return JsonConstraint::Compile(schema, strict, true);
+  });
+  for (const auto format :
+       {JsonConstraint::ToolFormat::kJson, JsonConstraint::ToolFormat::kQwen})
+    exercise([&](const auto& schema, bool strict) {
+      return JsonConstraint::ToolParameters(schema, strict, format);
+    });
+}
+
 int main(int argc, char** argv) {
   if (argc == 2 && std::string_view(argv[1]) == "--write-grammar-digests") {
     TestGrammarDigests(true);
@@ -3869,6 +4229,8 @@ int main(int argc, char** argv) {
     }
     return 0;
   }
+  // Exercise the initially empty process-wide caches before other tests.
+  TestSchemaCacheReuse();
   TestGrammarDigests(false);
   TestRecursiveCombinatorsCompileQuickly();
   TestNestedToolObjectDefaults();
@@ -3892,6 +4254,7 @@ int main(int argc, char** argv) {
   TestNativeRequestMaskReuse();
   TestReasoningConstraint();
   TestAutomaticTools();
+  TestToolSyntaxWithoutClose();
   TestRequiredTaggedCallLeadingSpace();
   TestNativeToolRequiredAlternatives();
   TestRootAnyOfObjects();
@@ -3907,8 +4270,11 @@ int main(int argc, char** argv) {
   TestLlamaCppToolGrammarGoldens();
   TestQwenFrameNewlineIsNotACloser();
   TestProviderToolSyntax();
+  TestAnyOrderRootArguments();
   TestProviderReasoningMarkup();
   TestProviderTaggedSyntax();
+  TestProviderKeyedCloserSyntax();
+  TestProviderXmlNestedValues();
   TestProviderCallListAndKeywordSyntax();
   TestForcedPrefixAndTrieTokenization();
   std::cout << "JSON constraints: language, schema, Unicode and sampler checks "

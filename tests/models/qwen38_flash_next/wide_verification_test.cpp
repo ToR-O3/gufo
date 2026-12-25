@@ -56,7 +56,7 @@ struct DeviceModelTestAccess {
     model.output_bytes_ = packed.size();
     const auto target = model.output();
     std::string error;
-    if (!model.SetDraftVocab(2048, {8000, 8001}, &error))
+    if (!model.SetDraftVocab(2048, {8000, 8001}, {}, &error))
       throw std::runtime_error("Q6_K draft vocabulary: " + error);
     if (model.output().type != GgmlType::kQ6_K ||
         model.output().data != target.data ||
@@ -985,7 +985,7 @@ int main(int argc, char** argv) {
     }
     auto model = rocm::DeviceModelTestAccess::Build(config);
     std::string error;
-    if (!focused && !model->SetDraftVocab(2048, {8000, 8001}, &error))
+    if (!focused && !model->SetDraftVocab(2048, {8000, 8001}, {}, &error))
       Throw("draft vocabulary", error);
     // The n-gram rows come from a BF16 table file, as from the artifact.
     TemporaryDirectory temp("qfn-wide-verification");

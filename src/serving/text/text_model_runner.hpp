@@ -168,10 +168,14 @@ public:
     std::unique_ptr<Impl> impl_;
   };
 
+  /// `automatic_ram_limit`: with an automatic RAM cache size, called once the
+  /// slots exist; the cache commits at most what it returns (a TP2 rank 0
+  /// waits there for rank 1's ceiling). It may throw to refuse the load.
   TextRunnerPool(
       std::shared_ptr<TextModelRunner> runner, std::size_t state_count,
       std::optional<TextRunnerDiskCacheOptions> disk_cache = std::nullopt,
-      TextRunnerRamCacheOptions ram_cache = {});
+      TextRunnerRamCacheOptions ram_cache = {},
+      std::function<std::size_t()> automatic_ram_limit = {});
   ~TextRunnerPool();
 
   TextRunnerPool(const TextRunnerPool&) = delete;
@@ -229,6 +233,8 @@ public:
   /// wait for the disk write `waited_checkpoint`
   /// (TextPendingPublication::checkpoint_id): pass it only when the caller
   /// already waited for that write as long as it is worth, or 0.
+  /// `shared_prefix_tokens` ends the prefix new prompts are expected to
+  /// repeat, such as a leading system message (TextPreparedPrompt), or 0.
   [[nodiscard]] Request Acquire(
       std::vector<TextRunnerToken> prompt,
       const sampling::SamplingConfig& sampling,
@@ -238,7 +244,7 @@ public:
       bool stop_at_eos = true, bool persist = true,
       StateTicket* state = nullptr, const RestoreCopyRunner& run_copies = {},
       std::uint64_t waited_checkpoint = 0, bool capture = true,
-      RequestLora lora = {});
+      RequestLora lora = {}, std::size_t shared_prefix_tokens = 0);
 
   /// Whether sessions share their demand-mapped state (#715): more sessions
   /// are configured at full context than fit at once. Each request then
@@ -311,18 +317,34 @@ private:
   std::unique_ptr<Impl> impl_;
 };
 
+/// Whether `runner`'s model writes Qwen tool values without framing newlines
+/// for `request`: its ToolGrammarSyntax spells them
+/// `<parameter=K>V</parameter>`, as MiMo's template does, rather than Qwen's
+/// `<parameter=K>\nV\n</parameter>`.
+[[nodiscard]] bool QwenVerbatimValues(const TextModelRunner& runner,
+                                      const ChatRequest& request);
+
+/// Whether `runner`'s grammar ends reasoning at the compact Qwen header
+/// QwenToolSyntax::kCompactCallOpen for `request` (MiMo's
+/// `<tool_call><function=`), so the response parsers must end it there too.
+[[nodiscard]] bool QwenCompactCallHeader(const TextModelRunner& runner,
+                                         const ChatRequest& request);
+
 /// Build output constraints and attach server-authored instructions as framing,
 /// preserving client message content and the model's native prompt layout.
 /// `tool_format` receives the built-in format the request was constrained
 /// with (none for a provider syntax) and `tool_dialect` the runner's dialect
 /// identity, which the response parsers select by. Throws
 /// std::invalid_argument for an identity that is neither built in nor
-/// registered.
+/// registered. `initial_override` replaces runner.InitialOutputState(request),
+/// for a TP2 worker that rebuilds rank 0's constraint without the request's
+/// messages.
 [[nodiscard]] std::optional<ChatRequest> ConstrainChatRequest(
     const ChatRequest& request, const TextModelRunner& runner,
     sampling::SamplingConfig* sampling,
     std::optional<sampling::JsonConstraint::ToolFormat>* tool_format = nullptr,
-    std::string* tool_dialect = nullptr);
+    std::string* tool_dialect = nullptr,
+    std::optional<InitialOutputState> initial_override = std::nullopt);
 
 }  // namespace gufo::server
 

@@ -24,7 +24,8 @@ std::vector<std::uint8_t> Qwen4expCompatibilityIdentity(
     std::uint32_t max_draft_tokens, std::uint32_t decode_concurrency,
     std::string_view position_policy, std::string_view artifact_scheme,
     std::string_view draft_scheme, std::string_view dflash2_fingerprint,
-    std::string_view dflash2_scheme, std::string_view ple_fingerprint) {
+    std::string_view dflash2_scheme, std::string_view ple_fingerprint,
+    bool bf16_prefill_residual) {
   if (!ple_fingerprint.empty() && !IsSha256Hex(ple_fingerprint)) {
     throw std::invalid_argument(
         "Flash-Next PLE cache requires an artifact fingerprint");
@@ -63,6 +64,9 @@ std::vector<std::uint8_t> Qwen4expCompatibilityIdentity(
            << "context_tokens=" << max_context << '\n'
            << "position_policy=" << position_policy << '\n'
            << "adapters=none\n";
+  // Leave existing FP32 identities intact, including Flash-Next.
+  if (bf16_prefill_residual)
+    identity << "prefill_residual=bf16\n";
   if (!ple_fingerprint.empty()) {
     identity << "ple_artifact_id=" << ext::kGgufIdentityScheme << ":"
              << ple_fingerprint << "\n";

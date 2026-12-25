@@ -4,7 +4,7 @@
 
 ## 実装
 
-リクエストの `thinking_temperature` を指定すると、思考中はその値を使い、回答に移ると `temperature` を使う。終了境界のトークンは思考側の温度で選ぶ。サンプラーは要求ごとに境界を追い、MTPのドラフトと本体の検証も各トークン位置で有効な温度を使う。思考を無効にした場合や `thinking_temperature` を省略した場合は、全区間に `temperature` を適用する。[APIの使い方](../../../server.md#reasoning-controls) · [比較テストの実行方法](../../../../tests/functional/README.md#qwen4-phase-aware-quality-comparison)
+リクエストの `thinking_temperature` を指定すると、思考中はその値を使い、回答に移ると `temperature` を使う。終了境界のトークンは思考側の温度で選ぶ。サンプラーは要求ごとに境界を追い、MTPのドラフトと本体の検証も各トークン位置で有効な温度を使う。思考を無効にした場合や `thinking_temperature` を省略した場合は、全区間に `temperature` を適用する。[APIの使い方](../../../server/text.md#reasoning) · [比較テストの実行方法](../../../../tests/functional/README.md#qwen4-phase-aware-quality-comparison)
 
 ## 計測条件
 

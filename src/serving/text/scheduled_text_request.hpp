@@ -6,7 +6,9 @@
 #include <deque>
 #include <limits>
 #include <mutex>
+#include <optional>
 
+#include "src/serving/text/generation_metrics.hpp"
 #include "src/serving/text/stop_sequences.hpp"
 #include "src/serving/text/text_generation_scheduler.hpp"
 
@@ -107,6 +109,9 @@ struct ScheduledRequest {
   bool cache_persist{true};
   bool cache_capture{true};
   std::size_t cache_prefix_tokens{0};
+  // Tokens of the shared instructions (the leading system turns) the
+  // runner may checkpoint for other conversations (#1672).
+  std::size_t shared_prefix_tokens{0};
   // Align the prompt to a live frontier when admitted (#1154); the value
   // says whether a chat template trimmed reply whitespace.
   std::optional<bool> align_frontier;
@@ -201,6 +206,15 @@ struct ScheduledRequest {
   std::atomic<std::size_t> live_cached_prompt_tokens{0};
   std::atomic<std::size_t> live_prefill_tokens{0};
   std::atomic<std::size_t> live_generated_tokens{0};
+  std::atomic<std::size_t> live_draft_rounds{0};
+  std::atomic<std::size_t> live_draft_tokens{0};
+  std::atomic<std::size_t> live_draft_accepted_tokens{0};
+  // Timed prefill and decode work already added to the session's counters;
+  // `/slots` reads them too. Only the scheduler worker writes them.
+  std::atomic<double> live_prefill_ms{0.0};
+  std::atomic<double> live_decode_ms{0.0};
+  // The held session's `/metrics` series, set with `session`.
+  std::optional<SlotMetrics> slot_metrics;
   std::exception_ptr failure;
   bool terminal{false};
 
@@ -215,5 +229,31 @@ struct ScheduledRequest {
       prompt_budget->Release(prompt_state_bytes);
   }
 };
+
+/// Adds one decode step's speculative counts to the request's result, to the
+/// copies `/slots` reads, and to the aggregate and session counters, so all of
+/// them advance while the request runs.
+inline void RecordDecodeStepDrafts(ScheduledRequest& request,
+                                   const TextDecodeStep& step) noexcept {
+  auto& result = request.result;
+  result.draft_rounds += step.draft_rounds;
+  result.draft_tokens += step.draft_tokens;
+  result.draft_accepted_tokens += step.draft_accepted_tokens;
+  result.lookup_tokens += step.lookup_tokens;
+  result.lookup_accepted_tokens += step.lookup_accepted_tokens;
+  request.live_draft_rounds.store(result.draft_rounds,
+                                  std::memory_order_relaxed);
+  request.live_draft_tokens.store(result.draft_tokens,
+                                  std::memory_order_relaxed);
+  request.live_draft_accepted_tokens.store(result.draft_accepted_tokens,
+                                           std::memory_order_relaxed);
+  RecordDraftMetrics(step.draft_rounds, step.draft_tokens,
+                     step.draft_accepted_tokens, step.lookup_tokens,
+                     step.lookup_accepted_tokens);
+  if (request.slot_metrics) {
+    request.slot_metrics->draft_tokens.Add(step.draft_tokens);
+    request.slot_metrics->draft_accepted_tokens.Add(step.draft_accepted_tokens);
+  }
+}
 
 }  // namespace gufo::server::detail

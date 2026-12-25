@@ -6,7 +6,8 @@ gufo_extension_target(
 )
 gufo_extension_hip_sources(gufo_qwen4_routed_iq4 SOURCES routed_iq4.hip)
 
-if(TARGET gufo_qwen4_routed_iq4 AND CMAKE_HIP_ARCHITECTURES STREQUAL "gfx1151")
+if(TARGET gufo_qwen4_routed_iq4 AND CMAKE_HIP_ARCHITECTURES STREQUAL "gfx1151"
+    AND NOT CMAKE_HIP_FLAGS MATCHES "amdgpu-enable-vopd=false")
   # The pinned ROCm 10.1 compiler lacks the GFX11 VOPD interlock fix.
   target_compile_options(gufo_qwen4_routed_iq4 PRIVATE
     "$<$<COMPILE_LANGUAGE:HIP>:SHELL:-Xarch_device -mllvm=-amdgpu-enable-vopd=false>")

@@ -1,9 +1,13 @@
 #include "src/serving/text/text_lora.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
+#include <sstream>
 
 #include "src/platform/crypto/sha256.hpp"
+#include "src/runtime/logging/logging.hpp"
+#include "src/runtime/lora/lora_leases.hpp"
 #include "src/runtime/lora/text_adapter.hpp"
 
 namespace gufo::server {
@@ -20,24 +24,54 @@ TextLoraRegistry::TextLoraRegistry(ext::TextModelRunner& runner,
     return;
   auto* capability = runner.TextLora();
   if (!capability)
-    throw std::invalid_argument(options.files.front().path +
-                                ": runner does not support text LoRA");
+    throw std::invalid_argument(
+        options.files.front().path +
+        (options.files.front().kind == ext::TextAdapterKind::kLora
+             ? ": runner does not support text LoRA"
+             : ": runner does not support steering vectors"));
   std::vector<ext::TextLoraScale> scales;
   for (const auto& file : options.files) {
-    auto registered = capability->Register(file.path);
+    const bool steering = file.kind != ext::TextAdapterKind::kLora;
+    auto registered = steering
+                          ? capability->RegisterSteering(file.path, file.kind)
+                          : capability->Register(file.path);
     if (!registered.handle || registered.fingerprint.size() != 64 ||
         registered.fingerprint.find_first_not_of("0123456789abcdef") !=
             std::string::npos ||
-        registered.ranks.empty() || !std::isfinite(registered.alpha) ||
-        std::ranges::any_of(registered.ranks,
-                            [](auto r) { return r < 1 || r > 64; }))
-      throw std::invalid_argument(file.path +
-                                  ": invalid text LoRA registration");
+        registered.kind != file.kind || registered.ranks.empty() != steering ||
+        !std::isfinite(registered.alpha) ||
+        std::ranges::any_of(registered.ranks, [](auto r) {
+          return r < 1 || r > lora::kTextLoraMaxRank;
+        }))
+      throw std::invalid_argument(
+          file.path + (steering ? ": invalid steering vector registration"
+                                : ": invalid text LoRA registration"));
+    for (const auto& warning : registered.warnings)
+      Logger::Warn("lora", "event=adapter_warning path=" + file.path +
+                               " detail=" + warning);
     scales.push_back(
         {entries_.size(), options.init_without_apply ? 0.0f : file.scale});
     entries_.push_back({file.path, std::move(registered)});
   }
   defaults_ = Resolve(scales);
+  // Log only once every initial scale is accepted.
+  for (const auto& [id, scale] : scales) {
+    const auto& [path, reg] = entries_[id];
+    std::ostringstream line;
+    line << "event=adapter_registered id=" << id << " path=" << path << " kind="
+         << (reg.kind == ext::TextAdapterKind::kLora ? "lora"
+             : reg.kind == ext::TextAdapterKind::kSteeringAblation
+                 ? "steering steering=ablation"
+                 : "steering steering=addition")
+         << " fingerprint=" << reg.fingerprint << " ranks=";
+    if (!reg.ranks.empty()) {
+      const auto [low, high] = std::ranges::minmax(reg.ranks);
+      line << low << '-' << high;
+    }
+    line << " alpha=" << reg.alpha << " scale=" << scale
+         << " task=" << reg.task_name;
+    Logger::Info("lora", line.str());
+  }
 }
 
 LoraSnapshot TextLoraRegistry::Resolve(
@@ -76,6 +110,7 @@ LoraSnapshot TextLoraRegistry::Resolve(
     if (!terms)
       terms = std::make_shared<ext::TextLoraSelection>();
     auto& term = terms->emplace_back(ext::TextLoraTerm{reg.handle, scale, {}});
+    // A steering term's coefficient is its scale; LoRA ranks are empty.
     try {
       for (auto rank : reg.ranks)
         term.multipliers.push_back(
@@ -111,7 +146,8 @@ std::vector<LoraListing> TextLoraRegistry::List() const {
   auto defaults = Admit({});
   std::vector<LoraListing> list;
   for (const auto& [path, reg] : entries_)
-    list.push_back({list.size(), path, 0, reg.task_name, reg.prompt_prefix});
+    list.push_back(
+        {list.size(), path, 0, reg.task_name, reg.prompt_prefix, reg.kind});
   if (defaults)
     for (auto [id, scale] : defaults->scales)
       list[id].scale = scale;
@@ -136,9 +172,9 @@ RequestLora::RequestLora(LoraSnapshot selection,
     : selection_(std::move(selection)) {
   if (!selection_ || !selection_->terms)
     return;
+  const auto tag = hip::PlanTags(*selection_->terms).cache;
   auto hash = [&](std::span<const std::uint8_t> original) {
     crypto::Sha256Hasher hasher;
-    constexpr std::string_view tag = "gufo-text-lora-fp32-v1";
     hasher.Update(
         {reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size()});
     std::array<std::uint8_t, 8> length{};

@@ -49,6 +49,17 @@ class ImpactTest(unittest.TestCase):
         names = {row["suite"] for row in result["selected"]}
         self.assertLessEqual({"cache", "long-context", "cache-edits", "discovery", "state-edges"}, names)
 
+    def test_shared_engine_checks_keep_both_model_families(self):
+        for leaf in ('rocm/native_quant.cpp', 'engine_snapshot.cpp'):
+            result = impact.plan(self.manifest, ['src/families/qwen/qwen4exp_engine/' + leaf])
+            profiles = {row["profile"] for row in result["selected"]}
+            self.assertTrue({"flash-next-q4/mtp", "qwen4-35b-a3b-q4/off"} <= profiles)
+            if leaf == "engine_snapshot.cpp":
+                self.assertEqual(set(result["paths"][0]["rules"]),
+                                 {"flash-next-continuation", "qwen4-35b-a3b-continuation"})
+            else:
+                self.assertIn("flash-private-quant", result["paths"][0]["rules"])
+
     def test_shared_qwen_is_not_private_qwen27(self):
         result = impact.plan(self.manifest, ["src/families/qwen/text/tokenizer.cpp"])
         profiles = {row["profile"] for row in result["selected"]}

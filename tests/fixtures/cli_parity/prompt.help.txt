@@ -35,14 +35,14 @@ Sampling:
 Reasoning:
       --think <MODE>
           Reasoning mode: on, off, or auto (default: model)
-      --reasoning-effort <auto|minimal|low|medium|high>
+      --reasoning-effort <auto|minimal|low|medium|high|xhigh|max>
           Reasoning effort budget selector (default: auto)
       --preserve-thinking <auto|off|on>
           Preserve thinking trace tokens across turns (default: auto)
 
 Speculative:
-      --speculative <none|mtp|dflash2|dspark>
-          Speculative decoding backend (default: none)
+      --speculative <off|none|mtp|dflash2|dspark>
+          Omit to use --dflash-model, --dspark-model or the model default. Use off or none to disable drafting.
       --mtp-model <PATH>
           Path to the MTP draft GGUF (Qwen3.8-Flash-Next: mtp-...-shared-*.gguf). Omit it when the --model GGUF carries its own MTP block, as Qwen4-35B-A3B does: the model then drafts from itself.
       --dflash-model <PATH>
@@ -60,9 +60,11 @@ Execution:
       --cpu  Force CPU execution even when GPU is available
 
 Text adapters:
-      --lora <PATH>               Register text GGUF adapters at scale 1, in CSV order
-      --lora-scaled <PATH:SCALE>  Register text GGUF adapters at their scales, in CSV order
-      --lora-init-without-apply   Register adapters with all default scales zero
+      --lora <PATH>                     Register text GGUF adapters at scale 1, in CSV order
+      --lora-scaled <PATH:SCALE>        Register text GGUF adapters at their scales, in CSV order
+      --steering-ablation <PATH:SCALE>  Register control-vector GGUFs that remove each layer's direction from its residual writes, in CSV order
+      --steering-addition <PATH:SCALE>  Register control-vector GGUFs added to each layer's output write, in CSV order
+      --lora-init-without-apply         Register adapters with all default scales zero
 
 General:
   -v, --verbose  Enable verbose diagnostic output
