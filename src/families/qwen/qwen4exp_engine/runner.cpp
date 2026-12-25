@@ -1211,7 +1211,7 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   if ((disk || tp) && !fingerprints(*model, use_mtp, &ids, error))
     return nullptr;
   std::string ple_fingerprint;
-  if (!options.disk_cache.directory.empty() && !ple_path.empty()) {
+  if ((disk || tp) && !ple_path.empty()) {
     auto reader = core::GgufReader::OpenFile(ple_path, error);
     if (!reader)
       return nullptr;
@@ -1219,14 +1219,10 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
       ple_fingerprint = core::GgufIdentityHex(*reader);
     } catch (const std::exception& e) {
       if (error)
-        *error =
-            std::string("PLE disk cache fingerprinting failed: ") + e.what();
+        *error = std::string("PLE model identity failed: ") + e.what();
       return nullptr;
     }
   }
-  return CreateQwen4expTextRunner(
-      std::move(model), max_context, options.speculative, ids.model, ids.draft,
-      ids.model_scheme, ids.draft_scheme, std::move(ple_fingerprint));
   // Cached states hold the drafter's context window, which its weights
   // encode: a DFlash2 disk cache is keyed by the drafter artifact too.
   if ((disk || tp) && use_dflash && ids.draft.empty()) {
@@ -1252,6 +1248,8 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
     const auto* encoder = model->VisionEncoder().get();
     tp_identity = "model=" + ids.model + " draft=" + ids.draft +
                   " vision=" + (encoder != nullptr ? encoder->identity() : "");
+    if (!ple_fingerprint.empty())
+      tp_identity += " ple=" + ple_fingerprint;
   }
   {
     // The n-gram table may take host memory only beyond the free floor and
@@ -1279,7 +1277,8 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   auto runner = std::make_shared<Qwen4expTextRunner>(
       std::move(model), max_context, use_mtp,
       options.speculative.max_draft_tokens, runner_ids.model, runner_ids.draft,
-      runner_ids.model_scheme, runner_ids.draft_scheme);
+      runner_ids.model_scheme, runner_ids.draft_scheme,
+      std::move(ple_fingerprint));
   runner->FitCopyRows(options.session_count);
   runner->SetTpModelIdentity(std::move(tp_identity));
   return runner;
@@ -1340,16 +1339,12 @@ std::shared_ptr<ext::TextModelRunner> CreateGgufRunner(
       const std::string seed = *model_fingerprint + ":mtp";
       *draft_fingerprint = crypto::Sha256Hex(
           {reinterpret_cast<const std::uint8_t*>(seed.data()), seed.size()});
-    } else if ((use_mtp || options.speculative.backend ==
-                               ext::TextSpeculativeBackend::kDFlash) &&
-               draft_fingerprint->empty()) {
+    } else if (use_mtp && draft_fingerprint->empty()) {
       std::string mtp_error;
-      auto mtp_reader = core::GgufReader::OpenFile(
-          use_mtp ? gguf_mtp_path : options.speculative.draft_model_path,
-          &mtp_error);
+      auto mtp_reader = core::GgufReader::OpenFile(gguf_mtp_path, &mtp_error);
       if (!mtp_reader) {
         if (fingerprint_error)
-          *fingerprint_error = "Failed to open draft model: " + mtp_error;
+          *fingerprint_error = "Failed to open MTP model: " + mtp_error;
         return false;
       }
       try {

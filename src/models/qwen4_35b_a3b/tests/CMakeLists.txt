@@ -3,6 +3,12 @@
 # the probe test is registered in ../extension.cmake.
 add_custom_target(qwen4_35b_a3b_tests)
 
+gufo_add_test(qwen4_35b_a3b_ple_test DISCOVER
+  SOURCES ple_test.cpp
+  LIBS gufo_qwen_qwen4exp_model
+  LABELS qwen4-35b-a3b cpu)
+add_dependencies(qwen4_35b_a3b_tests qwen4_35b_a3b_ple_test)
+
 # The MTP draft policy priced with this model's measured costs.
 add_executable(qwen4_35b_a3b_mtp_sampling_test mtp_sampling_test.cpp)
 target_link_libraries(qwen4_35b_a3b_mtp_sampling_test PRIVATE

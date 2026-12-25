@@ -192,7 +192,8 @@ std::shared_ptr<Model> Model::Load(
     return nullptr;
   }
   if (!options.ple_model_path.empty() && c.ple_layer < 0) {
-    AssignError(error_msg, "PLE sidecar requires an embedded n-gram table");
+    AssignError(error_msg,
+                "--ple-model requires PLE metadata in the main GGUF");
     return nullptr;
   }
   try {
