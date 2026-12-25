@@ -10,6 +10,18 @@
 
 取り込み後の[改善候補と単体試験](optimization.ja.md)、[高速化前の実機検査](validation.ja.md)、[候補ごとの実機比較と採否](qualification.ja.md)を別に記録した。IQ4_XS expertの生成時のFP32融合と検証行間の重み再利用を `4727b74e` で採用した。Flash-NextのGPU振り分けとIQ3_XXSの端数処理は通常ビルドに加えていない。
 
+### 計測したコードとPRの対応
+
+[定例ベンチ](../../../benchmark/reports/v044/README.md)と[実行ファイルの識別情報](../../../benchmark/reports/v044/source-provenance.json)のコミット番号は、計測時の作業ブランチのもの。PR用の `codex/v0440-qwen-release` には、別作業のNemoSand外部拡張を含めずに次の3件を移した。
+
+|変更|計測時の履歴|PRの履歴|
+|---|---|---|
+|基準データの取得と回帰試験| `92e02ca7` | `30f6d0f8` |
+|IQ4_XSのFP32融合と検証行間の重み再利用| `4727b74e` | `7895ee10` |
+|実機検査・最適化の採否と台帳| `7eb6058e` | `4403d46c` |
+
+`7eb6058e` と `4403d46c` は `external/gufo-nemosand/` を除く全ファイルが一致する。実機で使用した4拡張とGufo本体のソースは同一。公式v0.44で追加されたNemoChonk-Nanoは本体の取り込みに含む。
+
 ## 今回調整した5項目
 
 |対象|変更点と判断理由|確認したこと|
@@ -54,4 +66,4 @@ GPUでは、共通の `blaslt`、`hc_mix`、`hc_route`、`routed_wmma`、`select
 
 2026年12月25日にOrca、Unsloth、Flash-Nextの実GGUFで生成、8並列、キャッシュ復元、温度切り替え、画像入力を検査した。Flash-Nextの外部Q8_0 PLE＋8並列MTP、内蔵PLEの8並列ARとDFlash2の再現性、温度の内部ログも確認した。[実機検査と旧版比較](validation.ja.md)に出力の照合結果、時間差、通常起動案の制約を記録した。
 
-[v0.43のUnslothで生成継続と全文再計算が分岐した件](../v0430/README.ja.md#unslothで残る差)はv0.44でも42トークン目に再現した。2台でのTP実通信、Windows CI、音声の文字起こし、NPU、定例ベンチは未実施。
+[v0.43のUnslothで生成継続と全文再計算が分岐した件](../v0430/README.ja.md#unslothで残る差)はv0.44でも42トークン目に再現した。2台でのTP実通信、Windows CI、音声の文字起こし、NPUは未実施。[工程7の定例ベンチ](../../../benchmark/reports/v044/README.md)では4構成の並列・温度切り替え・冷間起動を各3回測定した。並列は単独ARと756/756件一致。Flash-Nextの単独は履歴128Kまで測定し、v0.42とHTTP要求・再利用数・新規入力数・出力が144/144件一致した。固定負荷メモリは履歴なしと16Kを各3回測定した。Unslothの単独MTP・反復文12Kは再試行でも128トークンに届かず、速度を掲載していない。

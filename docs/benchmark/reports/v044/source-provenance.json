@@ -1,0 +1,23 @@
+{
+  "revision": "4727b74e243a5d2cdbf6940a28c976c304f8ad3b",
+  "dirty": false,
+  "binarySha256": "b4caea89e9b25f17adced985e40717e06e069f651de3af2810ca147e8e2329ca",
+  "branch": "codex/v0440-integration",
+  "sourceTree": "7eb6058e6c43f9666e5ec875a88222828f0c34f9",
+  "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+  "driverNote": "v0.42 HTTP workloads retained for paired comparison, including depth 0. v0.44 official results use separate workloads.",
+  "image": "sha256:5a8a4d254ca88059658a72ba3e78bda5a5efca5daab8ae7f2e1cdf44bd018eba",
+  "build": "Release gfx1151 ROCm 10.1",
+  "models": "SHA256 from qualification with unchanged device, inode, size, mtime and ctime. Flash-Next old and renamed files also matched each other.",
+  "configurationSha256": {
+    "builtin": "61a6d5bf0849ccbd2cb861d5aaac7c5f70f715b2865b36e97614d702d9cddf4f",
+    "dflash2": "684b30beecc3b897db320d2171672b81afd27bdec3b8b8d1c2f33d5da7f9590b",
+    "orca": "0f8a7872dcd3752a0f9016f83f1fed9b4983275b88bb1e50c53ad5b44fcb379d",
+    "unsloth": "661f8ca2154cd34ce298ee4cd4a05e7c46b0c9b1dc3cee908822d0210f0b665d"
+  },
+  "engineRevisionDisplay": "1d20cc66",
+  "binaryNote": "The executable SHA-256 matches the rebuilt candidate 03 in qualification.json, adopted as 4727b74e. Engine Revision displays the base revision. No uncommitted worktree changes were built.",
+  "baseline": "v0.42 final published aggregates, including Qwen4 post-GDN remeasurements",
+  "officialTag": "v0.44.0",
+  "officialRevision": "6162ae2b8e6a1368fa421eddf60ecca300c2869d"
+}
