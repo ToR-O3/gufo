@@ -5,6 +5,8 @@ UD-Q4_K_XL GGUF of NemoChonk-Nano-95B-A7B-Preview, its MTP Q8_0 sidecar and
 its BF16 vision projector (`mmproj-BF16.gguf`) on gfx1151. It uses only core modules: nothing from `src/families/` or other
 models.
 
+The [NemoSand experiment](nemosand/README.md) is frozen on a separate branch. Its external module and test results are independent of the standard extension.
+
 ## Model
 
 - Three hyper-connection (HC) streams of 3,072 floats per token; each block

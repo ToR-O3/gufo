@@ -1,0 +1,33 @@
+{
+  "responses": 75,
+  "by_group": {
+    "cache": 9,
+    "stage0": 4,
+    "stage0a": 62
+  },
+  "finish": {
+    "length": 10,
+    "stop": 64,
+    "tool_calls": 1
+  },
+  "orphans": 10,
+  "observed_memory": {
+    "samples": 488,
+    "min_host_available_mib": 23058,
+    "min_host_commit_headroom_mib": 6868,
+    "max_single_adapter_dedicated_mib": 58914,
+    "min_wsl_available_mib": 17290
+  },
+  "trace_counters": {
+    "cases": 51,
+    "sampled_probability_checks": 1141
+  },
+  "baseline": {
+    "prompt": 60,
+    "rows": 87,
+    "final_token": 2,
+    "vocab": 262144,
+    "logits_sha256_hex_rows": "b6f19c36180091f4291459fe1290c037d0787ce9712e143af417944c473c18a7"
+  },
+  "http400": 1
+}
