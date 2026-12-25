@@ -1,5 +1,9 @@
 # Qwen4 35B-A3B experiments
 
+## FP32 IQ4_XS routed verification (ToR-O3, December 25, 2026)
+
+Pairing slots assigned to the same expert cut the median time for the 24 IQ4_XS projections and SwiGLU at 16 verification rows from 18.96 to 10.94 ms on Orca Mix-33G. The [gfx1151 measurements](../../reviews/v0440/qualification.ja.md) separate projection timing from end-to-end runs.
+
 As of December 18, 2026.
 
 | Change | Outcome |

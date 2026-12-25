@@ -1,5 +1,9 @@
 # Qwen3.8 Flash-Next experiments
 
+## GPU routing and IQ3_XXS tails (ToR-O3, December 25, 2026)
+
+Neither prototype was enabled. With 512 experts and ten routes, skipping empty panels was slower at 512 input tokens on all three tested IQ3_XXS layers. With built-in PLE the same change increased full-model prefill time by 1.78% to 3.38% across three inputs. See [test conditions and results](../../reviews/v0440/qualification.ja.md).
+
 ## TP=2 follow-ups (December 15, 2026)
 
 Measured on a Q8_0 + shared-Q8_0 MTP pair (two Strix Halo hosts, two USB4

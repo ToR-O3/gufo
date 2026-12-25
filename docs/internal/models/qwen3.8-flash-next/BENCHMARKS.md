@@ -1,5 +1,9 @@
 # Qwen3.8 Flash-Next benchmarks
 
+## GPU routing and IQ3_XXS tails (ToR-O3, December 25, 2026)
+
+Device-built expert maps shortened 512-token prefill with external Q8_0 PLE by 4.27% on ToR-O3 UD-IQ4_XS. The 2,048-token tests did not reproduce the improvement in both orders. See the [controlled measurements](../../reviews/v0440/qualification.ja.md).
+
 AMD Strix Halo `gfx1151`, 128 GB unified memory. Unsloth `UD-Q4_K_XL` target
 with shared-Q8_0 MTP; adaptive drafting. HTTP, greedy, thinking off.
 Gufo AR, DFlash2, loading and memory rows: `f87cc9d2` (December 18, 2026,

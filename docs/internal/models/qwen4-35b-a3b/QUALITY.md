@@ -1,5 +1,9 @@
 # Qwen4 35B-A3B quality
 
+## FP32 IQ4_XS routed verification (ToR-O3, December 25, 2026)
+
+On Orca Mix-33G, both repeated and distinct prompts matched the reference token IDs and full-logit hashes in 4-, 6- and 8-way MTP. The six-way AR check matched all 144 sampled GDN states. MTP can skip those probes. See the [aligned comparisons and missing observations](../../reviews/v0440/qualification.ja.md).
+
 ## Int8 WMMA output head, December 13, 2026
 
 On gfx1151 with UD-Q4_K_XL, the WMMA Q6_K head against the dp4a head on the same build (logit dumps of a

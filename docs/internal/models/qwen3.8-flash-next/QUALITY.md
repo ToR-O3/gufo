@@ -1,5 +1,9 @@
 # Qwen3.8 Flash-Next quality
 
+## GPU routing and IQ3_XXS tails (ToR-O3, December 25, 2026)
+
+The routing prototype matched the tested single-request outputs and recovered after a deliberately invalid expert. The IQ3_XXS tail prototype matched all FP16 output bits with three real weight pairs and synthetic routing. [Full-model tests](../../reviews/v0440/qualification.ja.md) also matched the reference text and returned log probabilities for both prototypes on three single-request inputs with built-in PLE. Parallel inference with the prototypes was not tested.
+
 ## Text LoRA with extension stages, December 15, 2026
 
 On gfx1151 with UD-Q4_K_XL, `qwen38_flash_next_text_lora_test` ran all 300 dense adapter sites through custom stages. With zero B at every site, the frontier logits matched the same stages without an adapter byte for byte after 40 and 1,025 prompt rows and after the next decode step. Separate nonzero adapters for Q, K, V, attention output, GDN QKV, GDN gate, GDN output, shared gate, shared up and shared down each changed logits on a 40-row prefill and when enabled only for decode after an identical stock prefix. With a nonzero adapter, all 3,228,160 logits from a packed batch of 2, 7 and 4 rows matched independent sessions byte for byte.

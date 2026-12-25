@@ -19,7 +19,7 @@ ToR-O3版Gufo v0.44.0の適用条件と、公式実装に戻した処理を記�
 |Prefillの512トークン分割|公式|待っている短い入力や状態保存があるとき、公式スケジューラが1回分を最大512トークンに制限する。2,048トークンを一括で処理する場合もある。expertの幅512とは別の値。|
 |Q4_Kの丸め順序|継続|共通の `qwen4exp_mmq/mmq.hpp` でスケール積と2回の積和の丸めを明示する。分割位置で出力が変わった[原因と対照試験](internal/models/qwen4-35b-a3b/orca-mix-33g/CAUSE.ja.md)を参照。|
 |BF16 HC・PLEの積和|公式|公式 `rocm/blaslt.cpp` が両モデルのPLE key/value投影を固定順で計算する。独自のアドレス判定は不要。|
-|PrefillのHC残差|継続|Orca固有のFP32固定は設けない。標準StagesのQwen4は幅の広い演算でBF16を使う。通常のパスと2台用のペア処理で判定を共有する。Flash-Nextと独自StagesはFP32を維持。|
+|PrefillのHC残差|継続|配布名による精度の切り替えは行わない。標準StagesのQwen4は幅の広い演算でBF16を使う。通常のパスと2台用のペア処理で判定を共有する。Flash-Nextと独自StagesはFP32を維持。|
 |残差精度と継続キャッシュ|継続|BF16を使うモデルの保存識別子に `prefill_residual=bf16` を加える。公式の保存形式は20から21に更新。Flash-NextにはBF16の識別子を加えない。旧版のキャッシュは削除せず、再利用を避ける。|
 |浮動小数点重み|継続|公式のBF16可逆圧縮（C12）と投影処理を使い、Flash-Next専用の重み転送と量子化も保持する。|
 |GGUF・量子化の読み込み|調整|Qwen4とFlash-Nextが共有する設定の符号なし配列項目で負値を拒否し、非負の符号付き整数配列も受け取る。公式MXFP4（型39、32要素17バイト）と独自Q2_0（型42、64要素18バイト）を区別し、Q2_0の復号処理を保持。|
@@ -41,8 +41,8 @@ ToR-O3版Gufo v0.44.0の適用条件と、公式実装に戻した処理を記�
 
 |対象|適用範囲と理由|
 |---|---|
-|外部ライブラリの初期化|組み込みライブラリ用の `INITIALIZER` でOrcaの演算を登録する。Gufo本体への組み込みビルドが必要。通常の共有モジュールには適用しない。|
-|gfx1151とROCm 10.1|共有ライブラリと拡張を含むHIP翻訳単位でVOPD命令生成を抑止する。Orca拡張側の追加指定は共通設定がない場合に限る。コンパイラ更新時に必要性を再評価する。|
+|外部ライブラリの初期化|組み込みライブラリ用の `INITIALIZER` でQwen4-35B-A3BのIQ4_XS expert演算を登録する。Gufo本体への組み込みビルドが必要。通常の共有モジュールには適用しない。|
+|gfx1151とROCm 10.1|共有ライブラリと拡張を含むHIP翻訳単位でVOPD命令生成を抑止する。`qwen4_routed_iq4` 側の追加指定は共通設定がない場合に限る。コンパイラ更新時に必要性を再評価する。|
 |Flash-NextのPR検査|継続レイアウト、DFlash2方針、RoPE拡張、起動オプションの4件を `cmake/Checks.cmake` に追加。起動オプション以外は共通エンジンの検査を使用する。Devlabでは共通エンジンの変更を両モデルに割り当て、GDNと量子化の該当パスで専用検査も選ぶ。|
 |従来のDFlash|旧Qwen 27B用の処理を `src/families/qwen/dflash` に置き、モデル側から接続する。Flash-NextのDFlash2とは検査対象を分ける。|
 
@@ -55,13 +55,15 @@ ToR-O3版Gufo v0.44.0の適用条件と、公式実装に戻した処理を記�
 |観点|確認すること|
 |---|---|
 |公式からの応用|本家が変更した演算と対象GPUを特定し、独自処理でも同じ負荷が生じているか調べる。|
-|モデル間の応用|OrcaとFlash-Nextで、重み形式、行配置、丸め、expert数、空き枠の扱いが共通か確認する。|
+|モデル間の応用|Qwen4-35B-A3BとFlash-Nextの間で、重み形式、行配置、丸め、expert数、空き枠の扱いが共通か確認する。|
 |外部化|公開済みの拡張APIで実現できる範囲と、本体に追加する処理、登録がないときの動作を明記する。|
 |再検証|以前に見送った理由と、今変わった前提を対にして残す。過去に不一致を起こした条件をもう一度検査する。|
 |生成コード|同じコンパイラーと設定のバイナリで、レジスター退避、スレッド専用メモリ、演算順を確認する。実行回数は別に測る。|
 |費用対効果|改修を一つずつ切り替え、同じ入力で出力と時間を比較する。局所的な短縮が実モデルでも再現するか、次回の取り込みで保守する差分に見合うかを記録する。|
 
-[v0.44の改善候補と検査結果](internal/reviews/v0440/optimization.ja.md)
+[v0.44の試作と適用条件](internal/reviews/v0440/optimization.ja.md) · [実機比較と採否](internal/reviews/v0440/qualification.ja.md)
+
+2026年12月25日、Qwen4-35B-A3BのIQ4_XS expert向けに候補03（01を含む）を採用した。Flash-Next形状のGPU振り分け（04）は2,048入力の短縮を確認できず保留。IQ3_XXSの融合WMMAで空区画を省略する案（05b）は実重み3層の512入力で遅くなり、実モデルの内蔵PLEでも所要時間が1.78〜3.38%増えたため見送った。いずれも配布モデル名を判定に使わない。
 
 ## Flash-Nextと共通エンジン
 
@@ -72,20 +74,25 @@ Flash-Nextのモデル登録、形状、MTPコスト表はモデル拡張に置�
 | 内蔵・外部PLE | 内蔵テーブルを既定とし、外部テーブルは `--ple-model` で指定する。外部ファイルの識別値をディスクキャッシュキーに含める。 |
 | 並列AR | Flash-NextとQwen4で全リクエストが単一トークンの非投機生成なら、GDNの状態更新をセッション別に実行する。 |
 | DFlash2 | IQ4_XS埋め込み、Q6_K出力、Q8_0ドラフトを扱う。復元時にターゲットとドラフトの状態を同じトークン位置へ戻す。 |
-| 量子化・Prefill | Flash-Nextの形状でQ/IQ形式、HC/GDNのFP16入力再利用、BF16積和の順序を使う。Qwen4向けIQ4_XS gate/upはOrca用拡張が扱う。 |
+| 量子化・Prefill | Flash-Nextの形状でQ/IQ形式、HC/GDNのFP16入力再利用、BF16積和の順序を使う。Qwen4向けIQ4_XS gate/upは`qwen4_routed_iq4` 拡張が扱う。 |
 | WSL | Flash-Nextのデコードをeagerで実行し、重みの先読みはGPUグラフを使う場合に限る。 |
 
 [Flash-Nextの旧版との実機比較](internal/reviews/v0400/flash-next-shared-engine.ja.md)
 
-## Qwen4-35B-A3B Orca Mix-33G
+## Qwen4-35B-A3Bのexpert演算
+
+Orca Mix-33Gの読み込みと生成をきっかけに、IQ4_XSの外部演算を追加した。実行器は配布名や層番号を見ず、モデルの形状と層ごとの重み、登録された演算で経路を選ぶ。Mix-33Gでは前半24層が該当する。ほかの配布物で同じ条件を満たす層にも適用できるが、同じ速度や精度を保証するものではない。
 
 | 対象 | カスタム |
 |---|---|
-| 読み込み | Orcaの前半24層で使うIQ4_XS expertは、外部演算が登録済みで、同じ層のgate/upがともにIQ4_XSかつ形状が2,048×512×256のときに受け付ける。 |
-| GPUでのexpert振り分け | Qwen4の標準Stagesで対応するWMMA経路に限り、Orca・UnslothともにGPU上でタイル一覧を作る。対応しない経路ではCPUへ件数を戻す。空き枠の -1 はQ8演算がexpert番号を読む前に除外する。 |
-| OrcaのPrefill | gate/upをWMMA化してSwiGLUを融合し、FP16行をdownに渡す。expertごとの行数が16以下なら小さいタイルを使う。 |
-| 分割時の出力 | 公式の分割制御とBF16 PLE積和、独自のQ4_K丸めを併用する。PrefillのHC残差はUnslothと同じBF16。 |
-| 並列MTP検証 | Prefillの残差とは独立に、OrcaのIQ4_XS gate/upを既存の外部FP32経路で実行する。Flash-Next向けのQ8_1を使う共有演算はOrcaのgate/upから外す。[実機比較](internal/reviews/v0410/README.ja.md#orcaの468並列mtpで出力が分岐した原因) |
+| 読み込み | IQ4_XS expertは、外部演算が登録済みで、同じ層のgate/upがともにIQ4_XSかつ形状が2,048×512×256のときに受け付ける。 |
+| GPUでのexpert振り分け | Qwen4の標準Stagesのうち、Prefillで対応するWMMAを使う層でGPU上にタイル一覧を作る。IQ4_XSには空き枠を扱える外部演算の登録も必要。対応しない経路ではCPUへ件数を戻す。空き枠の -1 はQ8演算がexpert番号を読む前に除外する。 |
+| IQ4_XSのPrefill | downがQ4_Kのとき、gate/upをWMMA化してSwiGLUを融合し、FP16行をdownに渡す。expertごとの行数が16以下なら小さいタイルを使う。 |
+| 分割時の出力 | 公式の分割制御とBF16 PLE積和、独自のQ4_K丸めを併用する。標準Stagesの幅の広いPrefillではHC残差をBF16に保つ。 |
+| 生成時のFP32融合 | `4727b74e`。Qwen4-35B-A3B形状でgate/upがともにIQ4_XS、選択expert数8、非Prefillの1〜8行なら外部演算でSwiGLUまで融合する。未登録なら従来の別演算を使う。 |
+| 複数要求での重み再利用 | 同じ形状・量子化の検証を9〜64行にまとめられ、作業領域に収まる場合、同一expertの2行で重みの展開を共有する。FP32の積和順序を維持し、down投影は元の単位で実行する。[実機比較](internal/reviews/v0440/qualification.ja.md)ではMix-33Gの異なる8入力で短縮、同一入力では逆転もあった。 |
+| 並列MTP検証 | Prefillの残差とは独立に、Qwen4-35B-A3BのIQ4_XS gate/upを外部FP32経路で実行する。Flash-Next向けのQ8_1を使う共有演算はこの経路から外す。[実機比較](internal/reviews/v0410/README.ja.md#orcaの468並列mtpで出力が分岐した原因) |
+| 実機で確認した範囲 | [v0.44の基準版](internal/reviews/v0440/validation.ja.md)では、分割と並列生成をOrca Mix-33GとUnsloth UD-Q4_K_XLで確認した。IQ4_XS外部演算の実測はMix-33G。ほかのIQ4_XS配布物は未検証。 |
 | 過去の測定 | [v0.42の定例ベンチ](benchmark/reports/v042/report.ja.html)にOrca・Unslothのv0.41とv0.42の値を掲載する。 |
 
 [改修コミットと検査結果](internal/models/qwen4-35b-a3b/ORCA-INTEGRATION.ja.md) · [定例ベンチ](internal/models/qwen4-35b-a3b/benchmark-20261207/report.ja.html)

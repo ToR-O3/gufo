@@ -1,5 +1,9 @@
 # Qwen4 35B-A3B benchmarks
 
+## FP32 IQ4_XS routed verification (ToR-O3, December 25, 2026)
+
+With eight distinct 2,039-token inputs restored from cache and 128 tokens generated per request, the time to complete all eight fell by 5.62% and 6.14% on Orca Mix-33G. Repeated inputs gave mixed results. See the [individual timings and controls](../../reviews/v0440/qualification.ja.md).
+
 Gufo columns as of December 18, 2026; llama.cpp as of December 4.
 
 Gufo rows come from `gufo serve` over HTTP (`tools/bench/bench-model.py`,
