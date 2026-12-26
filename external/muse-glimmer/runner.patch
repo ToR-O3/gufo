@@ -1,0 +1,53 @@
+diff --git a/extension.json b/extension.json
+index f4fab0a..1c9759e 100644
+--- a/extension.json
++++ b/extension.json
+@@ -2,7 +2,7 @@
+   "schema": 1,
+   "name": "muse_glimmer",
+   "version": "0.6.1",
+-  "api_version": ">= 0.3.116",
++  "api_version": ">= 0.3.146",
+   "entry": "muse_glimmer_register",
+   "registration_target": "gufo_muse_glimmer",
+   "depends": [],
+diff --git a/runner.cpp b/runner.cpp
+index 9b907bc..13d751b 100644
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -174,6 +174,7 @@ public:
+     out.state_abi = kStateAbi;
+     out.max_context = engine_->options().max_context;
+     out.capabilities.incremental_prefill = true;
++    out.capabilities.phase_aware_sampling = true;
+     out.capabilities.final_token_advance_required = false;
+     out.capabilities.incremental_text_is_exact = true;
+     out.capabilities.prefix_reuse = true;
+@@ -731,7 +732,7 @@ private:
+     for (Lane& lane : lanes) {
+       const Session& session = lane.state->session();
+       const bool can_spec =
+-          lane.decode->max_tokens > 1 &&
++          engine_->has_drafter() && lane.decode->max_tokens > 1 &&
+           session.position + 1 < engine_->options().max_context &&
+           budget_rows > 0;
+       if (!can_spec)
+@@ -782,7 +783,7 @@ private:
+           }
+         }
+       }
+-      if (engine_->has_drafter() && lane.state->backoff.Draft()) {
++      if (lane.state->backoff.Draft()) {
+         drafting.push_back(&lane);
+         requests.push_back({&lane.state->session(), lane.tokens.front()});
+       }
+@@ -870,6 +871,9 @@ private:
+     if (logits.empty())
+       throw std::logic_error("muse_glimmer: no logits to sample");
+     const auto forced = ForcedToken(s, sampler);
++    // The three-token recipient header distinguishes self from answers and
++    // tools. Commit updates this stream for both AR and verified tokens.
++    sampler.SetRunnerThinking(s.stream.InThought());
+     const TokenId token =
+         forced ? *forced : static_cast<TokenId>(sampler.Sample(logits));
+     out.logprobs =

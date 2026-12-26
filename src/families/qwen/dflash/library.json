@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "name": "dflash",
-  "target": "gufo_qwen_dflash",
-  "kind": "static",
-  "purpose": "DFlash draft model loading and GPU execution for Qwen 27B.",
-  "depends": ["config", "control_tokens", "draft_vocab", "hip_common", "kernels", "text"]
-}

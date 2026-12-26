@@ -1,0 +1,129 @@
+diff --git a/tests/tiny_gguf.hpp b/tests/tiny_gguf.hpp
+index fd72b84..55780c0 100644
+--- a/tests/tiny_gguf.hpp
++++ b/tests/tiny_gguf.hpp
+@@ -168,7 +168,7 @@ protected:
+ /// A tokenizer of the 256 bytes, "ab" and the special token <|x|>, 257.
+ class TinyTokenizerGguf : public GgufFiles {
+ public:
+-  TinyTokenizerGguf() : GgufFiles(0) {
++  explicit TinyTokenizerGguf(const char* pre = "inkling2") : GgufFiles(0) {
+     std::vector<std::string> tokens;
+     std::uint32_t next = 256;
+     for (std::uint32_t b = 0; b < 256; ++b) {
+@@ -186,7 +186,7 @@ public:
+     types.push_back(3);
+     Text("general.architecture", "muse-glimmer");
+     Text("tokenizer.ggml.model", "gpt2");
+-    Text("tokenizer.ggml.pre", "inkling2");
++    Text("tokenizer.ggml.pre", pre);
+     Texts("tokenizer.ggml.tokens", tokens);
+     Texts("tokenizer.ggml.merges", {"a b"});
+     Numbers("tokenizer.ggml.token_type", types);
+diff --git a/tests/tokenizer_test.cpp b/tests/tokenizer_test.cpp
+index 5c1928d..aeebae5 100644
+--- a/tests/tokenizer_test.cpp
++++ b/tests/tokenizer_test.cpp
+@@ -1,5 +1,4 @@
+-// Mostly needs the checkpoint's tokenizer.json: set MUSE_GLIMMER_MODEL to its
+-// directory. Reported as skipped otherwise, after the tests that do not.
++// Use the checkpoint's tokenizer.json or a released GGUF for the BPE cases.
+ #include "tokenizer.hpp"
+
+ #include <chrono>
+@@ -17,6 +16,12 @@ namespace {
+
+ void TestSpecialTokens() {
+   std::string error;
++  {
++    const test::TinyTokenizerGguf other("llama4");
++    const auto reader = gufo::core::GgufReader::OpenFile(other.file, &error);
++    CHECK(reader && !Tokenizer::FromGguf(*reader, &error));
++    CHECK(error == "gguf tokenizer: unexpected Glimmer vocabulary size");
++  }
+   const test::TinyTokenizerGguf files;
+   const auto reader = gufo::core::GgufReader::OpenFile(files.file, &error);
+   CHECK(reader);
+@@ -49,9 +54,17 @@ int main() {
+   CHECK(!Tokenizer::Parse("{}", &error) && !error.empty());
+   CHECK(!Tokenizer::FromDirectory("/nonexistent", &error));
+   const char* directory = std::getenv("MUSE_GLIMMER_MODEL");
+-  if (directory == nullptr)
++  const char* file = std::getenv("MUSE_GLIMMER_GGUF");
++  if (directory == nullptr && file == nullptr)
+     return 77;
+-  const auto tokenizer = Tokenizer::FromDirectory(directory, &error);
++  std::unique_ptr<Tokenizer> tokenizer;
++  if (directory != nullptr) {
++    tokenizer = Tokenizer::FromDirectory(directory, &error);
++  } else {
++    const auto reader = gufo::core::GgufReader::OpenFile(file, &error);
++    CHECK(reader);
++    tokenizer = Tokenizer::FromGguf(*reader, &error);
++  }
+   if (!tokenizer)
+     std::fprintf(stderr, "%s\n", error.c_str());
+   CHECK(tokenizer && tokenizer->size() == 202048);
+diff --git a/tokenizer.cpp b/tokenizer.cpp
+index 1cc24b1..de8f8ff 100644
+--- a/tokenizer.cpp
++++ b/tokenizer.cpp
+@@ -1,10 +1,12 @@
+ #include "tokenizer.hpp"
+
+ #include <algorithm>
++#include <array>
+ #include <fstream>
+ #include <functional>
+ #include <gufo/ext/gguf_reader.hpp>
+ #include <gufo/ext/json.hpp>
++#include <gufo/ext/sha256.hpp>
+ #include <iterator>
+ #include <queue>
+ #include <stdexcept>
+@@ -170,8 +172,12 @@ std::unique_ptr<Tokenizer> Tokenizer::Parse(std::string_view text,
+ std::unique_ptr<Tokenizer> Tokenizer::FromGguf(const core::GgufReader& reader,
+                                                std::string* error) {
+   try {
++    const auto pre = reader.GetMetadataString("tokenizer.ggml.pre");
++    const bool alias =
++        pre == "llama4" &&
++        reader.GetMetadataString("general.architecture") == "muse-glimmer";
+     if (reader.GetMetadataString("tokenizer.ggml.model") != "gpt2" ||
+-        reader.GetMetadataString("tokenizer.ggml.pre") != "inkling2")
++        (pre != "inkling2" && !alias))
+       throw std::runtime_error("unsupported tokenizer model or pre-tokenizer");
+     const auto tokens = reader.GetMetadataStringArray("tokenizer.ggml.tokens");
+     const auto merges = reader.GetMetadataStringArray("tokenizer.ggml.merges");
+@@ -187,6 +193,31 @@ std::unique_ptr<Tokenizer> Tokenizer::FromGguf(const core::GgufReader& reader,
+     }
+     if (tokens.empty() || types.size() != tokens.size() || merges.empty())
+       throw std::runtime_error("missing tokens, token types or merges");
++    if (alias) {
++      // CHiPS JP-Agent exports the Glimmer 1.5 vocabulary under the llama4
++      // label. Only accept the verified Inkling2 BPE, never a generic llama4.
++      if (tokens.size() != 202048 || merges.size() != 439802)
++        throw std::runtime_error("unexpected Glimmer vocabulary size");
++      crypto::Sha256Hasher hash;
++      for (const auto* table : {&tokens, &merges}) {
++        for (const auto word : *table) {
++          std::array<std::uint8_t, 4> length{};
++          for (std::size_t i = 0; i < length.size(); ++i)
++            length[i] = static_cast<std::uint8_t>(word.size() >> (8 * i));
++          hash.Update(length);
++          hash.Update({reinterpret_cast<const std::uint8_t*>(word.data()),
++                       word.size()});
++        }
++      }
++      if (std::any_of(types.begin(), types.end(),
++                      [](auto t) { return t < 0 || t > 255; }))
++        throw std::runtime_error("invalid Glimmer token type");
++      hash.Update(std::vector<std::uint8_t>(types.begin(), types.end()));
++      if (hash.FinishHex() !=
++          "e4cef3a9fb26c45a32678379163222a85560d11f47805b38cf6dbbdbc61a1ba8")
++        throw std::runtime_error(
++            "unrecognized Glimmer tokenizer labeled llama4");
++    }
+     std::unique_ptr<Tokenizer> out(new Tokenizer);
+     out->bytes_.resize(tokens.size());
+     out->byte_tokens_.fill(kNone);

@@ -400,7 +400,9 @@ public:
     return model_->SupportsTextLora() ? this : nullptr;
   }
   TextLoraRegistration Register(const std::string& path) override {
-    return factors_.Track([&] { return model_->RegisterLora(path); });
+    auto reg = factors_.Track([&] { return model_->RegisterLora(path); });
+    reg.mixed_decode &= use_mtp_;
+    return reg;
   }
   TextLoraRegistration RegisterSteering(const std::string& path,
                                         TextAdapterKind kind) override {
@@ -675,17 +677,18 @@ public:
     if (qfn.position() >= max_context_) {
       return {.stop = true, .piece = {}};
     }
-    const auto logits = qfn.session().Logits();
-    if (logits.empty()) {
-      throw std::runtime_error(Named(*model_, "token selection has no logits"));
-    }
-    const auto token = static_cast<std::int32_t>(sampler.Sample(logits));
+    auto& session = qfn.session();
+    const auto token = session.Select(sampler);
+    const auto count = sampler.config().logprobs;
+    auto logprobs =
+        count ? sampling::CollectLogprobs(session.Logits(), token, count)
+              : std::nullopt;
+    session.ExpectSelection(sampler, token);
     const bool stop = EndsTurn(qfn, *model_, token);
     return {.stop = stop,
             .token = static_cast<TextRunnerToken>(token),
             .piece = stop ? std::string{} : model_->TokenText(token),
-            .logprobs = sampling::CollectLogprobs(logits, token,
-                                                  sampler.config().logprobs)};
+            .logprobs = std::move(logprobs)};
   }
 
   void Advance(TextRunnerState& state, TextRunnerToken token) const override {
@@ -812,10 +815,11 @@ public:
       TextRunnerState& state, std::size_t max_tokens,
       sampling::SamplerState& sampler,
       std::optional<std::uint32_t> plan) const {
-    // Without a drafter, a greedy constrained step still verifies the
-    // grammar's forced tokens in one pass (Session::PrepareDecode).
+    // Without a drafter, a constrained step still verifies the grammar's
+    // forced tokens in one pass (Session::PrepareDecode).
     if ((!speculative_ &&
-         !(sampler.HasConstraint() && !sampler.may_use_random_sampling())) ||
+         (!sampler.HasConstraint() || (sampler.config().thinking_temperature &&
+                                       sampler.may_use_random_sampling()))) ||
         max_tokens == 1) {
       return TextModelRunner::DecodeStep(state, max_tokens, sampler);
     }
@@ -1031,7 +1035,9 @@ public:
       return;
     sessions = std::max<std::size_t>(sessions, 1);
     const auto mode = gufo::core::SessionMode::kSpeculative;
-    const auto fit = [&](std::uint32_t rows) -> CopyRowFit {
+    const auto fit = [&](std::uint32_t frontier,
+                         std::uint32_t rows) -> CopyRowFit {
+      model_->LimitFrontierRows(frontier);
       model_->LimitCopyRows(rows);
       const std::size_t deferred = model_->DeferredScratchBytes();
       if (free_bytes <= deferred)
@@ -1043,9 +1049,11 @@ public:
     // Prefer the widest width that fits every session at full context; when
     // sessions share demand-mapped K/V, keep the widest width that shares from
     // `full_sessions` alone before falling back to one that dips into the
-    // remainder for a single full context.
-    const std::uint32_t rows = SelectCopyRows(rocm::Executor::kWideRows, fit);
-    model_->LimitCopyRows(rows);
+    // remainder for a single full context. Pinned logit rows give way first.
+    const auto rows = SelectSessionRows(rocm::Executor::kWideRows,
+                                        rocm::Executor::kMaxFrontierRows, fit);
+    model_->LimitFrontierRows(rows.frontier);
+    model_->LimitCopyRows(rows.copy);
   }
 
 private:
@@ -1203,7 +1211,7 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   if ((disk || tp) && !fingerprints(*model, use_mtp, &ids, error))
     return nullptr;
   std::string ple_fingerprint;
-  if (!options.disk_cache.directory.empty() && !ple_path.empty()) {
+  if ((disk || tp) && !ple_path.empty()) {
     auto reader = core::GgufReader::OpenFile(ple_path, error);
     if (!reader)
       return nullptr;
@@ -1211,14 +1219,10 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
       ple_fingerprint = core::GgufIdentityHex(*reader);
     } catch (const std::exception& e) {
       if (error)
-        *error =
-            std::string("PLE disk cache fingerprinting failed: ") + e.what();
+        *error = std::string("PLE model identity failed: ") + e.what();
       return nullptr;
     }
   }
-  return CreateQwen4expTextRunner(
-      std::move(model), max_context, options.speculative, ids.model, ids.draft,
-      ids.model_scheme, ids.draft_scheme, std::move(ple_fingerprint));
   // Cached states hold the drafter's context window, which its weights
   // encode: a DFlash2 disk cache is keyed by the drafter artifact too.
   if ((disk || tp) && use_dflash && ids.draft.empty()) {
@@ -1244,6 +1248,8 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
     const auto* encoder = model->VisionEncoder().get();
     tp_identity = "model=" + ids.model + " draft=" + ids.draft +
                   " vision=" + (encoder != nullptr ? encoder->identity() : "");
+    if (!ple_fingerprint.empty())
+      tp_identity += " ple=" + ple_fingerprint;
   }
   {
     // The n-gram table may take host memory only beyond the free floor and
@@ -1271,7 +1277,8 @@ std::shared_ptr<ext::TextModelRunner> CreateRunner(
   auto runner = std::make_shared<Qwen4expTextRunner>(
       std::move(model), max_context, use_mtp,
       options.speculative.max_draft_tokens, runner_ids.model, runner_ids.draft,
-      runner_ids.model_scheme, runner_ids.draft_scheme);
+      runner_ids.model_scheme, runner_ids.draft_scheme,
+      std::move(ple_fingerprint));
   runner->FitCopyRows(options.session_count);
   runner->SetTpModelIdentity(std::move(tp_identity));
   return runner;
@@ -1332,16 +1339,12 @@ std::shared_ptr<ext::TextModelRunner> CreateGgufRunner(
       const std::string seed = *model_fingerprint + ":mtp";
       *draft_fingerprint = crypto::Sha256Hex(
           {reinterpret_cast<const std::uint8_t*>(seed.data()), seed.size()});
-    } else if ((use_mtp || options.speculative.backend ==
-                               ext::TextSpeculativeBackend::kDFlash) &&
-               draft_fingerprint->empty()) {
+    } else if (use_mtp && draft_fingerprint->empty()) {
       std::string mtp_error;
-      auto mtp_reader = core::GgufReader::OpenFile(
-          use_mtp ? gguf_mtp_path : options.speculative.draft_model_path,
-          &mtp_error);
+      auto mtp_reader = core::GgufReader::OpenFile(gguf_mtp_path, &mtp_error);
       if (!mtp_reader) {
         if (fingerprint_error)
-          *fingerprint_error = "Failed to open draft model: " + mtp_error;
+          *fingerprint_error = "Failed to open MTP model: " + mtp_error;
         return false;
       }
       try {

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "src/families/qwen/config/hadamard_metadata.hpp"
+#include "src/families/qwen/qwen4exp_model/gguf_trunk.hpp"
 
 namespace gufo::models::qwen4exp {
 namespace {
@@ -326,6 +327,12 @@ bool HadamardFoldedOrUnreadable(const std::string& path, bool& unreadable) {
 
 std::optional<ModelWeights> ModelWeights::Bind(const core::GgufReader& reader,
                                                std::string* error_msg) {
+  return BindGgufTrunk(reader, false, error_msg);
+}
+
+std::optional<ModelWeights> BindGgufTrunk(const core::GgufReader& reader,
+                                          bool external_ple,
+                                          std::string* error_msg) {
   auto config = Config::FromGguf(reader, true, error_msg);
   if (!config.has_value()) {
     return std::nullopt;
@@ -364,7 +371,12 @@ std::optional<ModelWeights> ModelWeights::Bind(const core::GgufReader& reader,
     const std::uint64_t rows = info != nullptr && info->dimensions.size() == 2
                                    ? info->dimensions[1]
                                    : 0;
-    if (rows < c.ple_rows) {
+    if (!info && c.MatchGeometry() == kQwen4_35B_A3BGeometry) {
+      if (!external_ple)
+        b.Fail(
+            "missing per_layer_token_embd.weight; pass --ple-model "
+            "with the external PLE GGUF");
+    } else if (rows < c.ple_rows) {
       b.Fail("per_layer_token_embd.weight is missing or too short");
     } else {
       w.ple_table =

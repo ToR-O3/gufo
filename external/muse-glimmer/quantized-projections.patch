@@ -1,0 +1,195 @@
+diff --git a/hip/executor.cpp b/hip/executor.cpp
+index 2195a5f..db2aad7 100644
+--- a/hip/executor.cpp
++++ b/hip/executor.cpp
+@@ -19,6 +19,12 @@ constexpr std::uint32_t RoundUp(std::uint32_t value, std::uint32_t unit) {
+   return (value + unit - 1) / unit * unit;
+ }
+
++// GGUF projections consume either FP32 rows or the prequantized Q8 view.
++bool AttentionUsesOnlyQ8(const DeviceLayer& w) {
++  return ReadsQ8(w.gq.kind) && ReadsQ8(w.gk.kind) && ReadsQ8(w.gv.kind) &&
++         ReadsQ8(w.gattn_gate.kind);
++}
++
+ }  // namespace
+
+ KvCache::~KvCache() {
+@@ -212,7 +218,7 @@ void Executor::LayerGguf(std::span<const Run> runs, std::uint32_t index,
+   const Config& c = model_.config;
+   const DeviceLayer& w = model_.layers[index];
+   const bool sliding = c.IsSliding(index);
+-  // xn_ and q8_act_ hold the normalized attention input.
++  // q8_act_ and, when needed, xn_ hold the normalized attention input.
+   ProjectGgml({{w.gq, q_}, {w.gk, k_}, {w.gv, v_}, {w.gattn_gate, attn_gate_}},
+               xn_, rows, stream_, &q8_act_);
+   std::size_t row = 0;
+@@ -261,12 +267,18 @@ void Executor::LayerGguf(std::span<const Run> runs, std::uint32_t index,
+                    .cols = c.hidden_size,
+                    .out_float = xn_,
+                    .out_q8 = q8_act_};
++  if (ReadsQ8(w.gffn_gate.kind) && ReadsQ8(w.gffn_up.kind))
++    norm.out_float = nullptr;
+   AddNormQuantize(norm, stream_);
+   ProjectGgml({{w.gffn_gate, gate_}, {w.gffn_up, up_}}, xn_, rows, stream_,
+               &q8_act_);
+   SwiGluQ8(gate_, up_, ReadsQ8(w.gffn_down.kind) ? nullptr : gate_, q8_act_,
+            rows, c.ffn_size, stream_);
+   ProjectGgml(w.gffn_down, gate_, hidden_, rows, stream_, &q8_act_);
++  const bool q8_only = index + 1 < c.num_layers
++                           ? AttentionUsesOnlyQ8(model_.layers[index + 1])
++                           : ReadsQ8(model_.glm_head.kind);
++  norm.out_float = q8_only ? nullptr : xn_;
+   norm.add_gain = w.post_ffn_norm;
+   norm.gain = index + 1 < c.num_layers ? model_.layers[index + 1].attn_norm
+                                        : model_.output_norm;
+@@ -492,18 +504,21 @@ bool Executor::Forward(std::span<const Run> runs,
+     }
+     first += run.rows;
+   }
+-  AddNormQuantize({.x = x_,
+-                   .add = nullptr,
+-                   .add_gain = nullptr,
+-                   .add_eps = 0.0F,
+-                   .gain = model_.layers[0].attn_norm,
+-                   .eps = c.rms_eps,
+-                   .out = act_,
+-                   .rows = rows,
+-                   .cols = c.hidden_size,
+-                   .out_float = c.qat_rounding ? nullptr : xn_,
+-                   .out_q8 = c.qat_rounding ? Q8Activations{} : q8_act_},
+-                  stream_);
++  AddNormQuantize(
++      {.x = x_,
++       .add = nullptr,
++       .add_gain = nullptr,
++       .add_eps = 0.0F,
++       .gain = model_.layers[0].attn_norm,
++       .eps = c.rms_eps,
++       .out = act_,
++       .rows = rows,
++       .cols = c.hidden_size,
++       .out_float = c.qat_rounding || AttentionUsesOnlyQ8(model_.layers[0])
++                        ? nullptr
++                        : xn_,
++       .out_q8 = c.qat_rounding ? Q8Activations{} : q8_act_},
++      stream_);
+   for (std::uint32_t i = 0; i < c.num_layers; ++i) {
+     Layer(runs, i, rows);
+     if (draft_ != nullptr)
+@@ -533,7 +548,7 @@ void Executor::Logits(std::uint32_t first_row, std::uint32_t rows) {
+     return;
+   const std::size_t skip = first_row;
+   if (!c.qat_rounding) {
+-    // xn_ and q8_act_ hold the normalized output rows.
++    // q8_act_ and, when needed, xn_ hold the normalized output rows.
+     const Q8Activations q8_slice{
+         .codes = q8_act_.codes + skip * (c.hidden_size / 4),
+         .scales = q8_act_.scales + skip * (c.hidden_size / 32),
+diff --git a/hip/ggml_gemv.hip.cpp b/hip/ggml_gemv.hip.cpp
+index f329b50..be4b0df 100644
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -788,6 +788,9 @@ __global__ void __launch_bounds__(kThreads)
+       const uint4 qw1 = now[kQsVec + grp64 * 2 + 1];
+ #pragma unroll
+       for (std::uint32_t qh_half = 0; qh_half < 2; ++qh_half) {
++        // Keep the next LDS fragment out of the live Q5_K operand set.
++        if constexpr (kQ5K)
++          __builtin_amdgcn_sched_barrier(0);
+         const std::uint32_t sb = grp64 * 2 + qh_half;
+         const std::uint32_t sh = qh_half * 4;
+         std::uint32_t a0x = (qw0.x >> sh) & 0x0F0F0F0FU;
+@@ -1542,7 +1545,9 @@ __global__ void __launch_bounds__(kThreads)
+     __builtin_amdgcn_wave_barrier();
+
+     const std::uint32_t st = g & 1U;
+-#pragma unroll
++    // Both halves in flight spill registers for two token tiles.
++    constexpr int kUnroll = kTiles == 2 ? 1 : 2;
++#pragma unroll kUnroll
+     for (std::uint32_t n = 0; n < 2; ++n) {
+       const Q6kHalfRaw now = h_next;
+       if (n == 0)
+@@ -1829,12 +1834,18 @@ void RunParts(const GgmlParts& parts, std::uint32_t total_blocks,
+               <<<total_blocks, kThreads, 0, stream>>>(parts, xq, cols, rows);
+         });
+       } else {
+-        LaunchBlocks(
+-            rows, [&]<bool kPartial>(std::uint32_t first, std::uint32_t count) {
+-              const dim3 grid(total_blocks, count);
+-              GemmQ6KInt8Kernel<kPartial>
+-                  <<<grid, kThreads, 0, stream>>>(parts, xq, cols, rows, first);
+-            });
++        LaunchBlocks(rows, [&]<bool kPartial>(std::uint32_t first,
++                                              std::uint32_t count) {
++          const dim3 grid(total_blocks, count);
++          // When all eight 16-row tiles have data, no tile can be
++          // skipped. The full kernel also guards row loads and stores.
++          if (kPartial && rows % 128 <= 128 - 16)
++            GemmQ6KInt8Kernel<true>
++                <<<grid, kThreads, 0, stream>>>(parts, xq, cols, rows, first);
++          else
++            GemmQ6KInt8Kernel<false>
++                <<<grid, kThreads, 0, stream>>>(parts, xq, cols, rows, first);
++        });
+       }
+     }
+     CheckLaunch("ProjectGgml");
+diff --git a/hip/layers.hip.cpp b/hip/layers.hip.cpp
+index 26b3b24..2811abe 100644
+--- a/hip/layers.hip.cpp
++++ b/hip/layers.hip.cpp
+@@ -118,17 +118,19 @@ __global__ void __launch_bounds__(kThreads) AddNormKernel(AddNormArgs a) {
+       top = fmaxf(top, fabsf(value[n][i]));
+     }
+   }
+-  if (a.out_float != nullptr) {
+-    float* out = a.out_float + std::size_t{row} * a.cols;
++  if (a.out_float != nullptr || a.out_q8.codes != nullptr) {
+     const bool write_q8 = a.out_q8.codes != nullptr;
+     const std::uint32_t sbs_per_row = a.cols / 32;
+ #pragma unroll
+     for (std::uint32_t n = 0; n < kGroupsPerWave; ++n) {
+       const std::uint32_t g = wave + n * kWaves;
+       if (g < groups) {
++        if (a.out_float != nullptr) {
++          float* out = a.out_float + std::size_t{row} * a.cols;
+ #pragma unroll
+-        for (std::uint32_t i = 0; i < 8; ++i)
+-          out[column(g, i)] = value[n][i];
++          for (std::uint32_t i = 0; i < 8; ++i)
++            out[column(g, i)] = value[n][i];
++        }
+         if (write_q8) {
+           float sb_top = 0.0F;
+ #pragma unroll
+diff --git a/hip/layers.hpp b/hip/layers.hpp
+index 6b40f4b..ce300e7 100644
+--- a/hip/layers.hpp
++++ b/hip/layers.hpp
+@@ -46,8 +46,8 @@ struct AddNormArgs {
+   /// When non-null, the normalized rows [rows][cols] go here as FP32 and
+   /// `out` is not written.
+   float* out_float{nullptr};
+-  /// When non-null alongside `out_float`, also writes per-32-element Q8_1
+-  /// activations in the same pass.
++  /// When codes are non-null, write per-32-element Q8_1 activations.
++  /// FP32 output is optional in this mode. `out` is not written.
+   Q8Activations out_q8{};
+ };
+ void AddNormQuantize(const AddNormArgs& args, hipStream_t stream);
+diff --git a/tests/gguf_gpu_test.cpp b/tests/gguf_gpu_test.cpp
+index da24074..4219313 100644
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -271,7 +271,8 @@ void TestProjections() {
+                       batch16.size() * sizeof(float)) == 0);
+     // As do those of two narrow tiles and of two such passes, the last tile
+     // partly filled.
+-    for (const std::uint32_t count : {27U, 61U}) {
++    for (const std::uint32_t count :
++         {27U, 61U, 65U, 112U, 113U, 127U, 128U, 129U}) {
+       CHECK(count <= kPrefill);
+       std::vector<float> some(std::size_t{count} * kRows);
+       rocm::ProjectGgml(w, x_dev, y_dev, count, stream);

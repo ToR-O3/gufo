@@ -76,3 +76,4 @@ gufo diagnose --section rdma
 The `rdma` check must pass and list the link's device as `active` with RoCE v2
 GIDs. Note the device name and the GID index of the link's address; the pair
 needs both.
+

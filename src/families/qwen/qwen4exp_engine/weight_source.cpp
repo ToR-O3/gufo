@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "src/families/qwen/qwen4exp_model/config.hpp"
+#include "src/families/qwen/qwen4exp_model/gguf_trunk.hpp"
 #include "src/families/qwen/qwen4exp_model/model_traits.hpp"
 #include "src/families/qwen/qwen4exp_model/ngram.hpp"
 #include "src/families/qwen/qwen4exp_model/rope_scaling.hpp"
@@ -49,7 +50,8 @@ public:
   }
 
   bool BindTrunk(ModelWeights* weights, std::string* error) override {
-    auto bound = ModelWeights::Bind(*reader_, error);
+    auto bound = models::qwen4exp::BindGgufTrunk(
+        *reader_, !ple_model_path_.empty(), error);
     if (!bound)
       return false;
     *weights = std::move(*bound);

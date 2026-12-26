@@ -1,16 +1,19 @@
 --- a/src/families/qwen/qwen4exp_engine/engine.cpp
 +++ b/src/families/qwen/qwen4exp_engine/engine.cpp
-@@ -3,4 +3,7 @@
+@@ -3,5 +3,8 @@
  #include <algorithm>
  #include <array>
 +#include <bit>
+ #include <chrono>
 +#include <cstdio>
 +#include <gufo/ext/sha256.hpp>
- #include <chrono>
  #include <cmath>
-@@ -1884,4 +1887,14 @@
+ #include <gufo/ext/experimental/device_lora.hpp>
+@@ -1949,4 +1952,16 @@
    }
-   const auto anchor = static_cast<std::int32_t>(sampler.Sample(logits_));
+   const auto anchor = *selected;
++  if (!CompleteLogits(error_msg))
++    return false;
 +  // Test-only. The prompt hash joins distinct concurrent requests to solo runs.
 +  const auto trace_hash = [](const auto& v) {
 +    return gufo::crypto::Sha256Hex(
@@ -23,17 +26,21 @@
 +               trace_hash(tokens_).c_str());
    auto anchor_logprobs =
        sampling::CollectLogprobs(logits_, anchor, sampler.config().logprobs);
-@@ -2273,4 +2286,18 @@
+@@ -2435,4 +2450,22 @@
            std::span<const float>(raw).subspan((keep - 1) * vocab, vocab),
            *stop_token, sampler.config().logprobs);
 +  }
 +  // Observe all proposed tokens, including the first rejected position.
 +  if (k > 1) {
 +    std::vector<float> trace_rows(std::size_t{k - 1} * vocab);
-+    if (!exec.ReadVerificationRows(0, trace_rows, error_msg))
++    if (!screened && !exec.ReadVerificationRows(0, trace_rows, error_msg))
 +      return false;
 +    for (std::uint32_t i = 1; i < k; ++i) {
-+      const auto* row = trace_rows.data() + std::size_t{i - 1} * vocab;
++      auto slice = std::span(trace_rows).subspan(std::size_t{i - 1} * vocab, vocab);
++      if (screened && !exec.FullHeadRow(*session_, pending.screened_pass,
++                                        i - 1, slice, error_msg))
++        return false;
++      const auto* row = slice.data();
 +      const auto digest = gufo::crypto::Sha256Hex(
 +          {reinterpret_cast<const std::uint8_t*>(row), vocab * sizeof(float)});
 +      std::fprintf(stderr, "QREG V %p %u %d %08x %s %d\n",

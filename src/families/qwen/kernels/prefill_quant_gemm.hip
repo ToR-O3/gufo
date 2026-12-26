@@ -1760,8 +1760,8 @@ void LaunchGroupedQuantGEMMFp32(core::GgmlType type, const void* w,
       // Keep the existing eight-row Q6_K dot products and two output rows
       // per wave. A grid dimension replaces repeated host launches.
       SmallBatchKQuantExactFp32GEMMKernel<16, 8, 2, core::GgmlType::kQ6_K, 1,
-                                          12, 1, false, 8, 32, 32, false,
-                                          false, false, true>
+                                          12, 1, false, 8, 32, 32, false, false,
+                                          false, true>
           <<<dim3((m + 31) / 32, groups), 512, 0, stream>>>(w, x, y, m, k);
     } else if (iq4 && m == 320 && k == 10240) {
       // HC down reuses each staged input across four output rows. Finish one
