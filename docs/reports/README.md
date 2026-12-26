@@ -6,7 +6,7 @@ Gufo forkの測定・改修・調査記録を収録しています。各資料�
 
 ## バージョン別
 
-- [v0.45](v0.45/README.md) — [定例ベンチと追加3構成](v0.45/benchmarks/v0450-review-20261226/report.ja.html) · [取り込みと検査](../internal/reviews/v0450/README.ja.md) · [Qwen4とGlimmerの最適化](../internal/reviews/v0450/optimization.ja.md)
+- [v0.45](v0.45/README.md) — [定例ベンチと追加4構成](v0.45/benchmarks/v0450-review-20261226/report.ja.html) · [取り込みと検査](../internal/reviews/v0450/README.ja.md) · [Qwen4とGlimmerの最適化](../internal/reviews/v0450/optimization.ja.md)
 - [v0.44](v0.44/README.md) — [定例ベンチ](v0.44/benchmarks/v0440-review-20261225/report.ja.html) · [取り込みと検査](../internal/reviews/v0440/README.ja.md)
 - [v0.42](v0.42/README.md) — [Flash-Next・Qwen4 定例ベンチ](v0.42/benchmarks/v0420-review-20261217/report.ja.html)
 - [v0.41](v0.41/README.md)

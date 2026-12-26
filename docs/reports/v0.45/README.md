@@ -3,9 +3,9 @@
 [全バージョン一覧](../README.md)
 
 - [統合・検証記録](../../internal/reviews/v0450/README.ja.md)
-- [定例ベンチ・v0.44との比較と追加3構成](benchmarks/v0450-review-20261226/README.md) · [全比較表（HTML）](benchmarks/v0450-review-20261226/report.ja.html)
+- [定例ベンチ・v0.44との比較と追加4構成](benchmarks/v0450-review-20261226/README.md) · [全比較表（HTML）](benchmarks/v0450-review-20261226/report.ja.html)
 
-2026年12月26日、定例4構成に自作Qwen4＋外部Q8_0 EngramとGlimmer 1.5のUnsloth版・CHiPS版を加え、計7構成を各3回測定しました。Unsloth Qwen4の単独MTPは反復文12Kで規定長に届かず、この条件を速度集計から除外しました。
+2026年12月26日、定例4構成に自作Qwen4 LangFix＋外部Engram Q8_0（MTP・DFlash2）とGlimmer 1.5のUnsloth版・CHiPS版を加え、計8構成を各3回測定しました。Unsloth Qwen4の単独MTPは反復文12Kで規定長に届かず、この条件を速度集計から除外しました。
 
 - [3回の測定値と出力照合](benchmarks/v0450-review-20261226/summary.json)
 - [ビルドと比較元](benchmarks/v0450-review-20261226/source-provenance.json)

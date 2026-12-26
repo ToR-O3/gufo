@@ -37,17 +37,18 @@ details pre{max-height:32em;overflow:auto}
 </head>
 <body><main>
 <h1>Gufo v0.44・v0.45 定例ベンチマーク</h1>
-<p><b>緑の列が今回測定したv0.45</b>です。標準背景はv0.44の保存値と右端の公開参考値です。v0.45では自作Qwen4を1構成、Glimmer 1.5を2構成追加しました。</p>
-<p>Flash-Nextは内蔵PLEに共有MTP Q8_0またはDFlash2 Q8_0、Qwen4は内蔵MTP、Glimmer 1.5はDFlash2 Q4_K_Mを使用しました。ARは投機生成を無効にした対照です。Flash-NextのARは重複を避け、MTP構成で測った値を掲載しています。</p>
+<p><b>緑の列が今回測定したv0.45</b>です。標準背景はv0.44の保存値と右端の公開参考値です。v0.45では自作Qwen4とGlimmer 1.5を各2構成追加しました。</p>
+<p>自作Qwen4はLangFix Q4_K_XLと外部Engram Q8_0を共通にし、内蔵MTPとDFlash2 Q4_K_Mを横に並べました。Orca・UnslothのQwen4は内蔵MTP、Flash-Nextは内蔵PLEに共有MTP Q8_0またはDFlash2 Q8_0、Glimmer 1.5はDFlash2 Q4_K_Mを使用しました。ARは投機生成を無効にした対照です。Flash-Nextと自作Qwen4のAR欄にはMTP測定時の対照を載せ、DFlash2の出力照合には各試験で別に測ったARを使いました。</p>
 <p>2026年12月26日測定。Gufo v0.45.0（f621245d）、AMD Strix Halo（Radeon 8060S、gfx1151）・WSL AlmaLinux-10・Docker・ROCm 10.1。通常の速度比較は温度0、思考オフ、seed 1。思考0.93 → 回答0.60の計測は独立した表にまとめました。</p>
 <p>主値は各3回の中央値、小字は全有効値の平均 ± 標本標準偏差です。修正Zスコアの絶対値が3.5を超え、中央値との差も10%を超える値が1つのときだけ主値から除外します。各セルにポインターを合わせると個別値と除外理由を確認できます。※ は有効値3回未満、「出力差」は単独ARとの不一致、— は値なしです。</p>
 <h2>今回の結果</h2>
-<p>投機生成の通常文について、履歴なしの単独と8並列を比較します。数値はv0.44 → v0.45、単位はtok/sです。追加3構成はv0.45の測定値です。</p><ul>
+<p>投機生成の通常文について、履歴なしの単独と8並列を比較します。数値はv0.44 → v0.45、単位はtok/sです。追加4構成はv0.45の測定値です。</p><ul>
 <li><strong>Flash-Next 内蔵PLE＋MTP</strong>　単独Prefill 1,166.7 → 1,162.1（-0.4%）、Decode 39.7 → 40.1（+1.1%）。8並列の全体速度は122.5 → 122.3（-0.1%）。4・6・8並列では単独ARと54/54件一致しました。</li>
 <li><strong>Flash-Next 内蔵PLE＋DFlash2</strong>　単独Prefill 1,172.2 → 1,098.4（-6.3%）、Decode 41.9 → 45.9（+9.7%）。8並列の全体速度は121.5 → 122.8（+1.1%）。4・6・8並列では単独ARと54/54件一致しました。</li>
 <li><strong>Qwen4 Orca Mix-33G</strong>　単独Prefill 2,010.7 → 2,781.4（+38.3%）、Decode 65.7 → 89.1（+35.7%）。8並列の全体速度は178.6 → 190.4（+6.6%）。4・6・8並列では単独ARと54/54件一致しました。</li>
 <li><strong>Qwen4 Unsloth UD-Q4_K_XL</strong>　単独Prefill 2,254.6 → 2,895.2（+28.4%）、Decode 72.1 → 89.7（+24.4%）。8並列の全体速度は192.8 → 217.5（+12.8%）。4・6・8並列では単独ARと54/54件一致しました。</li>
-<li><strong>Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0</strong>　単独Prefill 2,538.1、Decode 83.9。8並列の全体速度は211.1。4・6・8並列では単独ARと54/54件一致しました。</li>
+<li><strong>Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP</strong>　単独Prefill 2,538.1、Decode 83.9。8並列の全体速度は211.1。4・6・8並列では単独ARと54/54件一致しました。</li>
+<li><strong>Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2</strong>　単独Prefill 2,723.6、Decode 78.2。8並列の全体速度は180.8。4・6・8並列では単独ARと54/54件一致しました。</li>
 <li><strong>Glimmer 1.5 Unsloth UD-Q4_K_XL</strong>　単独Prefill 449.0、Decode 27.2。8並列の全体速度は111.7。4・6・8並列では単独ARと54/54件一致しました。</li>
 <li><strong>Glimmer 1.5 CHiPS JP-Agent Q4_K_M</strong>　単独Prefill 437.3、Decode 25.4。8並列の全体速度は105.2。4・6・8並列では単独ARと54/54件一致しました。</li>
 </ul>
@@ -56,6 +57,7 @@ details pre{max-height:32em;overflow:auto}
 <p>自作Qwen4の8Kでは、初回の通常文がARとMTPともに68トークンで停止し、入力長も許容範囲を外れました。手順どおり再校正し、各3回の有効な応答を取得しました。</p>
 <p>Glimmer 1.5では拡張の手順に合わせて、履歴を使う追加入力の予算に136トークンを戻し、並列測定の準備前には共通入力を一度読み込みました。Unslothで補正前に実行した継続要求は集計に含めていません。</p>
 <p>CHiPSの通常文でWindowsとWSLのメモリ観測が約101秒間途切れました。その間もDockerでの速度測定は続きました。</p>
+<p>自作Qwen4の通常文は、履歴なしの単独DecodeでMTPが83.92、DFlash2が78.19 tok/s、8並列の全体速度でMTPが211.05、DFlash2が180.80 tok/sでした。反復文の8並列はMTPが372.89、DFlash2が378.42 tok/sでした。</p>
 <p>右端の公開参考値は測定条件が異なります。手元のFlash-NextはUD-IQ4_XS、公式はUD-Q4_K_XLです。公式のFlash-NextはGorgon Haloの8065S（f1e62536）で測定され、Strix Halo欄にも同じ値が転記されています。公式のDFlash2ドラフトはQ4_K_Mです。</p>
 <p>公式Qwen4は8060S（33cb475f）のAR・DFlash2です。全体スループットは内蔵MTPの別試験（21問・384トークン生成）を参照しました。Glimmer 1.5の拡張v0.6.1の公開値はGufo v0.44.0、8060S、Unsloth版で各1回です。Glimmerの入力テンプレートでは双方とも日付を2026年12月23日に固定しました。ARの候補探索は公開値で有効、手元で無効です。CHiPS版の公開値はありません。</p>
 <h2>単独利用</h2><p>指定した履歴に約2,048トークンを追加し、128トークン生成します。TTFTはHTTP要求開始から最初のトークンまでの時間です。</p>
@@ -430,7 +432,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="3" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -456,6 +459,9 @@ details pre{max-height:32em;overflow:auto}
 <th scope="col" class="group-start">Prefill<br>(tok/s)</th>
 <th scope="col" class="">TTFT<br>(秒)</th>
 <th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
 <th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
 <th scope="col" class="current">TTFT<br>(秒)</th>
 <th scope="col" class="current">Decode<br>(tok/s)</th>
@@ -510,6 +516,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,514.67 ／ 2回目 2,569.13 ／ 3回目 2,538.14 ｜ 範囲 2,514.67 ～ 2,569.13">2,538.14</span><small class="muted">2,540.65 ± 27.32</small></td>
 <td class="current"><span title="1回目 0.823 ／ 2回目 0.804 ／ 3回目 0.821 ｜ 範囲 0.804 ～ 0.823">0.821</span><small class="muted">0.816 ± 0.010</small></td>
 <td class="current"><span title="1回目 83.92 ／ 2回目 89.37 ／ 3回目 82.15 ｜ 範囲 82.15 ～ 89.37">83.92</span><small class="muted">85.14 ± 3.77</small></td>
+<td class="group-start current"><span title="1回目 2,723.57 ／ 2回目 2,754.53 ／ 3回目 2,713.88 ｜ 範囲 2,713.88 ～ 2,754.53">2,723.57</span><small class="muted">2,730.66 ± 21.23</small></td>
+<td class="current"><span title="1回目 0.760 ／ 2回目 0.750 ／ 3回目 0.772 ｜ 範囲 0.750 ～ 0.772">0.760</span><small class="muted">0.760 ± 0.011</small></td>
+<td class="current"><span title="1回目 78.19 ／ 2回目 84.08 ／ 3回目 77.78 ｜ 範囲 77.78 ～ 84.08">78.19</span><small class="muted">80.02 ± 3.52</small></td>
 <td class="group-start current"><span title="1回目 453.67 ／ 2回目 449.01 ／ 3回目 445.79 ｜ 範囲 445.79 ～ 453.67">449.01</span><small class="muted">449.49 ± 3.96</small></td>
 <td class="current"><span title="1回目 4.515 ／ 2回目 4.555 ／ 3回目 4.626 ｜ 範囲 4.515 ～ 4.626">4.555</span><small class="muted">4.565 ± 0.056</small></td>
 <td class="current"><span title="1回目 29.55 ／ 2回目 21.96 ／ 3回目 27.17 ｜ 範囲 21.96 ～ 29.55">27.17</span><small class="muted">26.23 ± 3.88</small></td>
@@ -554,6 +563,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,600.98 ／ 2回目 2,558.75 ／ 3回目 2,630.80 ｜ 範囲 2,558.75 ～ 2,630.80">2,600.98</span><small class="muted">2,596.84 ± 36.20</small></td>
 <td class="current"><span title="1回目 0.787 ／ 2回目 0.825 ／ 3回目 0.795 ｜ 範囲 0.787 ～ 0.825">0.795</span><small class="muted">0.803 ± 0.020</small></td>
 <td class="current"><span title="1回目 103.25 ／ 2回目 100.19 ／ 3回目 83.13 ｜ 範囲 83.13 ～ 103.25 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">101.72</span><small class="muted">95.53 ± 10.84</small></td>
+<td class="group-start current"><span title="1回目 2,793.63 ／ 2回目 2,803.75 ／ 3回目 2,813.17 ｜ 範囲 2,793.63 ～ 2,813.17">2,803.75</span><small class="muted">2,803.52 ± 9.77</small></td>
+<td class="current"><span title="1回目 0.736 ／ 2回目 0.752 ／ 3回目 0.745 ｜ 範囲 0.736 ～ 0.752">0.745</span><small class="muted">0.744 ± 0.008</small></td>
+<td class="current"><span title="1回目 100.91 ／ 2回目 104.85 ／ 3回目 84.42 ｜ 範囲 84.42 ～ 104.85">100.91</span><small class="muted">96.73 ± 10.84</small></td>
 <td class="group-start current"><span title="1回目 426.06 ／ 2回目 419.36 ／ 3回目 418.56 ｜ 範囲 418.56 ～ 426.06">419.36</span><small class="muted">421.32 ± 4.12</small></td>
 <td class="current"><span title="1回目 4.782 ／ 2回目 4.837 ／ 3回目 4.835 ｜ 範囲 4.782 ～ 4.837">4.835</span><small class="muted">4.818 ± 0.031</small></td>
 <td class="current"><span title="1回目 27.81 ／ 2回目 26.26 ／ 3回目 28.06 ｜ 範囲 26.26 ～ 28.06">27.81</span><small class="muted">27.38 ± 0.98</small></td>
@@ -598,6 +610,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,093.41 ／ 2回目 2,729.41 ／ 3回目 2,691.67 ｜ 範囲 2,093.41 ～ 2,729.41 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">2,710.54</span><small class="muted">2,504.83 ± 356.80</small></td>
 <td class="current"><span title="1回目 0.982 ／ 2回目 0.761 ／ 3回目 0.766 ｜ 範囲 0.761 ～ 0.982 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.763</span><small class="muted">0.836 ± 0.126</small></td>
 <td class="current"><span title="1回目 122.85 ／ 2回目 130.84 ／ 3回目 96.87 ｜ 範囲 96.87 ～ 130.84">122.85</span><small class="muted">116.85 ± 17.76</small></td>
+<td class="group-start current"><span title="1回目 2,499.07 ／ 2回目 2,538.51 ／ 3回目 2,422.97 ｜ 範囲 2,422.97 ～ 2,538.51">2,499.07</span><small class="muted">2,486.85 ± 58.73</small></td>
+<td class="current"><span title="1回目 0.831 ／ 2回目 0.820 ／ 3回目 0.854 ｜ 範囲 0.820 ～ 0.854">0.831</span><small class="muted">0.835 ± 0.017</small></td>
+<td class="current"><span title="1回目 101.63 ／ 2回目 112.21 ／ 3回目 96.26 ｜ 範囲 96.26 ～ 112.21">101.63</span><small class="muted">103.37 ± 8.11</small></td>
 <td class="group-start current"><span title="1回目 412.08 ／ 2回目 415.02 ／ 3回目 412.75 ｜ 範囲 412.08 ～ 415.02">412.75</span><small class="muted">413.28 ± 1.54</small></td>
 <td class="current"><span title="1回目 4.922 ／ 2回目 4.935 ／ 3回目 4.933 ｜ 範囲 4.922 ～ 4.935">4.933</span><small class="muted">4.930 ± 0.007</small></td>
 <td class="current"><span title="1回目 24.98 ／ 2回目 24.55 ／ 3回目 24.08 ｜ 範囲 24.08 ～ 24.98">24.55</span><small class="muted">24.54 ± 0.45</small></td>
@@ -642,6 +657,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,419.98 ／ 2回目 2,381.47 ／ 3回目 2,359.01 ｜ 範囲 2,359.01 ～ 2,419.98">2,381.47</span><small class="muted">2,386.82 ± 30.83</small></td>
 <td class="current"><span title="1回目 0.896 ／ 2回目 1.258 ／ 3回目 0.878 ｜ 範囲 0.878 ～ 1.258 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 2回目">0.887</span><small class="muted">1.011 ± 0.214</small></td>
 <td class="current"><span title="1回目 82.84 ／ 2回目 99.41 ／ 3回目 99.49 ｜ 範囲 82.84 ～ 99.49 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">99.45</span><small class="muted">93.91 ± 9.59</small></td>
+<td class="group-start current"><span title="1回目 2,594.64 ／ 2回目 2,427.74 ／ 3回目 2,472.18 ｜ 範囲 2,427.74 ～ 2,594.64">2,472.18</span><small class="muted">2,498.19 ± 86.44</small></td>
+<td class="current"><span title="1回目 0.802 ／ 2回目 0.855 ／ 3回目 0.841 ｜ 範囲 0.802 ～ 0.855">0.841</span><small class="muted">0.832 ± 0.027</small></td>
+<td class="current"><span title="1回目 68.58 ／ 2回目 84.33 ／ 3回目 89.40 ｜ 範囲 68.58 ～ 89.40">84.33</span><small class="muted">80.77 ± 10.86</small></td>
 <td class="group-start current"><span title="1回目 407.35 ／ 2回目 406.81 ／ 3回目 408.02 ｜ 範囲 406.81 ～ 408.02">407.35</span><small class="muted">407.39 ± 0.61</small></td>
 <td class="current"><span title="1回目 5.006 ／ 2回目 5.002 ／ 3回目 4.990 ｜ 範囲 4.990 ～ 5.006">5.002</span><small class="muted">4.999 ± 0.008</small></td>
 <td class="current"><span title="1回目 25.40 ／ 2回目 24.15 ／ 3回目 26.98 ｜ 範囲 24.15 ～ 26.98">25.40</span><small class="muted">25.51 ± 1.42</small></td>
@@ -686,6 +704,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,764.96 ／ 2回目 2,626.42 ／ 3回目 2,668.18 ｜ 範囲 1,764.96 ～ 2,668.18 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">2,647.30</span><small class="muted">2,353.19 ± 509.85</small></td>
 <td class="current"><span title="1回目 1.168 ／ 2回目 0.790 ／ 3回目 0.777 ｜ 範囲 0.777 ～ 1.168 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.783</span><small class="muted">0.912 ± 0.222</small></td>
 <td class="current"><span title="1回目 116.45 ／ 2回目 76.30 ／ 3回目 74.68 ｜ 範囲 74.68 ～ 116.45 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">75.49</span><small class="muted">89.14 ± 23.66</small></td>
+<td class="group-start current"><span title="1回目 2,710.63 ／ 2回目 2,741.92 ／ 3回目 2,737.30 ｜ 範囲 2,710.63 ～ 2,741.92">2,737.30</span><small class="muted">2,729.95 ± 16.89</small></td>
+<td class="current"><span title="1回目 0.766 ／ 2回目 0.757 ／ 3回目 0.760 ｜ 範囲 0.757 ～ 0.766">0.760</span><small class="muted">0.761 ± 0.004</small></td>
+<td class="current"><span title="1回目 115.09 ／ 2回目 76.18 ／ 3回目 71.46 ｜ 範囲 71.46 ～ 115.09 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">73.82</span><small class="muted">87.58 ± 23.94</small></td>
 <td class="group-start current"><span title="1回目 402.44 ／ 2回目 400.58 ／ 3回目 399.82 ｜ 範囲 399.82 ～ 402.44">400.58</span><small class="muted">400.95 ± 1.35</small></td>
 <td class="current"><span title="1回目 5.088 ／ 2回目 5.099 ／ 3回目 5.083 ｜ 範囲 5.083 ～ 5.099">5.088</span><small class="muted">5.090 ± 0.008</small></td>
 <td class="current"><span title="1回目 27.36 ／ 2回目 24.96 ／ 3回目 24.12 ｜ 範囲 24.12 ～ 27.36">24.96</span><small class="muted">25.48 ± 1.68</small></td>
@@ -730,6 +751,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,916.54 ／ 2回目 2,090.86 ／ 3回目 2,265.70 ｜ 範囲 1,916.54 ～ 2,265.70">2,090.86</span><small class="muted">2,091.04 ± 174.58</small></td>
 <td class="current"><span title="1回目 1.783 ／ 2回目 1.068 ／ 3回目 0.981 ｜ 範囲 0.981 ～ 1.783 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">1.024</span><small class="muted">1.277 ± 0.440</small></td>
 <td class="current"><span title="1回目 96.44 ／ 2回目 80.86 ／ 3回目 113.55 ｜ 範囲 80.86 ～ 113.55">96.44</span><small class="muted">96.95 ± 16.35</small></td>
+<td class="group-start current"><span title="1回目 2,683.32 ／ 2回目 2,560.99 ／ 3回目 2,525.92 ｜ 範囲 2,525.92 ～ 2,683.32">2,560.99</span><small class="muted">2,590.08 ± 82.63</small></td>
+<td class="current"><span title="1回目 0.765 ／ 2回目 0.822 ／ 3回目 0.821 ｜ 範囲 0.765 ～ 0.822">0.821</span><small class="muted">0.803 ± 0.033</small></td>
+<td class="current"><span title="1回目 98.72 ／ 2回目 74.28 ／ 3回目 134.18 ｜ 範囲 74.28 ～ 134.18">98.72</span><small class="muted">102.39 ± 30.12</small></td>
 <td class="group-start current"><span title="1回目 382.05 ／ 2回目 382.55 ／ 3回目 383.56 ｜ 範囲 382.05 ～ 383.56">382.55</span><small class="muted">382.72 ± 0.77</small></td>
 <td class="current"><span title="1回目 5.291 ／ 2回目 5.356 ／ 3回目 5.301 ｜ 範囲 5.291 ～ 5.356">5.301</span><small class="muted">5.316 ± 0.035</small></td>
 <td class="current"><span title="1回目 23.90 ／ 2回目 24.25 ／ 3回目 24.86 ｜ 範囲 23.90 ～ 24.86">24.25</span><small class="muted">24.34 ± 0.48</small></td>
@@ -774,6 +798,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,102.67 ／ 2回目 2,251.34 ／ 3回目 2,444.14 ｜ 範囲 2,102.67 ～ 2,444.14">2,251.34</span><small class="muted">2,266.05 ± 171.21</small></td>
 <td class="current"><span title="1回目 1.847 ／ 2回目 0.974 ／ 3回目 0.855 ｜ 範囲 0.855 ～ 1.847 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.914</span><small class="muted">1.225 ± 0.541</small></td>
 <td class="current"><span title="1回目 85.35 ／ 2回目 126.03 ／ 3回目 89.83 ｜ 範囲 85.35 ～ 126.03 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 2回目">87.59</span><small class="muted">100.41 ± 22.30</small></td>
+<td class="group-start current"><span title="1回目 2,440.72 ／ 2回目 2,446.48 ／ 3回目 2,474.15 ｜ 範囲 2,440.72 ～ 2,474.15">2,446.48</span><small class="muted">2,453.78 ± 17.87</small></td>
+<td class="current"><span title="1回目 0.853 ／ 2回目 0.847 ／ 3回目 0.843 ｜ 範囲 0.843 ～ 0.853">0.847</span><small class="muted">0.848 ± 0.005</small></td>
+<td class="current"><span title="1回目 78.21 ／ 2回目 115.58 ／ 3回目 74.16 ｜ 範囲 74.16 ～ 115.58 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 2回目">76.19</span><small class="muted">89.32 ± 22.83</small></td>
 <td class="group-start current"><span title="1回目 351.03 ／ 2回目 352.10 ／ 3回目 350.53 ｜ 範囲 350.53 ～ 352.10">351.03</span><small class="muted">351.22 ± 0.80</small></td>
 <td class="current"><span title="1回目 5.841 ／ 2回目 5.785 ／ 3回目 5.842 ｜ 範囲 5.785 ～ 5.842">5.841</span><small class="muted">5.823 ± 0.033</small></td>
 <td class="current"><span title="1回目 23.80 ／ 2回目 23.67 ／ 3回目 24.71 ｜ 範囲 23.67 ～ 24.71">23.80</span><small class="muted">24.06 ± 0.57</small></td>
@@ -818,6 +845,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,822.79 ／ 2回目 2,342.25 ／ 3回目 2,415.06 ｜ 範囲 1,822.79 ～ 2,415.06 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">2,378.66</span><small class="muted">2,193.37 ± 322.99</small></td>
 <td class="current"><span title="1回目 2.850 ／ 2回目 0.891 ／ 3回目 0.905 ｜ 範囲 0.891 ～ 2.850 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.898</span><small class="muted">1.549 ± 1.127</small></td>
 <td class="current"><span title="1回目 80.22 ／ 2回目 82.48 ／ 3回目 83.67 ｜ 範囲 80.22 ～ 83.67">82.48</span><small class="muted">82.12 ± 1.75</small></td>
+<td class="group-start current"><span title="1回目 2,314.63 ／ 2回目 2,387.77 ／ 3回目 2,386.15 ｜ 範囲 2,314.63 ～ 2,387.77">2,386.15</span><small class="muted">2,362.85 ± 41.77</small></td>
+<td class="current"><span title="1回目 1.081 ／ 2回目 0.877 ／ 3回目 0.876 ｜ 範囲 0.876 ～ 1.081 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.876</span><small class="muted">0.945 ± 0.118</small></td>
+<td class="current"><span title="1回目 74.22 ／ 2回目 71.81 ／ 3回目 74.58 ｜ 範囲 71.81 ～ 74.58">74.22</span><small class="muted">73.54 ± 1.50</small></td>
 <td class="group-start current"><span title="1回目 300.04 ／ 2回目 301.82 ／ 3回目 300.62 ｜ 範囲 300.04 ～ 301.82">300.62</span><small class="muted">300.83 ± 0.91</small></td>
 <td class="current"><span title="1回目 6.792 ／ 2回目 6.776 ／ 3回目 6.786 ｜ 範囲 6.776 ～ 6.792">6.786</span><small class="muted">6.784 ± 0.008</small></td>
 <td class="current"><span title="1回目 23.91 ／ 2回目 25.26 ／ 3回目 23.38 ｜ 範囲 23.38 ～ 25.26">23.91</span><small class="muted">24.18 ± 0.97</small></td>
@@ -846,7 +876,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="3" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -872,6 +903,9 @@ details pre{max-height:32em;overflow:auto}
 <th scope="col" class="group-start">Prefill<br>(tok/s)</th>
 <th scope="col" class="">TTFT<br>(秒)</th>
 <th scope="col" class="">Decode<br>(tok/s)</th>
+<th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
+<th scope="col" class="current">TTFT<br>(秒)</th>
+<th scope="col" class="current">Decode<br>(tok/s)</th>
 <th scope="col" class="group-start current">Prefill<br>(tok/s)</th>
 <th scope="col" class="current">TTFT<br>(秒)</th>
 <th scope="col" class="current">Decode<br>(tok/s)</th>
@@ -926,6 +960,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,615.22 ／ 2回目 2,559.41 ／ 3回目 2,578.35 ｜ 範囲 2,559.41 ～ 2,615.22">2,578.35</span><small class="muted">2,584.33 ± 28.38</small></td>
 <td class="current"><span title="1回目 0.789 ／ 2回目 0.802 ／ 3回目 0.805 ｜ 範囲 0.789 ～ 0.805">0.802</span><small class="muted">0.799 ± 0.009</small></td>
 <td class="current"><span title="1回目 260.24 ／ 2回目 274.51 ／ 3回目 284.99 ｜ 範囲 260.24 ～ 284.99">274.51</span><small class="muted">273.25 ± 12.42</small></td>
+<td class="group-start current"><span title="1回目 2,893.36 ／ 2回目 2,926.52 ／ 3回目 2,863.96 ｜ 範囲 2,863.96 ～ 2,926.52">2,893.36</span><small class="muted">2,894.61 ± 31.30</small></td>
+<td class="current"><span title="1回目 0.713 ／ 2回目 0.707 ／ 3回目 0.724 ｜ 範囲 0.707 ～ 0.724">0.713</span><small class="muted">0.715 ± 0.009</small></td>
+<td class="current"><span title="1回目 257.88 ／ 2回目 271.68 ／ 3回目 263.39 ｜ 範囲 257.88 ～ 271.68">263.39</span><small class="muted">264.32 ± 6.95</small></td>
 <td class="group-start current"><span title="1回目 458.16 ／ 2回目 461.30 ／ 3回目 449.86 ｜ 範囲 449.86 ～ 461.30">458.16</span><small class="muted">456.44 ± 5.91</small></td>
 <td class="current"><span title="1回目 4.465 ／ 2回目 4.429 ／ 3回目 4.578 ｜ 範囲 4.429 ～ 4.578">4.465</span><small class="muted">4.491 ± 0.078</small></td>
 <td class="current"><span title="1回目 170.13 ／ 2回目 168.86 ／ 3回目 161.03 ｜ 範囲 161.03 ～ 170.13">168.86</span><small class="muted">166.68 ± 4.93</small></td>
@@ -970,6 +1007,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,520.60 ／ 2回目 2,440.31 ／ 3回目 2,628.49 ｜ 範囲 2,440.31 ～ 2,628.49">2,520.60</span><small class="muted">2,529.80 ± 94.43</small></td>
 <td class="current"><span title="1回目 0.812 ／ 2回目 0.862 ／ 3回目 0.799 ｜ 範囲 0.799 ～ 0.862">0.812</span><small class="muted">0.825 ± 0.033</small></td>
 <td class="current"><span title="1回目 274.74 ／ 2回目 277.07 ／ 3回目 289.70 ｜ 範囲 274.74 ～ 289.70">277.07</span><small class="muted">280.50 ± 8.05</small></td>
+<td class="group-start current"><span title="1回目 2,871.46 ／ 2回目 2,898.92 ／ 3回目 2,322.72 ｜ 範囲 2,322.72 ～ 2,898.92 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">2,885.19</span><small class="muted">2,697.70 ± 325.03</small></td>
+<td class="current"><span title="1回目 0.713 ／ 2回目 0.729 ／ 3回目 0.902 ｜ 範囲 0.713 ～ 0.902 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">0.721</span><small class="muted">0.781 ± 0.105</small></td>
+<td class="current"><span title="1回目 253.22 ／ 2回目 263.17 ／ 3回目 264.61 ｜ 範囲 253.22 ～ 264.61">263.17</span><small class="muted">260.33 ± 6.20</small></td>
 <td class="group-start current"><span title="1回目 425.05 ／ 2回目 421.38 ／ 3回目 417.30 ｜ 範囲 417.30 ～ 425.05">421.38</span><small class="muted">421.25 ± 3.88</small></td>
 <td class="current"><span title="1回目 4.793 ／ 2回目 4.814 ／ 3回目 4.848 ｜ 範囲 4.793 ～ 4.848">4.814</span><small class="muted">4.818 ± 0.028</small></td>
 <td class="current"><span title="1回目 143.03 ／ 2回目 155.26 ／ 3回目 154.94 ｜ 範囲 143.03 ～ 155.26">154.94</span><small class="muted">151.08 ± 6.97</small></td>
@@ -1014,6 +1054,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,657.37 ／ 2回目 2,622.27 ／ 3回目 2,653.12 ｜ 範囲 2,622.27 ～ 2,657.37">2,653.12</span><small class="muted">2,644.25 ± 19.16</small></td>
 <td class="current"><span title="1回目 0.775 ／ 2回目 0.790 ／ 3回目 0.777 ｜ 範囲 0.775 ～ 0.790">0.777</span><small class="muted">0.781 ± 0.008</small></td>
 <td class="current"><span title="1回目 272.76 ／ 2回目 274.33 ／ 3回目 257.83 ｜ 範囲 257.83 ～ 274.33">272.76</span><small class="muted">268.31 ± 9.11</small></td>
+<td class="group-start current"><span title="1回目 2,389.18 ／ 2回目 2,417.73 ／ 3回目 2,506.64 ｜ 範囲 2,389.18 ～ 2,506.64">2,417.73</span><small class="muted">2,437.85 ± 61.26</small></td>
+<td class="current"><span title="1回目 0.862 ／ 2回目 0.856 ／ 3回目 0.819 ｜ 範囲 0.819 ～ 0.862">0.856</span><small class="muted">0.846 ± 0.023</small></td>
+<td class="current"><span title="1回目 252.29 ／ 2回目 247.35 ／ 3回目 254.87 ｜ 範囲 247.35 ～ 254.87">252.29</span><small class="muted">251.51 ± 3.82</small></td>
 <td class="group-start current"><span title="1回目 412.99 ／ 2回目 413.91 ／ 3回目 411.42 ｜ 範囲 411.42 ～ 413.91">412.99</span><small class="muted">412.77 ± 1.26</small></td>
 <td class="current"><span title="1回目 4.907 ／ 2回目 4.944 ／ 3回目 4.951 ｜ 範囲 4.907 ～ 4.951">4.944</span><small class="muted">4.934 ± 0.023</small></td>
 <td class="current"><span title="1回目 153.50 ／ 2回目 152.96 ／ 3回目 138.83 ｜ 範囲 138.83 ～ 153.50">152.96</span><small class="muted">148.43 ± 8.32</small></td>
@@ -1058,6 +1101,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,965.95 ／ 2回目 2,135.57 ／ 3回目 2,219.83 ｜ 範囲 1,965.95 ～ 2,219.83">2,135.57</span><small class="muted">2,107.12 ± 129.31</small></td>
 <td class="current"><span title="1回目 1.472 ／ 2回目 1.022 ／ 3回目 0.974 ｜ 範囲 0.974 ～ 1.472 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.998</span><small class="muted">1.156 ± 0.274</small></td>
 <td class="current"><span title="1回目 280.64 ／ 2回目 254.93 ／ 3回目 247.46 ｜ 範囲 247.46 ～ 280.64">254.93</span><small class="muted">261.01 ± 17.41</small></td>
+<td class="group-start current"><span title="1回目 2,849.24 ／ 2回目 2,891.35 ／ 3回目 2,865.72 ｜ 範囲 2,849.24 ～ 2,891.35">2,865.72</span><small class="muted">2,868.77 ± 21.22</small></td>
+<td class="current"><span title="1回目 0.725 ／ 2回目 0.715 ／ 3回目 0.724 ｜ 範囲 0.715 ～ 0.725">0.724</span><small class="muted">0.721 ± 0.005</small></td>
+<td class="current"><span title="1回目 272.41 ／ 2回目 245.17 ／ 3回目 246.03 ｜ 範囲 245.17 ～ 272.41 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">245.60</span><small class="muted">254.54 ± 15.48</small></td>
 <td class="group-start current"><span title="1回目 406.49 ／ 2回目 405.97 ／ 3回目 408.25 ｜ 範囲 405.97 ～ 408.25">406.49</span><small class="muted">406.90 ± 1.19</small></td>
 <td class="current"><span title="1回目 5.014 ／ 2回目 5.009 ／ 3回目 4.984 ｜ 範囲 4.984 ～ 5.014">5.009</span><small class="muted">5.002 ± 0.016</small></td>
 <td class="current"><span title="1回目 157.79 ／ 2回目 170.62 ／ 3回目 151.60 ｜ 範囲 151.60 ～ 170.62">157.79</span><small class="muted">160.00 ± 9.70</small></td>
@@ -1102,6 +1148,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,955.74 ／ 2回目 2,099.39 ／ 3回目 2,171.71 ｜ 範囲 1,955.74 ～ 2,171.71">2,099.39</span><small class="muted">2,075.61 ± 109.93</small></td>
 <td class="current"><span title="1回目 1.892 ／ 2回目 1.049 ／ 3回目 1.012 ｜ 範囲 1.012 ～ 1.892 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">1.030</span><small class="muted">1.318 ± 0.498</small></td>
 <td class="current"><span title="1回目 250.88 ／ 2回目 260.37 ／ 3回目 264.86 ｜ 範囲 250.88 ～ 264.86">260.37</span><small class="muted">258.70 ± 7.13</small></td>
+<td class="group-start current"><span title="1回目 2,874.44 ／ 2回目 2,805.08 ／ 3回目 2,802.98 ｜ 範囲 2,802.98 ～ 2,874.44">2,805.08</span><small class="muted">2,827.50 ± 40.66</small></td>
+<td class="current"><span title="1回目 0.721 ／ 2回目 0.739 ／ 3回目 0.739 ｜ 範囲 0.721 ～ 0.739">0.739</span><small class="muted">0.733 ± 0.010</small></td>
+<td class="current"><span title="1回目 244.13 ／ 2回目 261.31 ／ 3回目 255.22 ｜ 範囲 244.13 ～ 261.31">255.22</span><small class="muted">253.56 ± 8.71</small></td>
 <td class="group-start current"><span title="1回目 402.49 ／ 2回目 400.31 ／ 3回目 400.55 ｜ 範囲 400.31 ～ 402.49">400.55</span><small class="muted">401.12 ± 1.20</small></td>
 <td class="current"><span title="1回目 5.077 ／ 2回目 5.101 ／ 3回目 5.069 ｜ 範囲 5.069 ～ 5.101">5.077</span><small class="muted">5.082 ± 0.017</small></td>
 <td class="current"><span title="1回目 136.05 ／ 2回目 136.95 ／ 3回目 138.20 ｜ 範囲 136.05 ～ 138.20">136.95</span><small class="muted">137.07 ± 1.08</small></td>
@@ -1146,6 +1195,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,510.97 ／ 2回目 2,426.75 ／ 3回目 2,667.32 ｜ 範囲 2,426.75 ～ 2,667.32">2,510.97</span><small class="muted">2,535.01 ± 122.08</small></td>
 <td class="current"><span title="1回目 0.873 ／ 2回目 0.867 ／ 3回目 0.783 ｜ 範囲 0.783 ～ 0.873">0.867</span><small class="muted">0.841 ± 0.050</small></td>
 <td class="current"><span title="1回目 256.25 ／ 2回目 263.09 ／ 3回目 213.11 ｜ 範囲 213.11 ～ 263.09 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">259.67</span><small class="muted">244.15 ± 27.09</small></td>
+<td class="group-start current"><span title="1回目 2,245.27 ／ 2回目 2,786.57 ／ 3回目 2,770.80 ｜ 範囲 2,245.27 ～ 2,786.57 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">2,778.68</span><small class="muted">2,600.88 ± 308.07</small></td>
+<td class="current"><span title="1回目 0.918 ／ 2回目 0.745 ／ 3回目 0.739 ｜ 範囲 0.739 ～ 0.918 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.742</span><small class="muted">0.801 ± 0.102</small></td>
+<td class="current"><span title="1回目 253.75 ／ 2回目 244.79 ／ 3回目 238.73 ｜ 範囲 238.73 ～ 253.75">244.79</span><small class="muted">245.76 ± 7.56</small></td>
 <td class="group-start current"><span title="1回目 385.70 ／ 2回目 383.81 ／ 3回目 383.16 ｜ 範囲 383.16 ～ 385.70">383.81</span><small class="muted">384.22 ± 1.32</small></td>
 <td class="current"><span title="1回目 5.238 ／ 2回目 5.333 ／ 3回目 5.301 ｜ 範囲 5.238 ～ 5.333">5.301</span><small class="muted">5.291 ± 0.049</small></td>
 <td class="current"><span title="1回目 150.94 ／ 2回目 151.52 ／ 3回目 136.05 ｜ 範囲 136.05 ～ 151.52">150.94</span><small class="muted">146.17 ± 8.77</small></td>
@@ -1190,6 +1242,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 2,030.91 ／ 2回目 2,440.57 ／ 3回目 1,845.19 ｜ 範囲 1,845.19 ～ 2,440.57">2,030.91</span><small class="muted">2,105.56 ± 304.63</small></td>
 <td class="current"><span title="1回目 1.777 ／ 2回目 0.845 ／ 3回目 2.989 ｜ 範囲 0.845 ～ 2.989">1.777</span><small class="muted">1.871 ± 1.075</small></td>
 <td class="current"><span title="1回目 271.52 ／ 2回目 260.81 ／ 3回目 242.98 ｜ 範囲 242.98 ～ 271.52">260.81</span><small class="muted">258.44 ± 14.42</small></td>
+<td class="group-start current"><span title="1回目 2,406.13 ／ 2回目 2,529.18 ／ 3回目 2,604.43 ｜ 範囲 2,406.13 ～ 2,604.43">2,529.18</span><small class="muted">2,513.24 ± 100.10</small></td>
+<td class="current"><span title="1回目 0.977 ／ 2回目 0.830 ／ 3回目 0.802 ｜ 範囲 0.802 ～ 0.977 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.816</span><small class="muted">0.870 ± 0.094</small></td>
+<td class="current"><span title="1回目 238.00 ／ 2回目 251.50 ／ 3回目 227.65 ｜ 範囲 227.65 ～ 251.50">238.00</span><small class="muted">239.05 ± 11.96</small></td>
 <td class="group-start current"><span title="1回目 350.74 ／ 2回目 350.80 ／ 3回目 352.80 ｜ 範囲 350.74 ～ 352.80">350.80</span><small class="muted">351.45 ± 1.17</small></td>
 <td class="current"><span title="1回目 5.842 ／ 2回目 5.798 ／ 3回目 5.803 ｜ 範囲 5.798 ～ 5.842">5.803</span><small class="muted">5.814 ± 0.024</small></td>
 <td class="current"><span title="1回目 144.41 ／ 2回目 160.58 ／ 3回目 140.44 ｜ 範囲 140.44 ～ 160.58">144.41</span><small class="muted">148.48 ± 10.67</small></td>
@@ -1234,6 +1289,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 1,117.96 ／ 2回目 1,246.97 ／ 3回目 1,307.73 ｜ 範囲 1,117.96 ～ 1,307.73">1,246.97</span><small class="muted">1,224.22 ± 96.91</small></td>
 <td class="current"><span title="1回目 8.193 ／ 2回目 1.705 ／ 3回目 7.895 ｜ 範囲 1.705 ～ 8.193 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 2回目">8.044</span><small class="muted">5.931 ± 3.663</small></td>
 <td class="current"><span title="1回目 195.40 ／ 2回目 211.32 ／ 3回目 217.72 ｜ 範囲 195.40 ～ 217.72">211.32</span><small class="muted">208.15 ± 11.49</small></td>
+<td class="group-start current"><span title="1回目 2,399.76 ／ 2回目 2,448.31 ／ 3回目 1,874.87 ｜ 範囲 1,874.87 ～ 2,448.31 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">2,424.03</span><small class="muted">2,240.98 ± 317.99</small></td>
+<td class="current"><span title="1回目 0.866 ／ 2回目 0.855 ／ 3回目 1.976 ｜ 範囲 0.855 ～ 1.976 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">0.861</span><small class="muted">1.232 ± 0.644</small></td>
+<td class="current"><span title="1回目 225.97 ／ 2回目 241.60 ／ 3回目 241.09 ｜ 範囲 225.97 ～ 241.60">241.09</span><small class="muted">236.22 ± 8.88</small></td>
 <td class="group-start current"><span title="1回目 301.20 ／ 2回目 302.35 ／ 3回目 300.96 ｜ 範囲 300.96 ～ 302.35">301.20</span><small class="muted">301.50 ± 0.74</small></td>
 <td class="current"><span title="1回目 6.756 ／ 2回目 6.756 ／ 3回目 6.770 ｜ 範囲 6.756 ～ 6.770">6.756</span><small class="muted">6.760 ± 0.008</small></td>
 <td class="current"><span title="1回目 132.65 ／ 2回目 120.01 ／ 3回目 119.82 ｜ 範囲 119.82 ～ 132.65 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">119.92</span><small class="muted">124.16 ± 7.35</small></td>
@@ -1526,7 +1584,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="2" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="2" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -1546,6 +1605,8 @@ details pre{max-height:32em;overflow:auto}
 <th scope="col" class="">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start">TTFT<br>(秒)</th>
 <th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start current">TTFT<br>(秒)</th>
 <th scope="col" class="current">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start current">TTFT<br>(秒)</th>
@@ -1583,6 +1644,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 84.62 ／ 2回目 94.04 ／ 3回目 92.87 ｜ 範囲 84.62 ～ 94.04">92.87</span><small class="muted">90.51 ± 5.13</small></td>
 <td class="group-start current"><span title="1回目 0.093 ／ 2回目 0.042 ／ 3回目 0.057 ｜ 範囲 0.042 ～ 0.093">0.057</span><small class="muted">0.064 ± 0.026</small></td>
 <td class="current"><span title="1回目 83.09 ／ 2回目 91.63 ／ 3回目 90.12 ｜ 範囲 83.09 ～ 91.63">90.12</span><small class="muted">88.28 ± 4.56</small></td>
+<td class="group-start current"><span title="1回目 0.092 ／ 2回目 0.042 ／ 3回目 0.056 ｜ 範囲 0.042 ～ 0.092">0.056</span><small class="muted">0.064 ± 0.026</small></td>
+<td class="current"><span title="1回目 75.96 ／ 2回目 82.12 ／ 3回目 84.17 ｜ 範囲 75.96 ～ 84.17">82.12</span><small class="muted">80.75 ± 4.27</small></td>
 <td class="group-start current"><span title="1回目 0.110 ／ 2回目 0.108 ／ 3回目 0.108 ｜ 範囲 0.108 ～ 0.110">0.108</span><small class="muted">0.109 ± 0.001</small></td>
 <td class="current"><span title="1回目 28.95 ／ 2回目 28.02 ／ 3回目 27.85 ｜ 範囲 27.85 ～ 28.95">28.02</span><small class="muted">28.27 ± 0.59</small></td>
 <td class="group-start current"><span title="1回目 0.105 ／ 2回目 0.101 ／ 3回目 0.104 ｜ 範囲 0.101 ～ 0.105">0.104</span><small class="muted">0.103 ± 0.002</small></td>
@@ -1613,6 +1676,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 132.81 ／ 2回目 137.30 ／ 3回目 142.67 ｜ 範囲 132.81 ～ 142.67">137.30</span><small class="muted">137.59 ± 4.94</small></td>
 <td class="group-start current"><span title="1回目 0.115 ／ 2回目 0.097 ／ 3回目 0.090 ｜ 範囲 0.090 ～ 0.115">0.097</span><small class="muted">0.101 ± 0.013</small></td>
 <td class="current"><span title="1回目 126.35 ／ 2回目 133.95 ／ 3回目 133.56 ｜ 範囲 126.35 ～ 133.95">133.56</span><small class="muted">131.29 ± 4.28</small></td>
+<td class="group-start current"><span title="1回目 0.106 ／ 2回目 0.083 ／ 3回目 0.087 ｜ 範囲 0.083 ～ 0.106">0.087</span><small class="muted">0.092 ± 0.012</small></td>
+<td class="current"><span title="1回目 127.77 ／ 2回目 135.53 ／ 3回目 135.37 ｜ 範囲 127.77 ～ 135.53">135.37</span><small class="muted">132.89 ± 4.44</small></td>
 <td class="group-start current"><span title="1回目 0.179 ／ 2回目 0.215 ／ 3回目 0.185 ｜ 範囲 0.179 ～ 0.215">0.185</span><small class="muted">0.193 ± 0.019</small></td>
 <td class="current"><span title="1回目 53.05 ／ 2回目 52.82 ／ 3回目 51.38 ｜ 範囲 51.38 ～ 53.05">52.82</span><small class="muted">52.41 ± 0.91</small></td>
 <td class="group-start current"><span title="1回目 0.190 ／ 2回目 0.205 ／ 3回目 0.191 ｜ 範囲 0.190 ～ 0.205">0.191</span><small class="muted">0.195 ± 0.008</small></td>
@@ -1643,6 +1708,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 195.96 ／ 2回目 212.69 ／ 3回目 213.44 ｜ 範囲 195.96 ～ 213.44">212.69</span><small class="muted">207.36 ± 9.88</small></td>
 <td class="group-start current"><span title="1回目 0.177 ／ 2回目 0.155 ／ 3回目 0.147 ｜ 範囲 0.147 ～ 0.177">0.155</span><small class="muted">0.160 ± 0.016</small></td>
 <td class="current"><span title="1回目 197.61 ／ 2回目 206.42 ／ 3回目 211.06 ｜ 範囲 197.61 ～ 211.06">206.42</span><small class="muted">205.03 ± 6.83</small></td>
+<td class="group-start current"><span title="1回目 0.170 ／ 2回目 0.125 ／ 3回目 0.134 ｜ 範囲 0.125 ～ 0.170">0.134</span><small class="muted">0.143 ± 0.024</small></td>
+<td class="current"><span title="1回目 169.05 ／ 2回目 179.89 ／ 3回目 182.03 ｜ 範囲 169.05 ～ 182.03">179.89</span><small class="muted">176.99 ± 6.96</small></td>
 <td class="group-start current"><span title="1回目 0.356 ／ 2回目 0.362 ／ 3回目 0.394 ｜ 範囲 0.356 ～ 0.394">0.362</span><small class="muted">0.371 ± 0.020</small></td>
 <td class="current"><span title="1回目 82.85 ／ 2回目 82.14 ／ 3回目 80.14 ｜ 範囲 80.14 ～ 82.85">82.14</span><small class="muted">81.71 ± 1.41</small></td>
 <td class="group-start current"><span title="1回目 0.393 ／ 2回目 0.391 ／ 3回目 0.401 ｜ 範囲 0.391 ～ 0.401">0.393</span><small class="muted">0.395 ± 0.005</small></td>
@@ -1673,6 +1740,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 178.92 ／ 2回目 190.01 ／ 3回目 188.67 ｜ 範囲 178.92 ～ 190.01">188.67</span><small class="muted">185.87 ± 6.05</small></td>
 <td class="group-start current"><span title="1回目 0.210 ／ 2回目 0.206 ／ 3回目 0.201 ｜ 範囲 0.201 ～ 0.210">0.206</span><small class="muted">0.206 ± 0.005</small></td>
 <td class="current"><span title="1回目 168.46 ／ 2回目 180.06 ／ 3回目 180.73 ｜ 範囲 168.46 ～ 180.73">180.06</span><small class="muted">176.42 ± 6.90</small></td>
+<td class="group-start current"><span title="1回目 0.217 ／ 2回目 0.197 ／ 3回目 0.202 ｜ 範囲 0.197 ～ 0.217">0.202</span><small class="muted">0.205 ± 0.011</small></td>
+<td class="current"><span title="1回目 149.71 ／ 2回目 152.53 ／ 3回目 148.80 ｜ 範囲 148.80 ～ 152.53">149.71</span><small class="muted">150.35 ± 1.95</small></td>
 <td class="group-start current"><span title="1回目 0.537 ／ 2回目 0.550 ／ 3回目 0.544 ｜ 範囲 0.537 ～ 0.550">0.544</span><small class="muted">0.544 ± 0.006</small></td>
 <td class="current"><span title="1回目 99.26 ／ 2回目 96.29 ／ 3回目 94.44 ｜ 範囲 94.44 ～ 99.26">96.29</span><small class="muted">96.66 ± 2.43</small></td>
 <td class="group-start current"><span title="1回目 0.734 ／ 2回目 0.601 ／ 3回目 0.564 ｜ 範囲 0.564 ～ 0.734">0.601</span><small class="muted">0.633 ± 0.089</small></td>
@@ -1703,6 +1772,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 215.61 ／ 2回目 217.49 ／ 3回目 218.44 ｜ 範囲 215.61 ～ 218.44">217.49</span><small class="muted">217.18 ± 1.44</small></td>
 <td class="group-start current"><span title="1回目 0.291 ／ 2回目 0.266 ／ 3回目 0.266 ｜ 範囲 0.266 ～ 0.291">0.266</span><small class="muted">0.274 ± 0.014</small></td>
 <td class="current"><span title="1回目 207.73 ／ 2回目 214.03 ／ 3回目 211.05 ｜ 範囲 207.73 ～ 214.03">211.05</span><small class="muted">210.94 ± 3.15</small></td>
+<td class="group-start current"><span title="1回目 0.284 ／ 2回目 0.305 ／ 3回目 0.254 ｜ 範囲 0.254 ～ 0.305">0.284</span><small class="muted">0.281 ± 0.026</small></td>
+<td class="current"><span title="1回目 177.82 ／ 2回目 180.80 ／ 3回目 191.70 ｜ 範囲 177.82 ～ 191.70">180.80</span><small class="muted">183.44 ± 7.31</small></td>
 <td class="group-start current"><span title="1回目 0.753 ／ 2回目 0.745 ／ 3回目 0.701 ｜ 範囲 0.701 ～ 0.753">0.745</span><small class="muted">0.733 ± 0.028</small></td>
 <td class="current"><span title="1回目 112.80 ／ 2回目 111.66 ／ 3回目 109.76 ｜ 範囲 109.76 ～ 112.80">111.66</span><small class="muted">111.41 ± 1.54</small></td>
 <td class="group-start current"><span title="1回目 0.749 ／ 2回目 0.751 ／ 3回目 0.758 ｜ 範囲 0.749 ～ 0.758">0.751</span><small class="muted">0.753 ± 0.005</small></td>
@@ -1726,7 +1797,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -1744,6 +1816,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 86.58 ／ 2回目 96.35 ／ 3回目 95.65 ｜ 範囲 86.58 ～ 96.35">95.65</span><small class="muted">92.86 ± 5.45</small></td>
 <td class="group-start current"><span title="1回目 90.50 ／ 2回目 97.05 ／ 3回目 97.24 ｜ 範囲 90.50 ～ 97.24">97.05</span><small class="muted">94.93 ± 3.84</small></td>
 <td class="group-start current"><span title="1回目 88.57 ／ 2回目 94.59 ／ 3回目 94.05 ｜ 範囲 88.57 ～ 94.59">94.05</span><small class="muted">92.40 ± 3.33</small></td>
+<td class="group-start current"><span title="1回目 80.47 ／ 2回目 84.56 ／ 3回目 87.51 ｜ 範囲 80.47 ～ 87.51">84.56</span><small class="muted">84.18 ± 3.54</small></td>
 <td class="group-start current"><span title="1回目 29.70 ／ 2回目 28.72 ／ 3回目 28.54 ｜ 範囲 28.54 ～ 29.70">28.72</span><small class="muted">28.99 ± 0.62</small></td>
 <td class="group-start current"><span title="1回目 26.65 ／ 2回目 26.43 ／ 3回目 26.48 ｜ 範囲 26.43 ～ 26.65">26.48</span><small class="muted">26.52 ± 0.11</small></td>
 <td class="group-start">50.74<small class="muted">MTP</small>47.04<small class="muted">DFlash2</small></td>
@@ -1760,6 +1833,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 133.45 ／ 2回目 139.99 ／ 3回目 139.18 ｜ 範囲 133.45 ～ 139.99">139.18</span><small class="muted">137.54 ± 3.57</small></td>
 <td class="group-start current"><span title="1回目 142.80 ／ 2回目 145.94 ／ 3回目 151.75 ｜ 範囲 142.80 ～ 151.75">145.94</span><small class="muted">146.83 ± 4.54</small></td>
 <td class="group-start current"><span title="1回目 135.47 ／ 2回目 142.79 ／ 3回目 141.90 ｜ 範囲 135.47 ～ 142.79">141.90</span><small class="muted">140.05 ± 4.00</small></td>
+<td class="group-start current"><span title="1回目 136.38 ／ 2回目 143.21 ／ 3回目 143.75 ｜ 範囲 136.38 ～ 143.75">143.21</span><small class="muted">141.11 ± 4.11</small></td>
 <td class="group-start current"><span title="1回目 55.22 ／ 2回目 55.41 ／ 3回目 53.54 ｜ 範囲 53.54 ～ 55.41">55.22</span><small class="muted">54.72 ± 1.03</small></td>
 <td class="group-start current"><span title="1回目 50.77 ／ 2回目 50.25 ／ 3回目 50.64 ｜ 範囲 50.25 ～ 50.77">50.64</span><small class="muted">50.55 ± 0.27</small></td>
 <td class="group-start">83.92<small class="muted">MTP</small>85.40<small class="muted">DFlash2</small></td>
@@ -1776,6 +1850,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 191.38 ／ 2回目 201.82 ／ 3回目 200.54 ｜ 範囲 191.38 ～ 201.82">200.54</span><small class="muted">197.91 ± 5.69</small></td>
 <td class="group-start current"><span title="1回目 214.35 ／ 2回目 231.74 ／ 3回目 232.60 ｜ 範囲 214.35 ～ 232.60">231.74</span><small class="muted">226.23 ± 10.30</small></td>
 <td class="group-start current"><span title="1回目 217.03 ／ 2回目 225.69 ／ 3回目 230.22 ｜ 範囲 217.03 ～ 230.22">225.69</span><small class="muted">224.31 ± 6.70</small></td>
+<td class="group-start current"><span title="1回目 182.57 ／ 2回目 191.86 ／ 3回目 194.82 ｜ 範囲 182.57 ～ 194.82">191.86</span><small class="muted">189.75 ± 6.39</small></td>
 <td class="group-start current"><span title="1回目 88.25 ／ 2回目 87.60 ／ 3回目 85.79 ｜ 範囲 85.79 ～ 88.25">87.60</span><small class="muted">87.22 ± 1.27</small></td>
 <td class="group-start current"><span title="1回目 78.85 ／ 2回目 78.72 ／ 3回目 77.51 ｜ 範囲 77.51 ～ 78.85">78.72</span><small class="muted">78.36 ± 0.74</small></td>
 <td class="group-start">140.05<small class="muted">MTP</small>135.36<small class="muted">DFlash2</small></td>
@@ -1792,6 +1867,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 173.55 ／ 2回目 166.96 ／ 3回目 168.43 ｜ 範囲 166.96 ～ 173.55">168.43</span><small class="muted">169.64 ± 3.46</small></td>
 <td class="group-start current"><span title="1回目 193.09 ／ 2回目 205.15 ／ 3回目 203.49 ｜ 範囲 193.09 ～ 205.15">203.49</span><small class="muted">200.58 ± 6.54</small></td>
 <td class="group-start current"><span title="1回目 180.23 ／ 2回目 193.34 ／ 3回目 193.98 ｜ 範囲 180.23 ～ 193.98">193.34</span><small class="muted">189.18 ± 7.76</small></td>
+<td class="group-start current"><span title="1回目 159.06 ／ 2回目 161.15 ／ 3回目 157.52 ｜ 範囲 157.52 ～ 161.15">159.06</span><small class="muted">159.24 ± 1.82</small></td>
 <td class="group-start current"><span title="1回目 110.11 ／ 2回目 106.75 ／ 3回目 104.41 ｜ 範囲 104.41 ～ 110.11">106.75</span><small class="muted">107.09 ± 2.86</small></td>
 <td class="group-start current"><span title="1回目 100.15 ／ 2回目 100.07 ／ 3回目 98.27 ｜ 範囲 98.27 ～ 100.15">100.07</span><small class="muted">99.50 ± 1.06</small></td>
 <td class="group-start">171.85<small class="muted">MTP</small>162.17<small class="muted">DFlash2</small></td>
@@ -1808,6 +1884,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 209.79 ／ 2回目 205.17 ／ 3回目 200.99 ｜ 範囲 200.99 ～ 209.79">205.17</span><small class="muted">205.32 ± 4.40</small></td>
 <td class="group-start current"><span title="1回目 236.54 ／ 2回目 236.31 ／ 3回目 237.68 ｜ 範囲 236.31 ～ 237.68">236.54</span><small class="muted">236.84 ± 0.74</small></td>
 <td class="group-start current"><span title="1回目 226.80 ／ 2回目 232.26 ／ 3回目 229.01 ｜ 範囲 226.80 ～ 232.26">229.01</span><small class="muted">229.36 ± 2.75</small></td>
+<td class="group-start current"><span title="1回目 190.75 ／ 2回目 195.11 ／ 3回目 205.91 ｜ 範囲 190.75 ～ 205.91">195.11</span><small class="muted">197.26 ± 7.80</small></td>
 <td class="group-start current"><span title="1回目 123.80 ／ 2回目 122.35 ／ 3回目 119.50 ｜ 範囲 119.50 ～ 123.80">122.35</span><small class="muted">121.89 ± 2.19</small></td>
 <td class="group-start current"><span title="1回目 116.53 ／ 2回目 114.73 ／ 3回目 113.53 ｜ 範囲 113.53 ～ 116.53">114.73</span><small class="muted">114.93 ± 1.51</small></td>
 <td class="group-start">193.89<small class="muted">MTP</small>181.54<small class="muted">DFlash2</small></td>
@@ -1827,7 +1904,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="2" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="2" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="2" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="2" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -1847,6 +1925,8 @@ details pre{max-height:32em;overflow:auto}
 <th scope="col" class="">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start">TTFT<br>(秒)</th>
 <th scope="col" class="">全体スループット<br>(tok/s)</th>
+<th scope="col" class="group-start current">TTFT<br>(秒)</th>
+<th scope="col" class="current">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start current">TTFT<br>(秒)</th>
 <th scope="col" class="current">全体スループット<br>(tok/s)</th>
 <th scope="col" class="group-start current">TTFT<br>(秒)</th>
@@ -1884,6 +1964,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 212.52 ／ 2回目 255.17 ／ 3回目 251.58 ｜ 範囲 212.52 ～ 255.17 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">253.37</span><small class="muted">239.76 ± 23.65</small></td>
 <td class="group-start current"><span title="1回目 0.084 ／ 2回目 0.045 ／ 3回目 0.058 ｜ 範囲 0.045 ～ 0.084">0.058</span><small class="muted">0.062 ± 0.020</small></td>
 <td class="current"><span title="1回目 216.94 ／ 2回目 253.87 ／ 3回目 245.33 ｜ 範囲 216.94 ～ 253.87">245.33</span><small class="muted">238.72 ± 19.33</small></td>
+<td class="group-start current"><span title="1回目 0.088 ／ 2回目 0.044 ／ 3回目 0.059 ｜ 範囲 0.044 ～ 0.088">0.059</span><small class="muted">0.064 ± 0.022</small></td>
+<td class="current"><span title="1回目 218.91 ／ 2回目 256.70 ／ 3回目 245.27 ｜ 範囲 218.91 ～ 256.70">245.27</span><small class="muted">240.29 ± 19.38</small></td>
 <td class="group-start current"><span title="1回目 0.097 ／ 2回目 0.095 ／ 3回目 0.094 ｜ 範囲 0.094 ～ 0.097">0.095</span><small class="muted">0.095 ± 0.002</small></td>
 <td class="current"><span title="1回目 152.17 ／ 2回目 154.96 ／ 3回目 155.16 ｜ 範囲 152.17 ～ 155.16">154.96</span><small class="muted">154.10 ± 1.67</small></td>
 <td class="group-start current"><span title="1回目 0.125 ／ 2回目 0.130 ／ 3回目 0.115 ｜ 範囲 0.115 ～ 0.130">0.125</span><small class="muted">0.123 ± 0.008</small></td>
@@ -1914,6 +1996,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 206.96 ／ 2回目 219.68 ／ 3回目 224.48 ｜ 範囲 206.96 ～ 224.48">219.68</span><small class="muted">217.04 ± 9.06</small></td>
 <td class="group-start current"><span title="1回目 0.117 ／ 2回目 0.104 ／ 3回目 0.086 ｜ 範囲 0.086 ～ 0.117">0.104</span><small class="muted">0.102 ± 0.015</small></td>
 <td class="current"><span title="1回目 211.73 ／ 2回目 218.80 ／ 3回目 219.03 ｜ 範囲 211.73 ～ 219.03">218.80</span><small class="muted">216.52 ± 4.15</small></td>
+<td class="group-start current"><span title="1回目 0.100 ／ 2回目 0.089 ／ 3回目 0.086 ｜ 範囲 0.086 ～ 0.100">0.089</span><small class="muted">0.092 ± 0.008</small></td>
+<td class="current"><span title="1回目 212.56 ／ 2回目 214.62 ／ 3回目 218.49 ｜ 範囲 212.56 ～ 218.49">214.62</span><small class="muted">215.22 ± 3.01</small></td>
 <td class="group-start current"><span title="1回目 0.167 ／ 2回目 0.172 ／ 3回目 0.174 ｜ 範囲 0.167 ～ 0.174">0.172</span><small class="muted">0.171 ± 0.004</small></td>
 <td class="current"><span title="1回目 229.14 ／ 2回目 226.89 ／ 3回目 229.61 ｜ 範囲 226.89 ～ 229.61">229.14</span><small class="muted">228.55 ± 1.45</small></td>
 <td class="group-start current"><span title="1回目 0.199 ／ 2回目 0.186 ／ 3回目 0.190 ｜ 範囲 0.186 ～ 0.199">0.190</span><small class="muted">0.192 ± 0.006</small></td>
@@ -1944,6 +2028,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 300.38 ／ 2回目 326.32 ／ 3回目 331.23 ｜ 範囲 300.38 ～ 331.23">326.32</span><small class="muted">319.31 ± 16.58</small></td>
 <td class="group-start current"><span title="1回目 0.172 ／ 2回目 0.144 ／ 3回目 0.147 ｜ 範囲 0.144 ～ 0.172 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.145</span><small class="muted">0.154 ± 0.016</small></td>
 <td class="current"><span title="1回目 299.29 ／ 2回目 322.69 ／ 3回目 322.95 ｜ 範囲 299.29 ～ 322.95">322.69</span><small class="muted">314.97 ± 13.58</small></td>
+<td class="group-start current"><span title="1回目 0.170 ／ 2回目 0.137 ／ 3回目 0.138 ｜ 範囲 0.137 ～ 0.170 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.137</span><small class="muted">0.148 ± 0.019</small></td>
+<td class="current"><span title="1回目 291.74 ／ 2回目 311.70 ／ 3回目 305.24 ｜ 範囲 291.74 ～ 311.70">305.24</span><small class="muted">302.89 ± 10.19</small></td>
 <td class="group-start current"><span title="1回目 0.371 ／ 2回目 0.360 ／ 3回目 0.385 ｜ 範囲 0.360 ～ 0.385">0.371</span><small class="muted">0.372 ± 0.013</small></td>
 <td class="current"><span title="1回目 223.09 ／ 2回目 225.07 ／ 3回目 223.04 ｜ 範囲 223.04 ～ 225.07">223.09</span><small class="muted">223.73 ± 1.16</small></td>
 <td class="group-start current"><span title="1回目 0.414 ／ 2回目 0.337 ／ 3回目 0.355 ｜ 範囲 0.337 ～ 0.414">0.355</span><small class="muted">0.369 ± 0.040</small></td>
@@ -1974,6 +2060,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 328.15 ／ 2回目 344.67 ／ 3回目 350.62 ｜ 範囲 328.15 ～ 350.62">344.67</span><small class="muted">341.15 ± 11.65</small></td>
 <td class="group-start current"><span title="1回目 0.230 ／ 2回目 0.214 ／ 3回目 0.199 ｜ 範囲 0.199 ～ 0.230">0.214</span><small class="muted">0.214 ± 0.016</small></td>
 <td class="current"><span title="1回目 330.42 ／ 2回目 344.93 ／ 3回目 353.36 ｜ 範囲 330.42 ～ 353.36">344.93</span><small class="muted">342.90 ± 11.60</small></td>
+<td class="group-start current"><span title="1回目 0.217 ／ 2回目 0.189 ／ 3回目 0.195 ｜ 範囲 0.189 ～ 0.217">0.195</span><small class="muted">0.200 ± 0.015</small></td>
+<td class="current"><span title="1回目 339.84 ／ 2回目 346.71 ／ 3回目 350.76 ｜ 範囲 339.84 ～ 350.76">346.71</span><small class="muted">345.77 ± 5.52</small></td>
 <td class="group-start current"><span title="1回目 0.559 ／ 2回目 0.531 ／ 3回目 0.622 ｜ 範囲 0.531 ～ 0.622">0.559</span><small class="muted">0.571 ± 0.047</small></td>
 <td class="current"><span title="1回目 227.51 ／ 2回目 230.26 ／ 3回目 223.43 ｜ 範囲 223.43 ～ 230.26">227.51</span><small class="muted">227.06 ± 3.44</small></td>
 <td class="group-start current"><span title="1回目 0.620 ／ 2回目 0.545 ／ 3回目 0.546 ｜ 範囲 0.545 ～ 0.620 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">0.546</span><small class="muted">0.570 ± 0.043</small></td>
@@ -2004,6 +2092,8 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 367.01 ／ 2回目 388.06 ／ 3回目 382.12 ｜ 範囲 367.01 ～ 388.06">382.12</span><small class="muted">379.06 ± 10.85</small></td>
 <td class="group-start current"><span title="1回目 0.288 ／ 2回目 0.260 ／ 3回目 0.264 ｜ 範囲 0.260 ～ 0.288">0.264</span><small class="muted">0.271 ± 0.015</small></td>
 <td class="current"><span title="1回目 363.83 ／ 2回目 391.08 ／ 3回目 372.89 ｜ 範囲 363.83 ～ 391.08">372.89</span><small class="muted">375.94 ± 13.88</small></td>
+<td class="group-start current"><span title="1回目 0.307 ／ 2回目 0.243 ／ 3回目 0.253 ｜ 範囲 0.243 ～ 0.307">0.253</span><small class="muted">0.268 ± 0.034</small></td>
+<td class="current"><span title="1回目 360.53 ／ 2回目 383.22 ／ 3回目 378.42 ｜ 範囲 360.53 ～ 383.22">378.42</span><small class="muted">374.06 ± 11.96</small></td>
 <td class="group-start current"><span title="1回目 0.706 ／ 2回目 0.746 ／ 3回目 0.742 ｜ 範囲 0.706 ～ 0.746">0.742</span><small class="muted">0.731 ± 0.022</small></td>
 <td class="current"><span title="1回目 220.85 ／ 2回目 219.18 ／ 3回目 219.62 ｜ 範囲 219.18 ～ 220.85">219.62</span><small class="muted">219.89 ± 0.87</small></td>
 <td class="group-start current"><span title="1回目 0.728 ／ 2回目 0.771 ／ 3回目 0.721 ｜ 範囲 0.721 ～ 0.771">0.728</span><small class="muted">0.740 ± 0.027</small></td>
@@ -2027,7 +2117,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -2045,6 +2136,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 154.75 ／ 2回目 170.24 ／ 3回目 167.66 ｜ 範囲 154.75 ～ 170.24">167.66</span><small class="muted">164.22 ± 8.30</small></td>
 <td class="group-start current"><span title="1回目 251.22 ／ 2回目 278.54 ／ 3回目 284.47 ｜ 範囲 251.22 ～ 284.47">278.54</span><small class="muted">271.41 ± 17.74</small></td>
 <td class="group-start current"><span title="1回目 253.63 ／ 2回目 279.27 ／ 3回目 277.01 ｜ 範囲 253.63 ～ 279.27">277.01</span><small class="muted">269.97 ± 14.20</small></td>
+<td class="group-start current"><span title="1回目 258.61 ／ 2回目 282.92 ／ 3回目 277.42 ｜ 範囲 258.61 ～ 282.92">277.42</span><small class="muted">272.98 ± 12.75</small></td>
 <td class="group-start current"><span title="1回目 172.35 ／ 2回目 175.54 ／ 3回目 175.21 ｜ 範囲 172.35 ～ 175.54">175.21</span><small class="muted">174.37 ± 1.75</small></td>
 <td class="group-start current"><span title="1回目 106.18 ／ 2回目 104.90 ／ 3回目 104.83 ｜ 範囲 104.83 ～ 106.18">104.90</span><small class="muted">105.30 ± 0.76</small></td>
 <td class="group-start">188.29<small class="muted">MTP</small>179.34<small class="muted">DFlash2</small></td>
@@ -2061,6 +2153,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 189.75 ／ 2回目 201.03 ／ 3回目 198.89 ｜ 範囲 189.75 ～ 201.03">198.89</span><small class="muted">196.56 ± 5.99</small></td>
 <td class="group-start current"><span title="1回目 231.09 ／ 2回目 243.13 ／ 3回目 247.41 ｜ 範囲 231.09 ～ 247.41">243.13</span><small class="muted">240.54 ± 8.47</small></td>
 <td class="group-start current"><span title="1回目 238.63 ／ 2回目 244.80 ／ 3回目 240.76 ｜ 範囲 238.63 ～ 244.80">240.76</span><small class="muted">241.40 ± 3.14</small></td>
+<td class="group-start current"><span title="1回目 236.07 ／ 2回目 235.87 ／ 3回目 239.79 ｜ 範囲 235.87 ～ 239.79">236.07</span><small class="muted">237.24 ± 2.20</small></td>
 <td class="group-start current"><span title="1回目 271.56 ／ 2回目 270.38 ／ 3回目 274.67 ｜ 範囲 270.38 ～ 274.67">271.56</span><small class="muted">272.20 ± 2.22</small></td>
 <td class="group-start current"><span title="1回目 184.31 ／ 2回目 188.96 ／ 3回目 184.85 ｜ 範囲 184.31 ～ 188.96">184.85</span><small class="muted">186.04 ± 2.54</small></td>
 <td class="group-start">211.63<small class="muted">MTP</small>213.69<small class="muted">DFlash2</small></td>
@@ -2077,6 +2170,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 266.89 ／ 2回目 276.02 ／ 3回目 286.21 ｜ 範囲 266.89 ～ 286.21">276.02</span><small class="muted">276.37 ± 9.66</small></td>
 <td class="group-start current"><span title="1回目 344.42 ／ 2回目 371.95 ／ 3回目 379.29 ｜ 範囲 344.42 ～ 379.29">371.95</span><small class="muted">365.22 ± 18.39</small></td>
 <td class="group-start current"><span title="1回目 343.28 ／ 2回目 367.57 ／ 3回目 368.34 ｜ 範囲 343.28 ～ 368.34">367.57</span><small class="muted">359.73 ± 14.25</small></td>
+<td class="group-start current"><span title="1回目 333.29 ／ 2回目 350.42 ／ 3回目 343.38 ｜ 範囲 333.29 ～ 350.42">343.38</span><small class="muted">342.36 ± 8.61</small></td>
 <td class="group-start current"><span title="1回目 333.98 ／ 2回目 335.45 ／ 3回目 335.82 ｜ 範囲 333.98 ～ 335.82">335.45</span><small class="muted">335.09 ± 0.98</small></td>
 <td class="group-start current"><span title="1回目 225.26 ／ 2回目 229.13 ／ 3回目 227.08 ｜ 範囲 225.26 ～ 229.13">227.08</span><small class="muted">227.16 ± 1.94</small></td>
 <td class="group-start">286.94<small class="muted">MTP</small>296.11<small class="muted">DFlash2</small></td>
@@ -2093,6 +2187,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 274.39 ／ 2回目 290.79 ／ 3回目 294.50 ｜ 範囲 274.39 ～ 294.50">290.79</span><small class="muted">286.56 ± 10.70</small></td>
 <td class="group-start current"><span title="1回目 377.48 ／ 2回目 394.00 ／ 3回目 403.32 ｜ 範囲 377.48 ～ 403.32">394.00</span><small class="muted">391.60 ± 13.08</small></td>
 <td class="group-start current"><span title="1回目 381.87 ／ 2回目 396.82 ／ 3回目 404.56 ｜ 範囲 381.87 ～ 404.56">396.82</span><small class="muted">394.42 ± 11.54</small></td>
+<td class="group-start current"><span title="1回目 389.83 ／ 2回目 393.66 ／ 3回目 400.01 ｜ 範囲 389.83 ～ 400.01">393.66</span><small class="muted">394.50 ± 5.14</small></td>
 <td class="group-start current"><span title="1回目 393.37 ／ 2回目 393.03 ／ 3回目 393.85 ｜ 範囲 393.03 ～ 393.85">393.37</span><small class="muted">393.42 ± 0.41</small></td>
 <td class="group-start current"><span title="1回目 267.44 ／ 2回目 269.00 ／ 3回目 267.95 ｜ 範囲 267.44 ～ 269.00">267.95</span><small class="muted">268.13 ± 0.80</small></td>
 <td class="group-start">308.20<small class="muted">MTP</small>312.26<small class="muted">DFlash2</small></td>
@@ -2109,6 +2204,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 300.61 ／ 2回目 319.33 ／ 3回目 318.72 ｜ 範囲 300.61 ～ 319.33">318.72</span><small class="muted">312.88 ± 10.63</small></td>
 <td class="group-start current"><span title="1回目 428.11 ／ 2回目 451.57 ／ 3回目 435.87 ｜ 範囲 428.11 ～ 451.57">435.87</span><small class="muted">438.52 ± 11.95</small></td>
 <td class="group-start current"><span title="1回目 424.64 ／ 2回目 455.36 ／ 3回目 430.97 ｜ 範囲 424.64 ～ 455.36">430.97</span><small class="muted">436.99 ± 16.22</small></td>
+<td class="group-start current"><span title="1回目 423.66 ／ 2回目 443.41 ／ 3回目 438.12 ｜ 範囲 423.66 ～ 443.41">438.12</span><small class="muted">435.06 ± 10.23</small></td>
 <td class="group-start current"><span title="1回目 383.31 ／ 2回目 383.52 ／ 3回目 383.49 ｜ 範囲 383.31 ～ 383.52">383.49</span><small class="muted">383.44 ± 0.11</small></td>
 <td class="group-start current"><span title="1回目 268.66 ／ 2回目 266.30 ／ 3回目 268.50 ｜ 範囲 266.30 ～ 268.66">268.50</span><small class="muted">267.82 ± 1.32</small></td>
 <td class="group-start">319.56<small class="muted">MTP</small>321.68<small class="muted">DFlash2</small></td>
@@ -2128,7 +2224,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start">公式 Flash-Next UD-Q4_K_XL</th>
@@ -2146,6 +2243,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 11.26 ／ 2回目 10.61 ／ 3回目 10.65 ｜ 範囲 10.61 ～ 11.26">10.65</span><small class="muted">10.84 ± 0.37</small></td>
 <td class="group-start current"><span title="1回目 28.19 ／ 2回目 12.65 ／ 3回目 20.49 ｜ 範囲 12.65 ～ 28.19">20.49</span><small class="muted">20.44 ± 7.77</small></td>
 <td class="group-start current"><span title="1回目 13.07 ／ 2回目 13.81 ／ 3回目 14.00 ｜ 範囲 13.07 ～ 14.00">13.81</span><small class="muted">13.62 ± 0.49</small></td>
+<td class="group-start current"><span title="1回目 20.08 ／ 2回目 12.04 ／ 3回目 27.36 ｜ 範囲 12.04 ～ 27.36">20.08</span><small class="muted">19.83 ± 7.67</small></td>
 <td class="group-start current"><span title="1回目 55.36 ／ 2回目 18.35 ／ 3回目 18.14 ｜ 範囲 18.14 ～ 55.36 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">18.25</span><small class="muted">30.62 ± 21.43</small></td>
 <td class="group-start current"><span title="1回目 21.23 ／ 2回目 17.94 ／ 3回目 18.24 ｜ 範囲 17.94 ～ 21.23 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 1回目">18.09</span><small class="muted">19.14 ± 1.82</small></td>
 <td class="group-start">23.80</td>
@@ -2162,7 +2260,7 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
 </tr>
 </thead><tbody>
 <tr><th scope="row">履歴なし・入力2,048・出力128</th>
@@ -2189,6 +2287,7 @@ details pre{max-height:32em;overflow:auto}
 <th rowspan="1" scope="col">負荷 (GiB)</th>
 <th colspan="1" scope="colgroup" class="group-start">Flash-Next 内蔵PLE＋DFlash2 v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Flash-Next 内蔵PLE＋DFlash2 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2196,12 +2295,14 @@ details pre{max-height:32em;overflow:auto}
 <tr><th scope="row">履歴なし・入力2,048・出力128</th>
 <td class="group-start"><span title="1回目 69.72 ／ 2回目 69.74 ／ 3回目 69.69 ｜ 範囲 69.69 ～ 69.74">69.72</span><small class="muted">69.72 ± 0.03</small></td>
 <td class="group-start current"><span title="1回目 68.60 ／ 2回目 68.57 ／ 3回目 68.59 ｜ 範囲 68.57 ～ 68.60">68.59</span><small class="muted">68.59 ± 0.02</small></td>
+<td class="group-start current"><span title="1回目 29.98 ／ 2回目 29.99 ／ 3回目 29.99 ｜ 範囲 29.98 ～ 29.99">29.99</span><small class="muted">29.99 ± 0.01</small></td>
 <td class="group-start current"><span title="1回目 21.77 ／ 2回目 21.79 ／ 3回目 21.78 ｜ 範囲 21.77 ～ 21.79">21.78</span><small class="muted">21.78 ± 0.01</small></td>
 <td class="group-start current"><span title="1回目 24.26 ／ 2回目 24.19 ／ 3回目 24.20 ｜ 範囲 24.19 ～ 24.26">24.20</span><small class="muted">24.22 ± 0.04</small></td>
 </tr>
 <tr><th scope="row">履歴16K・入力4,096・出力128</th>
 <td class="group-start"><span title="1回目 75.66 ／ 2回目 75.68 ／ 3回目 75.62 ｜ 範囲 75.62 ～ 75.68">75.66</span><small class="muted">75.65 ± 0.03</small></td>
 <td class="group-start current"><span title="1回目 74.68 ／ 2回目 74.51 ／ 3回目 74.55 ｜ 範囲 74.51 ～ 74.68">74.55</span><small class="muted">74.58 ± 0.09</small></td>
+<td class="group-start current"><span title="1回目 34.60 ／ 2回目 34.61 ／ 3回目 34.60 ｜ 範囲 34.60 ～ 34.61">34.60</span><small class="muted">34.60 ± 0.01</small></td>
 <td class="group-start current"><span title="1回目 22.81 ／ 2回目 22.79 ／ 3回目 22.78 ｜ 範囲 22.78 ～ 22.81">22.79</span><small class="muted">22.79 ± 0.02</small></td>
 <td class="group-start current"><span title="1回目 25.21 ／ 2回目 25.17 ／ 3回目 25.19 ｜ 範囲 25.17 ～ 25.21">25.19</span><small class="muted">25.19 ± 0.02</small></td>
 </tr>
@@ -2227,7 +2328,7 @@ details pre{max-height:32em;overflow:auto}
 </tbody></table></div>
 <details><summary>HTTP計測中のメモリ（GiB）</summary>
 <p>温度試験とCLIを除いたHTTP試験の観測値です。Windowsの専用・共有GPUは各項目で最も使用量の多いアダプターの値です。GPU、ホスト、WSL、コンテナは計上範囲が重なるため合算できません。</p>
-<p>Windows・WSLの観測間隔が10秒以上空いた構成と最長の間隔は、Flash-Next 内蔵PLE＋MTP 19.14秒、Flash-Next 内蔵PLE＋DFlash2 59.36秒、Qwen4 Unsloth UD-Q4_K_XL 14.13秒、Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 15.41秒、Glimmer 1.5 Unsloth UD-Q4_K_XL 12.04秒、Glimmer 1.5 CHiPS JP-Agent Q4_K_M 100.69秒です。空白期間の最大・最小は未確認です。各区間の開始・終了時の値は<a href="summary.json">集計JSON</a>に収録しました。</p>
+<p>Windows・WSLの観測間隔が10秒以上空いた構成と最長の間隔は、Flash-Next 内蔵PLE＋MTP 19.14秒、Flash-Next 内蔵PLE＋DFlash2 59.36秒、Qwen4 Unsloth UD-Q4_K_XL 14.13秒、Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP 15.41秒、Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 18.40秒、Glimmer 1.5 Unsloth UD-Q4_K_XL 12.04秒、Glimmer 1.5 CHiPS JP-Agent Q4_K_M 100.69秒です。空白期間の最大・最小は未確認です。各区間の開始・終了時の値は<a href="summary.json">集計JSON</a>に収録しました。</p>
 <div class="scroll" tabindex="0"><table class="perf" data-mode="environment"><thead><tr>
 <th rowspan="1" scope="col">メモリ</th>
 <th colspan="1" scope="colgroup" class="group-start">Flash-Next 内蔵PLE＋MTP v0.44</th>
@@ -2238,7 +2339,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2253,6 +2355,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">39.86</td>
 <td class="group-start current">42.60</td>
 <td class="group-start current">42.71</td>
+<td class="group-start current">41.82</td>
 <td class="group-start current">29.01</td>
 <td class="group-start current">31.58</td>
 </tr>
@@ -2266,6 +2369,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">71.62</td>
 <td class="group-start current">68.87</td>
 <td class="group-start current">68.77</td>
+<td class="group-start current">69.65</td>
 <td class="group-start current">82.47</td>
 <td class="group-start current">79.90</td>
 </tr>
@@ -2279,6 +2383,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">32.42</td>
 <td class="group-start current">35.31</td>
 <td class="group-start current">35.39</td>
+<td class="group-start current">34.29</td>
 <td class="group-start current">20.59</td>
 <td class="group-start current">22.93</td>
 </tr>
@@ -2292,6 +2397,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">7.56</td>
 <td class="group-start current">7.45</td>
 <td class="group-start current">7.66</td>
+<td class="group-start current">7.58</td>
 <td class="group-start current">10.08</td>
 <td class="group-start current">9.96</td>
 </tr>
@@ -2304,6 +2410,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start">50.35</td>
 <td class="group-start current">63.65</td>
 <td class="group-start current">63.57</td>
+<td class="group-start current">63.65</td>
 <td class="group-start current">63.65</td>
 <td class="group-start current">42.23</td>
 <td class="group-start current">44.61</td>
@@ -2318,6 +2425,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">0.00055</td>
 <td class="group-start current">0.08128</td>
 <td class="group-start current">0.00069</td>
+<td class="group-start current">0.00194</td>
 <td class="group-start current">21.41391</td>
 <td class="group-start current">19.03600</td>
 </tr>
@@ -2331,6 +2439,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">7.29</td>
 <td class="group-start current">7.33</td>
 <td class="group-start current">13.47</td>
+<td class="group-start current">12.07</td>
 <td class="group-start current">10.71</td>
 <td class="group-start current">10.37</td>
 </tr>
@@ -2344,6 +2453,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">5.81</td>
 <td class="group-start current">5.80</td>
 <td class="group-start current">5.85</td>
+<td class="group-start current">5.69</td>
 <td class="group-start current">5.85</td>
 <td class="group-start current">5.87</td>
 </tr>
@@ -2357,12 +2467,13 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">15.86</td>
 <td class="group-start current">16.70</td>
 <td class="group-start current">20.30</td>
+<td class="group-start current">13.70</td>
 <td class="group-start current">20.35</td>
 <td class="group-start current">20.74</td>
 </tr>
 </tbody></table></div>
 </details>
-<h2>単独の出力照合</h2><p>同じ入力と同じキャッシュ履歴で、通常文の投機生成と単独ARの出力を比較しました。v0.45のQwen4は3構成とも履歴なしの各3回で処理・再利用数が異なるため、照合の分母から外しました。</p>
+<h2>単独の出力照合</h2><p>同じ入力と同じキャッシュ履歴で、通常文の投機生成と単独ARの出力を比較しました。v0.45のQwen4全4構成で、履歴なしの各3回は処理・再利用数が異なるため、照合の分母から外しました。</p>
 <div class="scroll" tabindex="0"><table class="perf" data-mode="single-check"><thead><tr>
 <th rowspan="1" scope="col">履歴トークン</th>
 <th colspan="1" scope="colgroup" class="group-start">Flash-Next 内蔵PLE＋MTP v0.44</th>
@@ -2373,7 +2484,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2385,6 +2497,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start">—</td>
 <td class="group-start">—</td>
+<td class="group-start current">—</td>
 <td class="group-start current">—</td>
 <td class="group-start current">—</td>
 <td class="group-start current">—</td>
@@ -2403,6 +2516,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
+<td class="group-start current">3/3</td>
 </tr>
 <tr><th scope="row">8,192</th>
 <td class="group-start">3/3</td>
@@ -2411,6 +2525,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start">3/3</td>
 <td class="group-start">3/3</td>
+<td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
@@ -2429,6 +2544,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
+<td class="group-start current">3/3</td>
 </tr>
 <tr><th scope="row">16,384</th>
 <td class="group-start">3/3</td>
@@ -2437,6 +2553,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start">3/3</td>
 <td class="group-start">3/3</td>
+<td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
@@ -2455,6 +2572,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
+<td class="group-start current">3/3</td>
 </tr>
 <tr><th scope="row">65,536</th>
 <td class="group-start">3/3</td>
@@ -2468,6 +2586,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
+<td class="group-start current">3/3</td>
 </tr>
 <tr><th scope="row">131,072</th>
 <td class="group-start">3/3</td>
@@ -2476,6 +2595,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start">—</td>
 <td class="group-start">3/3</td>
+<td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
@@ -2563,7 +2683,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2575,6 +2696,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start">3/3</td>
 <td class="group-start">3/3</td>
+<td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
@@ -2593,6 +2715,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">6/6</td>
 <td class="group-start current">6/6</td>
 <td class="group-start current">6/6</td>
+<td class="group-start current">6/6</td>
 </tr>
 <tr><th scope="row">通常文・4並列</th>
 <td class="group-start">12/12</td>
@@ -2601,6 +2724,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">12/12</td>
 <td class="group-start">12/12</td>
 <td class="group-start">12/12</td>
+<td class="group-start current">12/12</td>
 <td class="group-start current">12/12</td>
 <td class="group-start current">12/12</td>
 <td class="group-start current">12/12</td>
@@ -2619,6 +2743,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">18/18</td>
 <td class="group-start current">18/18</td>
 <td class="group-start current">18/18</td>
+<td class="group-start current">18/18</td>
 </tr>
 <tr><th scope="row">通常文・8並列</th>
 <td class="group-start">24/24</td>
@@ -2627,6 +2752,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">24/24</td>
 <td class="group-start">24/24</td>
 <td class="group-start">24/24</td>
+<td class="group-start current">24/24</td>
 <td class="group-start current">24/24</td>
 <td class="group-start current">24/24</td>
 <td class="group-start current">24/24</td>
@@ -2645,6 +2771,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
 <td class="group-start current">3/3</td>
+<td class="group-start current">3/3</td>
 </tr>
 <tr><th scope="row">反復文・2並列</th>
 <td class="group-start">6/6</td>
@@ -2653,6 +2780,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">6/6</td>
 <td class="group-start">6/6</td>
 <td class="group-start">6/6</td>
+<td class="group-start current">6/6</td>
 <td class="group-start current">6/6</td>
 <td class="group-start current">6/6</td>
 <td class="group-start current">6/6</td>
@@ -2671,6 +2799,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">12/12</td>
 <td class="group-start current">12/12</td>
 <td class="group-start current">12/12</td>
+<td class="group-start current">12/12</td>
 </tr>
 <tr><th scope="row">反復文・6並列</th>
 <td class="group-start">18/18</td>
@@ -2679,6 +2808,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">18/18</td>
 <td class="group-start">18/18</td>
 <td class="group-start">18/18</td>
+<td class="group-start current">18/18</td>
 <td class="group-start current">18/18</td>
 <td class="group-start current">18/18</td>
 <td class="group-start current">18/18</td>
@@ -2697,6 +2827,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">24/24</td>
 <td class="group-start current">24/24</td>
 <td class="group-start current">24/24</td>
+<td class="group-start current">24/24</td>
 </tr>
 </tbody></table></div>
 <h3>ドラフトの採用</h3><p>通常文の投機生成で、3回分の採用数 / 提案数と採用率を示します。反復文の内訳は<a href="summary.json">集計JSON</a>にあります。</p>
@@ -2710,7 +2841,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="1" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="1" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="1" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2725,6 +2857,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">198 / 297（66.7%）</td>
 <td class="group-start current">201 / 282（71.3%）</td>
 <td class="group-start current">198 / 306（64.7%）</td>
+<td class="group-start current">186 / 342（54.4%）</td>
 <td class="group-start current">234 / 875（26.7%）</td>
 <td class="group-start current">279 / 778（35.9%）</td>
 </tr>
@@ -2738,6 +2871,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">338 / 422（80.1%）</td>
 <td class="group-start current">362 / 454（79.7%）</td>
 <td class="group-start current">310 / 378（82.0%）</td>
+<td class="group-start current">360 / 576（62.5%）</td>
 <td class="group-start current">468 / 1,358（34.5%）</td>
 <td class="group-start current">558 / 1,284（43.5%）</td>
 </tr>
@@ -2751,6 +2885,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">608 / 728（83.5%）</td>
 <td class="group-start current">628 / 692（90.8%）</td>
 <td class="group-start current">592 / 668（88.6%）</td>
+<td class="group-start current">672 / 952（70.6%）</td>
 <td class="group-start current">924 / 2,065（44.7%）</td>
 <td class="group-start current">1,104 / 2,192（50.4%）</td>
 </tr>
@@ -2764,6 +2899,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">846 / 1,032（82.0%）</td>
 <td class="group-start current">54 / 114（47.4%）</td>
 <td class="group-start current">666 / 810（82.2%）</td>
+<td class="group-start current">990 / 1,404（70.5%）</td>
 <td class="group-start current">1,350 / 2,789（48.4%）</td>
 <td class="group-start current">1,622 / 2,662（60.9%）</td>
 </tr>
@@ -2777,6 +2913,7 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current">888 / 1,112（79.9%）</td>
 <td class="group-start current">936 / 1,104（84.8%）</td>
 <td class="group-start current">1,016 / 1,192（85.2%）</td>
+<td class="group-start current">1,288 / 1,736（74.2%）</td>
 <td class="group-start current">1,720 / 3,144（54.7%）</td>
 <td class="group-start current">2,064 / 2,896（71.3%）</td>
 </tr>
@@ -2792,7 +2929,8 @@ details pre{max-height:32em;overflow:auto}
 <th colspan="3" scope="colgroup" class="group-start">Qwen4 Unsloth UD-Q4_K_XL v0.44</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Orca Mix-33G v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Qwen4 Unsloth UD-Q4_K_XL v0.45</th>
-<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0 v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・MTP v0.45</th>
+<th colspan="3" scope="colgroup" class="group-start current">Qwen4 自作 LangFix Q4_K_XL＋外部Engram Q8_0・DFlash2 v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 Unsloth UD-Q4_K_XL v0.45</th>
 <th colspan="3" scope="colgroup" class="group-start current">Glimmer 1.5 CHiPS JP-Agent Q4_K_M v0.45</th>
 </tr>
@@ -2815,6 +2953,9 @@ details pre{max-height:32em;overflow:auto}
 <th scope="col" class="group-start">回答TTFT<br>(秒)</th>
 <th scope="col" class="">全体速度<br>(tok/s)</th>
 <th scope="col" class="">思考<br>(トークン)</th>
+<th scope="col" class="group-start current">回答TTFT<br>(秒)</th>
+<th scope="col" class="current">全体速度<br>(tok/s)</th>
+<th scope="col" class="current">思考<br>(トークン)</th>
 <th scope="col" class="group-start current">回答TTFT<br>(秒)</th>
 <th scope="col" class="current">全体速度<br>(tok/s)</th>
 <th scope="col" class="current">思考<br>(トークン)</th>
@@ -2860,6 +3001,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="group-start current"><span title="1回目 0.548 ／ 2回目 0.511 ／ 3回目 0.418 ｜ 範囲 0.418 ～ 0.548">0.511</span><small class="muted">0.493 ± 0.067</small></td>
 <td class="current"><span title="1回目 73.47 ／ 2回目 68.32 ／ 3回目 86.00 ｜ 範囲 68.32 ～ 86.00">73.47</span><small class="muted">75.93 ± 9.10</small></td>
 <td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
+<td class="group-start current"><span title="1回目 0.672 ／ 2回目 0.595 ／ 3回目 0.524 ｜ 範囲 0.524 ～ 0.672">0.595</span><small class="muted">0.597 ± 0.074</small></td>
+<td class="current"><span title="1回目 59.02 ／ 2回目 69.39 ／ 3回目 84.64 ｜ 範囲 59.02 ～ 84.64">69.39</span><small class="muted">71.02 ± 12.89</small></td>
+<td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
 <td class="group-start current"><span title="1回目 0.969 ／ 2回目 1.003 ／ 3回目 1.765 ｜ 範囲 0.969 ～ 1.765 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">0.986</span><small class="muted">1.246 ± 0.450</small></td>
 <td class="current"><span title="1回目 58.51 ／ 2回目 56.36 ／ 3回目 28.71 ｜ 範囲 28.71 ～ 58.51 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">57.44</span><small class="muted">47.86 ± 16.62</small></td>
 <td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
@@ -2894,6 +3038,9 @@ details pre{max-height:32em;overflow:auto}
 <td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
 <td class="group-start current"><span title="1回目 1.723 ／ 2回目 1.571 ／ 3回目 1.447 ｜ 範囲 1.447 ～ 1.723">1.571</span><small class="muted">1.580 ± 0.139</small></td>
 <td class="current"><span title="1回目 104.48 ／ 2回目 96.81 ／ 3回目 102.55 ｜ 範囲 96.81 ～ 104.48">102.55</span><small class="muted">101.28 ± 3.99</small></td>
+<td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
+<td class="group-start current"><span title="1回目 1.893 ／ 2回目 2.092 ／ 3回目 1.781 ｜ 範囲 1.781 ～ 2.092">1.893</span><small class="muted">1.922 ± 0.157</small></td>
+<td class="current"><span title="1回目 91.32 ／ 2回目 87.29 ／ 3回目 100.89 ｜ 範囲 87.29 ～ 100.89">91.32</span><small class="muted">93.17 ± 6.98</small></td>
 <td class="current"><span title="1回目 24.0 ／ 2回目 24.0 ／ 3回目 24.0 ｜ 範囲 24.0 ～ 24.0">24.0</span><small class="muted">24.0 ± 0.0</small></td>
 <td class="group-start current"><span title="1回目 2.844 ／ 2回目 2.899 ／ 3回目 3.464 ｜ 範囲 2.844 ～ 3.464 ｜ 修正Zスコアの絶対値が3.5超かつ中央値との差が10%超のため主値から除外 3回目">2.872</span><small class="muted">3.069 ± 0.343</small></td>
 <td class="current"><span title="1回目 72.28 ／ 2回目 77.98 ／ 3回目 67.31 ｜ 範囲 67.31 ～ 77.98">72.28</span><small class="muted">72.52 ± 5.34</small></td>
