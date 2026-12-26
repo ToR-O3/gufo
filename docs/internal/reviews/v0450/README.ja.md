@@ -4,7 +4,7 @@
 
 **公式v0.45.0を基準に、旧版の28項目を見直した。** 公式3件、独自の条件を継続11件、新版に合わせて調整13件、不要になった独自実装を廃止1件。公式に部分合流した処理は該当する調整項目に含む。Qwen4の個別演算は台帳の内訳、NemoSandは凍結中の別枠。ビルドと対象CPU試験は通過した。取り込み後の[実機での数値比較](numerical.ja.md)は別に記録した。初期統合後の[Qwen4とGlimmer 1.5の最適化](optimization.ja.md)は、演算別の実測、見送った試作、温度制御の検査を含む。
 
-その後、[定例4構成と追加3構成のベンチマーク](../../../reports/v0.45/benchmarks/v0450-review-20261226/README.md)を実施した。[比較表](../../../reports/v0.45/benchmarks/v0450-review-20261226/report.ja.html)に自作Qwen4＋外部Q8_0 EngramとGlimmer 1.5のUnsloth・CHiPSを追加した。以下の取り込み時の検査と初期計画は当時の記録。
+その後、[定例4構成と追加4構成のベンチマーク](../../../reports/v0.45/benchmarks/v0450-review-20261226/README.md)を実施した。[比較表](../../../reports/v0.45/benchmarks/v0450-review-20261226/report.ja.html)に自作Qwen4 LangFix＋外部Engram Q8_0（MTP・DFlash2）とGlimmer 1.5のUnsloth・CHiPSを追加した。以下の取り込み時の検査と初期計画は当時の記録。
 
 ## 取り込みの基準
 
