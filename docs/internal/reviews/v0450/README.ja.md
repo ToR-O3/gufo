@@ -4,7 +4,7 @@
 
 **公式v0.45.0を基準に、旧版の28項目を見直した。** 公式3件、独自の条件を継続11件、新版に合わせて調整13件、不要になった独自実装を廃止1件。公式に部分合流した処理は該当する調整項目に含む。Qwen4の個別演算は台帳の内訳、NemoSandは凍結中の別枠。ビルドと対象CPU試験は通過した。取り込み後の[実機での数値比較](numerical.ja.md)は別に記録した。初期統合後の[Qwen4とGlimmer 1.5の最適化](optimization.ja.md)は、演算別の実測、見送った試作、温度制御の検査を含む。
 
-その後、[定例4構成と追加3構成のベンチマーク](../../../benchmark/reports/v045/README.md)を実施した。[比較表](../../../benchmark/reports/v045/report.ja.html)に自作Qwen4＋外部Q8_0 EngramとGlimmer 1.5のUnsloth・CHiPSを追加した。以下の取り込み時の検査と初期計画は当時の記録。
+その後、[定例4構成と追加3構成のベンチマーク](../../../reports/v0.45/benchmarks/v0450-review-20261226/README.md)を実施した。[比較表](../../../reports/v0.45/benchmarks/v0450-review-20261226/report.ja.html)に自作Qwen4＋外部Q8_0 EngramとGlimmer 1.5のUnsloth・CHiPSを追加した。以下の取り込み時の検査と初期計画は当時の記録。
 
 ## 取り込みの基準
 
@@ -125,4 +125,4 @@ AlmaLinux-10のWSLから検査専用Dockerを使用。GPUを渡さず、通常�
 1. **数値一致を先に確認する。** [前回の検査](../v0440/validation.ja.md)と[採用後の結果](../v0440/qualification.ja.md)を参照し、v0.44基準とv0.45で同じモデル・入力・設定・履歴を揃える。単独、並列、分割、RAM復元、再起動後のディスク復元を分け、生成IDと最初の差のlogitsを保存する。Unslothで復元と全文再計算が42トークン目で分かれた既知条件は、両版の同一経路でも比較する。
 2. **新しい演算経路の境界を優先する。** Flash-Nextの内蔵・外部Q8_0 PLE、AR・MTP・DFlash2、Qwen4の2配布物で、HCの行間隔、Q4_K丸め、GDN状態、16・128行のタイル境界、LoRA有無、候補の提案・採択・棄却・補正後の確定位置を照合する。温度0.93→0.60と0を含む切り替え、選別済み出力の全語彙への再計算も確認する。
 3. **改善候補は未採用。** 公式のF16行間隔に外部演算を合わせて再変換を省けるか、出力候補の絞り込み後も検証行間の重み再利用が効くかを調べる。公開API変更の費用、空タイル・行順の制約、生成コードのレジスター退避と実行回数を確認し、一変更ずつ比較する。前回保留したFlash-NextのGPU振り分けと、遅くなったIQ3_XXS融合は再導入していない。
-4. **正式ベンチは別作業。** 指示後に[前回の4構成とHTML](../../../benchmark/reports/v044/README.md)・[集計](../../../benchmark/reports/v044/summary.json)を基準に各3回。Flash-Nextは内蔵PLE＋MTPとDFlash2、Qwen4はMix-33G内蔵MTPとUnsloth UD-Q4_K_XL＋MTP。前回と公式値は通常背景、今回実測だけ緑とし、規定出力長に達しなかった前回のUnsloth反復12Kを比較値にしない。
+4. **正式ベンチは別作業。** 指示後に[前回の4構成とHTML](../../../reports/v0.44/benchmarks/v0440-review-20261225/README.md)・[集計](../../../reports/v0.44/benchmarks/v0440-review-20261225/summary.json)を基準に各3回。Flash-Nextは内蔵PLE＋MTPとDFlash2、Qwen4はMix-33G内蔵MTPとUnsloth UD-Q4_K_XL＋MTP。前回と公式値は通常背景、今回実測だけ緑とし、規定出力長に達しなかった前回のUnsloth反復12Kを比較値にしない。

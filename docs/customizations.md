@@ -1,6 +1,6 @@
 # カスタム台帳
 
-[Gufo v0.45.0 統合・検証記録](internal/reviews/v0450/README.ja.md) · [7構成のベンチマーク](benchmark/reports/v045/README.md) · [前回の記録](internal/reviews/v0440/README.ja.md)
+[Gufo v0.45.0 統合・検証記録](internal/reviews/v0450/README.ja.md) · [7構成のベンチマーク](reports/v0.45/benchmarks/v0450-review-20261226/README.md) · [前回の記録](internal/reviews/v0440/README.ja.md)
 
 ## v0.45.0の棚卸し
 
@@ -118,7 +118,7 @@ Orca Mix-33Gの読み込みと生成をきっかけに、IQ4_XSの外部演算�
 | 複数要求での重み再利用 | 同じ形状・量子化の検証を9〜64行にまとめられ、作業領域に収まる場合、同一expertの2行で重みの展開を共有する。FP32の積和順序を維持し、down投影は元の単位で実行する。[実機比較](internal/reviews/v0440/qualification.ja.md)ではMix-33Gの異なる8入力で短縮、同一入力では逆転もあった。 |
 | 並列MTP検証 | Prefillの残差とは独立に、Qwen4-35B-A3BのIQ4_XS gate/upを外部FP32経路で実行する。Flash-Next向けのQ8_1を使う共有演算はこの経路から外す。[実機比較](internal/reviews/v0410/README.ja.md#orcaの468並列mtpで出力が分岐した原因) |
 | 実機で確認した範囲 | [v0.44の基準版](internal/reviews/v0440/validation.ja.md)では、分割と並列生成をOrca Mix-33GとUnsloth UD-Q4_K_XLで確認した。IQ4_XS外部演算の実測はMix-33G。ほかのIQ4_XS配布物は未検証。 |
-| 過去の測定 | [v0.42の定例ベンチ](benchmark/reports/v042/report.ja.html)にOrca・Unslothのv0.41とv0.42の値を掲載する。 |
+| 過去の測定 | [v0.42の定例ベンチ](reports/v0.42/benchmarks/v0420-review-20261217/report.ja.html)にOrca・Unslothのv0.41とv0.42の値を掲載する。 |
 
 [改修コミットと検査結果](internal/models/qwen4-35b-a3b/ORCA-INTEGRATION.ja.md) · [定例ベンチ](internal/models/qwen4-35b-a3b/benchmark-20261207/report.ja.html)
 

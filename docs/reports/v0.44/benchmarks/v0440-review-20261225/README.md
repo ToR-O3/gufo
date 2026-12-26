@@ -2,7 +2,7 @@
 
 2026年12月25日測定 · ToR-O3版 4727b74e · AMD Ryzen AI Max+ 395 / Radeon 8060S · UMA 64 GB · WSL2 / ROCm 10.1
 
-[全比較表（HTML）](report.ja.html) · [集計と照合結果](summary.json) · [前回の比較表](../v042/report.ja.html)
+[全比較表（HTML）](report.ja.html) · [集計と照合結果](summary.json) · [前回の比較表](../../../v0.42/benchmarks/v0420-review-20261217/report.ja.html)
 
 4構成の8並列・通常文は前回比で19.5〜35.4%向上しました。Unslothの単独MTP・反復文12Kだけは再試行でも出力が規定長に届かず、速度を集計から除外しました。
 
