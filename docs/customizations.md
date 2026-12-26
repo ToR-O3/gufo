@@ -1,6 +1,6 @@
 # カスタム台帳
 
-[Gufo v0.45.0 統合・検証記録](internal/reviews/v0450/README.ja.md) · [前回の記録](internal/reviews/v0440/README.ja.md)
+[Gufo v0.45.0 統合・検証記録](internal/reviews/v0450/README.ja.md) · [7構成のベンチマーク](benchmark/reports/v045/README.md) · [前回の記録](internal/reviews/v0440/README.ja.md)
 
 ## v0.45.0の棚卸し
 
