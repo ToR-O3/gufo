@@ -36,7 +36,7 @@ ToR-O3/gufo の main（1c64223e）に公式 v0.43.0（b4ffa663）を取り込ん
 |静的検査|C++書式、RustのABIとワークスペース、拡張間の依存関係に合格。拡張APIは公式の変更記録19件を取り込んで0.3.118。|
 |GPU試験|Q8の空きタイルを含む `qwen4exp_routed_wmma_ops_test` はビルドのみ。GPUでは実行していない。|
 
-初回統合時の環境にはRDMA用の `infiniband/verbs.h` がない。2台間の実通信、GPUでの出力一致、実モデルでのキャッシュ復元、ASR、Windowsビルド、速度はこの時点で未確認。[v0.42のベンチ](../../../benchmark/reports/v042/report.ja.html)は前版の記録。
+初回統合時の環境にはRDMA用の `infiniband/verbs.h` がない。2台間の実通信、GPUでの出力一致、実モデルでのキャッシュ復元、ASR、Windowsビルド、速度はこの時点で未確認。[v0.42のベンチ](../../../reports/v0.42/benchmarks/v0420-review-20261217/report.ja.html)は前版の記録。
 
 ## 再点検で変えた処理
 

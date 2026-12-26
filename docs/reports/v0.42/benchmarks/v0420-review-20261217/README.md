@@ -2,7 +2,7 @@
 
 2026年12月17日測定 · ToR-O3版 33a68d10、Qwen4並列・温度試験 53adda29 · AMD Strix Halo gfx1151 · WSL2 / ROCm 10.1
 
-[全比較表（HTML）](report.ja.html) · [集計と照合結果](summary.json) · [統合と動作確認](../../../internal/reviews/v0420/README.ja.md) · [バージョン別一覧](../../../reports/README.md)
+[全比較表（HTML）](report.ja.html) · [集計と照合結果](summary.json) · [統合と動作確認](../../../../internal/reviews/v0420/README.ja.md) · [バージョン別一覧](../../../README.md)
 
 GitHubではこのページで要点を確認できます。全比較表はHTMLファイルをダウンロードしてブラウザーで開いてください。緑の列がv0.42です。個別値と外れ値の扱いはセルにポインターを合わせると表示されます。
 
@@ -50,7 +50,7 @@ HTTP試験中に観測した各項目の最大値です。Windowsの専用・共
 |Qwen4 Orca Mix-33G|28.46|6.26|33.79|
 |Qwen4 Unsloth UD-Q4_K_XL|31.67|6.48|37.62|
 
-通常文の8並列試験だけに絞ると、専用GPUメモリの最大値はOrcaが26.15 GiB、Unslothが29.14 GiB、Flash-Nextの両構成が63.82 GiBでした。8並列の上限は1枠4,096トークンです。Orcaの起動ログでは、8枠の状態領域880 MiBのうち176 MiBを割り当て、704 MiBを再利用用に確保していました。空き容量から演算の稼働率は判断できません。 [状態領域の仕組み](../../../internal/state-memory.md)
+通常文の8並列試験だけに絞ると、専用GPUメモリの最大値はOrcaが26.15 GiB、Unslothが29.14 GiB、Flash-Nextの両構成が63.82 GiBでした。8並列の上限は1枠4,096トークンです。Orcaの起動ログでは、8枠の状態領域880 MiBのうち176 MiBを割り当て、704 MiBを再利用用に確保していました。空き容量から演算の稼働率は判断できません。 [状態領域の仕組み](../../../../internal/state-memory.md)
 
 ## 中断と再測定
 
