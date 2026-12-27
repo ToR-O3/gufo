@@ -1,0 +1,16 @@
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -2148,6 +2148,11 @@
+     launches[launch_count++] = {kind, parts, total_blocks};
+   }
+-  const bool overlap =
+-      launch_count > 1 && rows <= 2 * kMaxGemvRows && scratch != nullptr;
++  // The small Q6_K key/value pair has at most four 128-row blocks.
++  // A second stream costs two event handoffs per layer for this group.
++  const bool small_kv =
++      launch_count > 1 && launches[1].kind == GgmlKind::kQ6_K &&
++      launches[1].parts.count == 2 && launches[1].total_blocks <= 4;
++  const bool overlap = launch_count > 1 && !small_kv &&
++                       rows <= 2 * kMaxGemvRows && scratch != nullptr;
+   if (overlap) {
+     (void)hipEventRecord(scratch->ready_event, stream);
