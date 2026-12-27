@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "src/families/qwen/draft_vocab/draft_vocab.hpp"
+#include "src/families/qwen/qwen4exp_engine/dflash2_head.hpp"
 #include "src/families/qwen/qwen4exp_engine/distributed/tp_partition.hpp"
 #include "src/families/qwen/qwen4exp_engine/mtp_sampling.hpp"
 #include "src/families/qwen/qwen4exp_engine/qwen4exp_continuation_hooks.hpp"
@@ -2088,6 +2089,17 @@ bool Session::PrepareDecode(const DecodeRequest& request,
     if (defer_head)
       return true;
     Dflash2::Request rq = D2Request(*pending, sampler, anchor);
+    if (pending->alone && !request.drafts && !rq.constrained &&
+        sampler.config().can_use_unmodified_argmax() &&
+        model_->traits().geometry() == kQwen4_35B_A3BGeometry &&
+        !model_->options_.ple_model_path.empty() && model_->ngram_) {
+      const int rows = Qwen4GreedyHeadRows(
+          rq.n, base, model_->ngram_->RowBytes(), d2_costs_, D2Rate());
+      // Only the shortened greedy path uses the exact head's first choice.
+      // Keep the selector for transitions between proposed tokens.
+      rq.head_first = rows < rq.n;
+      rq.n = rows;
+    }
     // The verification that follows starts with the first layer.
     model_->dflash_->Propose(exec.stream(), std::span(&rq, 1),
                              exec.uses_graphs(),

@@ -8,6 +8,8 @@
 #include <random>
 #include <vector>
 
+#include "src/families/qwen/qwen4exp_engine/dflash2_head.hpp"
+
 namespace qfn = gufo::models::qwen4exp;
 
 namespace {
@@ -151,6 +153,26 @@ int main() {
   const int w = qfn::ChooseDflash2Width(mixed, 7, fresh, costs, 0, 3.0, true);
   REQUIRE(w >= 2 && w < 7);
   REQUIRE(qfn::ChooseDflash2Width(sure, 3, fresh, costs, 0, 3.0, true) == 3);
+
+  // Weak long-context runs trim trailing head rows. A string
+  // of full four-row cycles can recover the full proposal budget.
+  {
+    qfn::Dflash2Rate weak(costs);
+    for (int i = 0; i < 200; ++i)
+      weak.Observe(1, 0, 131072);
+    const auto rows = [&](int n, std::uint32_t context, std::size_t bytes) {
+      return qfn::Qwen4GreedyHeadRows(n, context, bytes, costs, weak);
+    };
+    REQUIRE(rows(7, 131072, 72) == 7);   // IQ4_NL
+    REQUIRE(rows(7, 131072, 256) == 7);  // BF16
+    REQUIRE(rows(7, 131071, 136) == 7);  // Q8_0
+    REQUIRE(rows(7, 131072, 136) == 3);
+    for (int n = 0; n <= 3; ++n)
+      REQUIRE(rows(n, 131072, 136) == n);
+    for (int i = 0; i < 200; ++i)
+      weak.Observe(4, 3, 131072);
+    REQUIRE(rows(7, 131072, 136) == 7);
+  }
 
   // the long-run-rate rule (one session's widths): the same choices at the
   // initial rate; a faster long-run rate verifies no more drafts

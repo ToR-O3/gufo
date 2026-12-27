@@ -643,6 +643,45 @@ int CheckSelect(std::mt19937& rng) {
       bad += conf[j] != static_cast<float>(mass[j * K + pick]) / 16777216.f;
     }
   }
+  // Make the anchor and first predecessor favor candidate 1. Omitting
+  // the anchor must change only the first decision, not the second.
+  std::fill(vals.begin(), vals.end(), 0.f);
+  vals[0] = vals[K] = 1.f;
+  std::fill(hid.begin(), hid.end(), 1.f);
+  std::fill(sf.begin(), sf.end(), 0.f);
+  sf[R] = sf[(K + 1) * R] = 2.f;
+  std::fill(pf.begin(), pf.end(), 1.f);
+  std::fill(pa.begin(), pa.end(), 1.f);
+  auto put = [](void* dst, const std::vector<float>& v) {
+    Hip(hipMemcpy(dst, v.data(), v.size() * sizeof(float),
+                  hipMemcpyHostToDevice));
+  };
+  put(dv, vals);
+  put(dh, hid);
+  put(ds, sf);
+  put(dp, pf);
+  put(da, pa);
+  for (bool first_only : {false, true}) {
+    d2::SelectBatch b{};
+    b.count = 1;
+    auto& q = b.seq[0];
+    q.vals = static_cast<const float*>(dv);
+    q.ids = static_cast<const int*>(di);
+    q.hid = static_cast<const float*>(dh);
+    q.sf = static_cast<const float*>(ds);
+    q.pf = static_cast<const float*>(dp);
+    q.pa = first_only ? nullptr : static_cast<const float*>(da);
+    q.tokens = out->tok;
+    q.conf = out->conf;
+    q.head = out->head;
+    q.candidates = out->candidates;
+    q.mass = out->mass;
+    q.n = 2;
+    d2::Select(nullptr, 0.f, b);
+    Hip(hipStreamSynchronize(nullptr));
+    bad += out->tok[0] != ids[first_only ? 0 : 1];
+    bad += out->tok[1] != ids[K + 1];
+  }
   for (void* p : {dv, di, dh, ds, dp, da})
     (void)hipFree(p);
   (void)hipHostFree(out);

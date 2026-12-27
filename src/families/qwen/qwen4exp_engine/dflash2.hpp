@@ -158,6 +158,7 @@ public:
     int n = 0;
     bool sampled = false;
     bool subset = false;
+    bool head_first = false;  ///< Skip the anchor correction for greedy row 0.
     /// A grammar constrains the request: `ids` and `mass` are read back for
     /// greedy drafts too (Session::D2Constrain).
     bool constrained = false;

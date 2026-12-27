@@ -848,7 +848,7 @@ __global__ void __launch_bounds__(256) k_select(float cap, SelectBatch b) {
   for (int j = 0; j < q.n; ++j) {
     const float* pr =
         j == 0 ? q.pa : q.pf + ((size_t)(j - 1) * kTopK + pred) * kRank;
-    const float a = pr[r] * hid;
+    const float a = pr ? pr[r] * hid : 0.f;
     float v[kTopK];
 #pragma unroll
     for (int c = 0; c < kTopK; ++c)
