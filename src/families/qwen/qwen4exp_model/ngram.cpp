@@ -31,6 +31,14 @@ constexpr std::size_t kWorkers = 128;
 constexpr std::size_t kReadBatch = 8;
 constexpr std::size_t kBatchJobs = 1024;
 constexpr std::size_t kCacheBytes = 128 * 1024 * 1024;
+
+std::size_t CacheSlot(std::uint32_t row, std::size_t count) {
+  const std::uint32_t hash = row * 2654435761U;
+  if (std::has_single_bit(count))
+    return hash & (count - 1);
+  return (static_cast<std::uint64_t>(hash) * count) >> 32;
+}
+
 // An idle SSD leaves its active power state: on a WD SN7100 a 4 KiB direct
 // read took 0.15 ms up to 24 ms after the previous one and 0.95 ms from
 // 33 ms on. A decode step is longer than that, so every token's gather paid
@@ -268,7 +276,12 @@ std::unique_ptr<NgramTable> NgramTable::OpenRows(
   t->decode_ = std::move(decode);
   t->read_row_ = std::move(read_row);
   if (!resident) {
-    t->cache_count_ = std::bit_floor(kCacheBytes / t->row_bytes_);
+    // Rounding 136-byte Q8_0 rows down to a power of two wastes 60 MiB.
+    const auto capacity = kCacheBytes / t->row_bytes_;
+    t->cache_count_ = type == core::GgmlType::kQ8_0 && row_dim == 128 &&
+                              !t->decode_ && !t->read_row_
+                          ? std::min<std::uint64_t>(capacity, rows)
+                          : std::bit_floor(capacity);
     t->cache_entries_ = std::make_unique<CacheEntry[]>(t->cache_count_);
     t->cache_rows_.resize(t->cache_count_ * t->row_bytes_);
   }
@@ -494,7 +507,7 @@ bool NgramTable::ReadCached(std::uint32_t row, float* dst) {
   if (cache_count_ == 0) {
     return false;
   }
-  const std::size_t slot = (row * 2654435761U) & (cache_count_ - 1);
+  const std::size_t slot = CacheSlot(row, cache_count_);
   CacheEntry& entry = cache_entries_[slot];
   if (entry.busy.test_and_set(std::memory_order_acquire)) {
     return false;
@@ -521,8 +534,7 @@ bool NgramTable::ReadOne(std::uint32_t row, float* dst,
     buf.resize(row_bytes_);
   }
   auto* base = buf.data();
-  const std::size_t slot =
-      cache_count_ != 0 ? (row * 2654435761U) & (cache_count_ - 1) : 0;
+  const std::size_t slot = cache_count_ != 0 ? CacheSlot(row, cache_count_) : 0;
   CacheEntry* entry = cache_count_ != 0 ? &cache_entries_[slot] : nullptr;
   std::uint8_t* cached =
       entry != nullptr ? cache_rows_.data() + slot * row_bytes_ : nullptr;

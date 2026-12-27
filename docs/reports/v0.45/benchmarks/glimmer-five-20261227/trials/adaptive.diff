@@ -1,0 +1,45 @@
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -110,6 +110,9 @@
+   OutputStream stream;
+   ThoughtBudget budget;
+   DraftBackoff backoff;
++  // Shorten the draft projection only when full proposals have made slow
++  // progress.
++  double accepted_per_pass{3.};
+   std::vector<std::int32_t> history;
+   speculative::PromptLookup<std::int32_t> lookup;
+
+@@ -318,6 +321,7 @@
+                        : OutputStream();
+     s.budget = {};
+     s.backoff = {};
++    s.accepted_per_pass = 3.;
+     s.lookup.BeginRequest();
+   }
+
+@@ -801,7 +805,8 @@
+                         !engine_->config().qat_rounding &&
+                         drafting.front()->state->session().position >= 32768;
+       std::span<const std::int32_t> history;
+-      if (tree && drafting.front()->decode->max_tokens > 8)
++      if (tree && drafting.front()->decode->max_tokens > 8 &&
++          drafting.front()->state->accepted_per_pass < 3.)
+         history = drafting.front()->state->history;
+       engine_->Draft(requests, history);
+       std::vector<DraftChain> chains;
+@@ -880,8 +885,13 @@
+       lane.step->draft_accepted_tokens = kept - 1;
+       auto& calibration =
+           calibration_[lane.sampler.config().temperature > 0.0F ? 1 : 0];
+-      if (!lane.tree.tokens.empty())
++      if (!lane.tree.tokens.empty()) {
++        if (!lane.step->failure)
++          lane.state->accepted_per_pass +=
++              .25 *
++              (static_cast<double>(kept - 1) - lane.state->accepted_per_pass);
+         continue;
++      }
+       for (std::size_t i = 0; i < std::min(lane.drafted, kept); ++i)
+         calibration.Observe(lane.chain.confidence[i], i + 1 < kept);
+     }

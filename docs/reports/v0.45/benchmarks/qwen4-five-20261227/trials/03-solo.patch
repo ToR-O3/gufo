@@ -1,0 +1,70 @@
+diff --git a/src/families/qwen/qwen4exp_engine/engine.cpp b/src/families/qwen/qwen4exp_engine/engine.cpp
+index f02647ba..10f19d7a 100644
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -1259,8 +1259,7 @@ bool Session::GateStops(const PendingDecode& pending) {
+   if (!pending.gated)
+     return false;
+   if (pending.survival != nullptr)
+-    return pending.reach < (pending.batched ? pending.survival->batch_draft
+-                                            : pending.survival->draft);
++    return pending.reach < pending.gate;
+   return pending.sampled
+              ? pending.proposals.back().probability < kMtpSampledGateProbability
+              : pending.draft_confidence < pending.gate;
+@@ -2003,8 +2002,15 @@ bool Session::PrepareDecode(const DecodeRequest& request,
+     const auto priced = pending->policy_concurrency != 0
+                             ? pending->policy_concurrency
+                             : model_->DecodeConcurrency();
+-    if (pending->survival != nullptr && priced <= 1)
+-      pending->backoff_mode = MtpBackoff::kPatient;
++    if (pending->survival != nullptr) {
++      pending->gate = pending->batched ? pending->survival->batch_draft
++                                       : pending->survival->draft;
++      if (pending->alone && !request.drafts && !sampler.HasConstraint() &&
++          sampler.config().can_use_unmodified_argmax())
++        pending->gate = draft_length_.SoloDraftGate(pending->gate);
++      if (priced <= 1)
++        pending->backoff_mode = MtpBackoff::kPatient;
++    }
+   }
+   pending->base = base;
+   pending->grammar_cap = cap;
+diff --git a/src/families/qwen/qwen4exp_engine/mtp_policy.hpp b/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
+index d13bbf22..eab5381a 100644
+--- a/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
++++ b/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
+@@ -126,6 +126,14 @@ public:
+     return expected;
+   }
+
++  // When recent first proposals have held up, allow another head
++  // evaluation. Verification still uses the fitted survival threshold.
++  [[nodiscard]] float SoloDraftGate(float fitted) const noexcept {
++    return state_.explored_depth != 0 && Probability(0) >= 0.65F
++               ? std::max(0.0F, fitted - 0.10F)
++               : fitted;
++  }
++
+   void Observe(std::size_t accepted, std::size_t drafted,
+                std::uint32_t context = 0, std::uint32_t concurrency = 0,
+                bool sampled_subset = false,
+diff --git a/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp b/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
+index cc79c9db..c270282c 100644
+--- a/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
++++ b/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
+@@ -429,6 +429,14 @@ void CheckSampledSubsetCosts() {
+ }
+
+ void CheckBatchProfitability() {
++  qfn::MtpLengthController solo(kCosts, 7);
++  Require(solo.SoloDraftGate(0.5F) == 0.5F, "changed the first cycle");
++  solo.Observe(1, 1);
++  Require(solo.SoloDraftGate(0.5F) < 0.5F, "missed a strong continuation");
++  for (unsigned i = 0; i < 4; ++i)
++    solo.Observe(0, 1);
++  Require(solo.SoloDraftGate(0.5F) == 0.5F, "ignored repeated misses");
++
+   qfn::MtpLengthController a(kCosts, 7), b(kCosts, 7);
+   for (unsigned i = 0; i < 12; ++i) {
+     a.Observe(7, 7);

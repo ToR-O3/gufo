@@ -1,0 +1,100 @@
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -627,6 +627,21 @@
+   float sum;
+ };
+
++// Each block of the mixed grid processes one format. Share the double
++// buffer across formats instead of reserving three disjoint LDS regions.
++template<std::uint32_t kTiles>
++union ActivationTiles {
++  struct {
++    uint4 codes[2][kTiles * 16][16];
++    float scales[2][kTiles * 16][8];
++    float sums[2][kTiles * 16][8];
++  } q45;
++  struct {
++    std::uint32_t codes[2][kTiles * 16][8][9];
++    float scales[2][kTiles * 16][8];
++  } q6;
++};
++
+ /// Fast INT8-WMMA small-batch kernel (1..16 rows, or 17..32 as two tiles that
+ /// share the weights in registers) for Q4_K, Q5_K and kQ4_KUniform. The
+ /// two-tile kernels keep to 192 VGPRs and 32 KB of LDS, so that four blocks fit
+@@ -636,7 +651,8 @@
+ template<GgmlKind K, std::uint32_t kTiles>
+ __device__ __forceinline__ void GemvQ45KInt8(GgmlParts parts, Q8Activations xq,
+                                              std::uint32_t cols,
+-                                             std::uint32_t rows) {
++                                             std::uint32_t rows,
++                                             ActivationTiles<kTiles>& tiles) {
+   constexpr bool kTransposed = kTiles == 1;
+   constexpr std::uint32_t kTile = 16;
+   constexpr bool kQ5K = K == GgmlKind::kQ5_K;
+@@ -644,9 +660,9 @@
+   constexpr std::size_t kHdr = kUniform ? 8 : 16;
+   constexpr std::size_t kPayload = kQ5K ? 160 : 128;
+   constexpr std::uint32_t kBlockVecs = kPayload / 16;  // 8 (Q4_K) or 10 (Q5_K)
+-  __shared__ uint4 s_xq[2][kTiles * kTile][16];
+-  __shared__ float s_xs[2][kTiles * kTile][8];
+-  __shared__ float s_xsum[2][kTiles * kTile][8];
++  auto& s_xq = tiles.q45.codes;
++  auto& s_xs = tiles.q45.scales;
++  auto& s_xsum = tiles.q45.sums;
+   // A single tile keeps one weight row and its scales in each lane.
+   __shared__ float2 s_sm[kWaves][kTile][kUniform ? 1 : 8];
+   const auto bank = [](std::uint32_t row, std::uint32_t chunk) {
+@@ -892,7 +908,8 @@
+     __attribute__((amdgpu_num_vgpr(192)))
+     GemvQ45KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
+                        std::uint32_t rows) {
+-  GemvQ45KInt8<K, kTiles>(parts, xq, cols, rows);
++  __shared__ ActivationTiles<kTiles> tiles;
++  GemvQ45KInt8<K, kTiles>(parts, xq, cols, rows, tiles);
+ }
+
+ /// Fast double-buffered INT8-WMMA prefill GEMM (128x128 tiles) for Q4_K / Q5_K.
+@@ -1474,11 +1491,12 @@
+ template<std::uint32_t kTiles, bool kTransposed = false>
+ __device__ __forceinline__ void GemvQ6KInt8(GgmlParts parts, Q8Activations xq,
+                                             std::uint32_t cols,
+-                                            std::uint32_t rows) {
++                                            std::uint32_t rows,
++                                            ActivationTiles<kTiles>& tiles) {
+   constexpr std::uint32_t kTile = 16;
+   constexpr std::size_t kUnit = 210;
+-  __shared__ std::uint32_t s_xq[2][kTiles * kTile][8][9];
+-  __shared__ float s_xs[2][kTiles * kTile][8];
++  auto& s_xq = tiles.q6.codes;
++  auto& s_xs = tiles.q6.scales;
+   __shared__ float s_sc[kWaves][kTile][16];
+
+   const std::uint32_t groups = cols / kGroup;
+@@ -1661,7 +1679,8 @@
+ __global__ void __launch_bounds__(kThreads)
+     GemvQ6KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
+                       std::uint32_t rows) {
+-  GemvQ6KInt8<kTiles>(parts, xq, cols, rows);
++  __shared__ ActivationTiles<kTiles> tiles;
++  GemvQ6KInt8<kTiles>(parts, xq, cols, rows, tiles);
+ }
+
+ // This grid gives the small Q6_K K/V pair work alongside Q and gate.
+@@ -1671,12 +1690,13 @@
+     MixedProjectionKernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
+                           std::uint32_t rows, std::uint32_t kv_end,
+                           std::uint32_t q5_end) {
++  __shared__ ActivationTiles<1> tiles;
+   if (blockIdx.x < kv_end)
+-    GemvQ6KInt8<1, true>(parts, xq, cols, rows);
++    GemvQ6KInt8<1, true>(parts, xq, cols, rows, tiles);
+   else if (blockIdx.x < q5_end)
+-    GemvQ45KInt8<GgmlKind::kQ5_K, 1>(parts, xq, cols, rows);
++    GemvQ45KInt8<GgmlKind::kQ5_K, 1>(parts, xq, cols, rows, tiles);
+   else
+-    GemvQ45KInt8<GgmlKind::kQ4_K, 1>(parts, xq, cols, rows);
++    GemvQ45KInt8<GgmlKind::kQ4_K, 1>(parts, xq, cols, rows, tiles);
+ }
+
+ /// Double-buffered INT8-WMMA prefill GEMM (128x128 tiles) for Q6_K.

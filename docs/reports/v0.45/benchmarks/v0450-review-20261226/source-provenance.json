@@ -34,5 +34,97 @@
     "tools/gufo/model_bench/llm.py": "199d3bf128d9a690906464d763f04f0fdb5a6f8493a3f50097a98c43f1abf7c1",
     "tools/gufo/model_bench/charts.py": "f66ebee08f62fbf2d94818078ace8f30568951d61e5d728a046eca0205268814",
     "tools/gufo/model_bench/__init__.py": "bc0537d3dbba299f9f4683ca92d86c777e2d6d2b2ce72de9bfd8cb74331f7a33"
+  },
+  "measured": [
+    "builtin",
+    "dflash2",
+    "orca",
+    "unsloth"
+  ],
+  "extra_remeasurement": {
+    "revision": "c395defa7593c793809e47faa0f499cb35659ef4",
+    "dirty": true,
+    "sourceTree": "691a4fbe5538b30e221f1205d7a8457132e461a6",
+    "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+    "driverNote": "Paired v0.44 HTTP driver and workload grid. Muse Glimmer uses the extension v0.6.1 benchmark adjustments: restore 136 system tokens in follow-up turn budgets and prime the common prompt before multi-session preparation. Template date 2026-12-23. Qwen4 uses the previously measured 8192 token calibration for both paired modes, retaining newly measured HTTP responses for every cell.",
+    "image": "sha256:5a8a4d254ca88059658a72ba3e78bda5a5efca5daab8ae7f2e1cdf44bd018eba",
+    "build": "Release gfx1151 ROCm 10.1, Nix, NPU prebuilt designs disabled",
+    "extension": "franzmoca/muse-glimmer-gufo-extension@d13081140a96c32a291b989871da3e7aee9a6361 + external/muse-glimmer",
+    "driverHashes": {
+      "tools/gufo/serving_bench.py": "2082e0b0e29b777198722c7d7080e68133c7af9b22f54cc57f3f625b14a639d6",
+      "tools/gufo/h3_cache_control.py": "515352f1b69d38c07fc8a553fcffac730cc73d494b5cab69d2cf768ec5ec6f86",
+      "tools/gufo/h3_preset_quality.py": "4b946373c3ebfbe7ea54ce2243ba97877587650ff1cf0e38f65c665db92a50eb",
+      "tools/gufo/interface_bench.py": "7b61a77deccff34b8f213dd8facda0e227136a245fbf0bdd981cb7861ddb931b",
+      "tools/gufo/h3_manifest.py": "5b4fd33014e61ef32eeaabbddafa61d4b500edc8cc81ca6b8184e9e6dc44486d",
+      "tools/gufo/h3_latent_quality.py": "94cbe08fa3525f573638913cef5c7391134aa328917367952d39d491f7f8e32e",
+      "tools/gufo/h3_dit_golden.py": "072684ce98c9d9e6b1eeab16d937a7f727ad0be46d2cca55cc719664e305e643",
+      "tools/gufo/h3_profile_report.py": "6feb4cc369afe837c7949ebdadd5aac8dd70aa24d810cee87787196e448cd578",
+      "tools/gufo/h3_rng.py": "90f529b400ef8fec77ba2b1c1bc15a4a5315be8ad53d949e8172aba72a4fe513",
+      "tools/gufo/h3_profile.py": "8deb433fdf1485e93e8e7dd2219cd933af839dd55d44d83d651da612522b4bf7",
+      "tools/gufo/safetensors.py": "e9e5c9aba1b45c6918e94bdd16888f9e90985f15f99182a229ed54e53cf30af4",
+      "tools/gufo/h3_quality.py": "6d2f55f8d0152d6fb29ad2846e5ed8dd815af75ffacd8ea39ffc3014ef758cf2",
+      "tools/gufo/gguf.py": "10f9b707558c4e009979f9380e8e3a242b4be87c11df8dd67142e6d21204ae7b",
+      "tools/gufo/control_tokens.py": "3e12e813a4ca937c24a29ef6aa1ac9e628e5449dc988e6d49a9e1468570e68e2",
+      "tools/gufo/__init__.py": "1077c74bf0f80cf8e1e65f0f1dc0bd6907ebbffeb3f902e279a4cf8dbf2df2ae",
+      "tools/gufo/h3_denoiser_golden.py": "18381b2f6e77b1f240f04d8f05b27abfd69463834866462016ca4f5357ce015f",
+      "tools/gufo/model_bench/servers.py": "29f08c51bd4d5324aed59efe86a6f2c267285d9fc61c61c6214b6f2d0890ee22",
+      "tools/gufo/model_bench/render.py": "2e2780b0f003f53366d83290a2b7a1944befe99ade7e577e563513e711989104",
+      "tools/gufo/model_bench/config.py": "3a2cef9dad1f429421dd440b7660fa5dcb47d6f367b9817739adaca3d2f11967",
+      "tools/gufo/model_bench/cli.py": "4e66b2a13a21098ee8d3894cf2833ebe11e65c2782b8d681f48b05c05dd4cb1a",
+      "tools/gufo/model_bench/artifacts.py": "0ce94519b6a400a286b42eed7862794d668c4d114fc9330c6c807bf99c213a34",
+      "tools/gufo/model_bench/llm.py": "199d3bf128d9a690906464d763f04f0fdb5a6f8493a3f50097a98c43f1abf7c1",
+      "tools/gufo/model_bench/charts.py": "f66ebee08f62fbf2d94818078ace8f30568951d61e5d728a046eca0205268814",
+      "tools/gufo/model_bench/__init__.py": "bc0537d3dbba299f9f4683ca92d86c777e2d6d2b2ce72de9bfd8cb74331f7a33"
+    },
+    "patches": {
+      "chips-tokenizer.patch": "edde9666cc023eecd6453d3158eea4a1b919e8964d1aef3c199809a67910c33b",
+      "quantized-projections.patch": "6430c0b0f3ba4341cd6413727c258ae04906d841f4f3193e2439f71748976e77",
+      "runner.patch": "3311dab9063a931d8e2c80338aae161e8bc592fda5a6da4428974e995126cc8b",
+      "small-kv.patch": "0b67189c4401f1fbf5b4ecb13656ee38d7e8bb3991e75ca812a0637e6aafc429",
+      "speculative-long.patch": "566d5d36395e6892f49a700eb129acfef015aeb414abc1c8375e943f5f7efae4",
+      "wmma-ffn.patch": "4ed905c72ab4f9d6ff62dfcefddaff22b046b55e101d33d20097d250c03bd0a1",
+      "wmma-projections.patch": "59168997008f57af8a98b3eb2ccb18b8e903bbde7a1d57fcb51b1b3c89f60980",
+      "wmma-verify-branches.patch": "25a5211c285a80f07404207687c2cd6641fa451df710819fd7fad845433fdb3c",
+      "wmma-verify-tree.patch": "3b279fd1ccd0d61beb9fe6ebb69a23aec856b0287b5feca4915b62a0ddf022d4"
+    },
+    "measured": [
+      "custom",
+      "custom_dflash2",
+      "muse",
+      "chips"
+    ],
+    "benchmarkDateJst": "2026-12-27",
+    "harnessHashes": {
+      "harness/release-comparison.ja.html": "0396be3a662fe605958ce9ba32babecdfd36525cee3f48b5ca252059626c794f",
+      "harness/summarize.py": "d54457c2c5540b07749822850c068c952280013733cdcf8653c38113f9833ac3",
+      "harness/regular.py": "b41bf66a0d865ab7300df0bdb58f754a9c904c62b66a6a42a0fc70db3f21cb7c",
+      "harness/match.py": "34ba4f1a1fd78b775243e69093a8e79742f807b4e66e441c6300559a7a3ee90e",
+      "harness/release_comparison.py": "f315bc1b9a173f972c26d620e1a2e30414bc29ef3168a53f9de704c6ce263772",
+      "harness/custom-follow.py": "a27bad8d7c68489d115a52d03cddef1e270d3d96351d285e08573eaf7ccc3610",
+      "harness/glimmer_bench.py": "c4b3caebbcee84570ec197dc6bd1544956b510cc1a35882e8a27c895f529f9a7",
+      "harness/temperature_bench.py": "5a9ccc1818b33d33513f04b4ed3643c3b0e6f12cc9a3b3133d1b21772dbec217",
+      "harness/bin/ldd": "d0cb8623aedf548854ab38462b75547546df04b1f0c4f62b4edb9cddf6cdb171"
+    },
+    "binarySha256ByCondition": {
+      "custom": "55b680401124d0ce6025b1c845f70ede1ca2d9ca679a64042d5efb0eedcc0b0c",
+      "custom_dflash2": "55b680401124d0ce6025b1c845f70ede1ca2d9ca679a64042d5efb0eedcc0b0c",
+      "muse": "cd9654c1055bd6a227ee98759d8f5cb9a423ab5f4610d8fcec1b953aef0dcadf",
+      "chips": "cd9654c1055bd6a227ee98759d8f5cb9a423ab5f4610d8fcec1b953aef0dcadf"
+    },
+    "branchByCondition": {
+      "custom": "codex/qwen4-five",
+      "custom_dflash2": "codex/qwen4-five",
+      "muse": "codex/glimmer-decode-profile",
+      "chips": "codex/glimmer-decode-profile"
+    },
+    "qwenSourceHashes": {
+      "src/families/qwen/qwen4exp_engine/dflash2.cpp": "f69e0552a5854adea32c950cb13f1f255b9ea189547da7bac5b5ac83838ec627",
+      "src/families/qwen/qwen4exp_engine/dflash2.hpp": "1cdfcc99f9c4b240d770f77e35adc2cf7668916926bd25e571c6d37e819b98d0",
+      "src/families/qwen/qwen4exp_engine/engine.cpp": "57001775997dbc929872812cc06c7f0fbf6a1ec0ecee4713503af9ae7ca0fa13",
+      "src/families/qwen/qwen4exp_engine/rocm/dflash2.hip": "8a16e1d0bbbfcb7db3a441e2239fb16c91655332e739ddeed2df412a3dc76cff",
+      "src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp": "4ef1c22077c8d5e5e195a4a47ddb037c9e18b95c71212e2d1020752c7c8fcebd",
+      "src/families/qwen/qwen4exp_model/ngram.cpp": "b4001e1880ad8f8139c99197acadc0040bb698c90cfef77f5dc563d1ac37a0a3",
+      "src/families/qwen/qwen4exp_engine/dflash2_head.hpp": "526aca8cff42599111c628199ab59d210894b8cee829619fec13bb7f8a2644b8"
+    }
   }
 }

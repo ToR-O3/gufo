@@ -170,7 +170,7 @@ struct SelectSeq {
   const float* hid;   // [7][256] (rows 1..7 of the block)
   const float* sf;    // [7][16][256] S[ids]
   const float* pf;    // [7][16][256] P[ids]
-  const float* pa;    // [256] P[anchor]
+  const float* pa;    // [256] P[anchor], null for a head-only first choice
   // Results, in memory the host reads.
   int* tokens;      // [7]
   float* conf;      // [7]

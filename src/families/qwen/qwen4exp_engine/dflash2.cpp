@@ -789,7 +789,9 @@ void Dflash2::Propose(hipStream_t s, std::span<Request> req, bool use_graphs,
     q.hid = D.hid + o * d2::kRank;
     q.sf = D.succ_f + o * d2::kTopK * d2::kRank;
     q.pf = D.pred_f + o * d2::kTopK * d2::kRank;
-    q.pa = D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
+    q.pa = req[g].head_first && !req[g].sampled && !req[g].constrained
+               ? nullptr
+               : D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
     q.tokens = out_tok + o;
     q.conf = out_conf + o;
     q.head = out_head + o;

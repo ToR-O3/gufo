@@ -1,0 +1,236 @@
+--- a/hip/drafter.cpp
++++ b/hip/drafter.cpp
+@@ -53,6 +53,11 @@
+     place(up_, rows * c.ffn_size);
+     place(condition_, drafts * c.rank);
+     place(logits_, drafts * c.vocab_size);
++    if (target.glm_head.kind == GgmlKind::kQ6_K && c.vocab_size % 128 == 0) {
++      place(screen_, size_t(c.vocab_size) * (c.hidden_size / 256) * 17);
++      place(temp_,
++            1024 * ((c.hidden_size / 256) * 210 + sizeof(float) * kDrafts));
++    }
+     place(act_.codes, rows * widest / 4);
+     place(act_.sums, rows * widest / kGroupSize);
+     place(act_.scale, rows);
+@@ -70,6 +75,8 @@
+   Check(hipStreamCreate(&stream_), "stream");
+   Check(hipMalloc(&scratch_, device({})), "scratch memory");
+   (void)device({.base = static_cast<std::uint8_t*>(scratch_)});
++  if (screen_)
++    PackScreen(target_.glm_head, screen_, stream_);
+   Check(hipHostMalloc(&host_, host({})), "host memory");
+   (void)host({.base = static_cast<std::uint8_t*>(host_)});
+ }
+@@ -194,6 +201,8 @@
+   }
+   if (target_.config.qat_rounding)
+     Project({{target_.lm_head, logits_}}, act_, blocks * kDrafts, stream_);
++  else if (wide && screen_)
++    ScreenDraft(target_.glm_head, screen_, y_, logits_, kDrafts, stream_);
+   else
+     ProjectGgml({{target_.glm_head, logits_}}, y_, blocks * kDrafts, stream_);
+   if (wide)
+@@ -201,6 +210,9 @@
+   else
+     TopCandidates(logits_, candidates_, blocks * kDrafts, c.vocab_size, stream_,
+                   gate_);
++  if (wide && screen_)
++    RescoreDraft(target_.glm_head, candidates_, y_, logits_, kDrafts, kWide,
++                 temp_, stream_);
+   ScoreCandidates({.logits = logits_,
+                    .candidates = candidates_,
+                    .condition = condition_,
+--- a/hip/drafter.hpp
++++ b/hip/drafter.hpp
+@@ -57,6 +57,8 @@
+   std::uint16_t* q_half_{nullptr};
+   float *gate_{nullptr}, *up_{nullptr};
+   float *condition_{nullptr}, *logits_{nullptr};
++  unsigned* screen_{nullptr};
++  unsigned char* temp_{nullptr};
+   DeviceActivations act_;
+ };
+
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -2143,6 +2143,125 @@
+   MUSE_GGML_DISPATCH(RunParts, parts, total_blocks, x, xq, cols, rows, stream);
+ }
+
++// Two-bit proposal scores only. The target never consumes this projection.
++__global__ void PackScreenKernel(const unsigned char* data, unsigned* dst) {
++  unsigned block = (blockIdx.x * blockDim.x + threadIdx.x) / 16;
++  unsigned lane = threadIdx.x % 16;
++  const auto* q = data + size_t(block) * 210;
++  float low[8], high[8];
++  Decode8Block<GgmlKind::kQ6_K>(q, lane * 16, low);
++  Decode8Block<GgmlKind::kQ6_K>(q, lane * 16 + 8, high);
++  float mag = 0;
++#pragma unroll
++  for (unsigned i = 0; i < 8; i++)
++    mag += fabsf(low[i]) + fabsf(high[i]);
++#pragma unroll
++  for (int d = 8; d; d >>= 1)
++    mag += __shfl_xor(mag, d, 16);
++  float scale = mag * (0.61f / 256.f);
++  unsigned bits = 0;
++#pragma unroll
++  for (unsigned i = 0; i < 16; i++) {
++    float a = i < 8 ? low[i] : high[i - 8];
++    unsigned code =
++        (a >= 0 ? (a >= 2 * scale ? 3 : 2) : (a < -2 * scale ? 0 : 1));
++    bits |= code << (8 * (i % 4) + 2 * (i / 4));
++  }
++  auto* out = dst + (block / 128) * 128 * 17 + block % 128;
++  out[lane * 128] = bits;
++  if (!lane)
++    out[16 * 128] = __float_as_uint(scale);
++}
++void PackScreen(DeviceGgml w, unsigned* packed, hipStream_t stream) {
++  PackScreenKernel<<<w.rows*(w.cols / 256) / 16, 256, 0, stream>>>(w.data,
++                                                                   packed);
++  CheckLaunch("PackScreen");
++}
++
++__global__ void __launch_bounds__(256)
++    ScreenKernel(const unsigned* packed, Q8Activations x, float* y,
++                 unsigned rows, unsigned vocab, unsigned groups) {
++  unsigned lane = threadIdx.x % 16, half = threadIdx.x / 16 % 2;
++  unsigned word = threadIdx.x / 32 * 16 + lane;
++  unsigned row = lane < rows ? lane : 0;
++  float totals[8] = {};
++  for (unsigned g = 0; g < groups; g++) {
++    const auto* w = packed + (blockIdx.x * groups + g) * 128 * 17 + word;
++    float scale = __uint_as_float(w[16 * 128]);
++#pragma unroll 2
++    for (unsigned j = 0; j < 8; j++) {
++      unsigned xb = (row * groups + g) * 8 + j;
++      float sx = x.scales[xb];
++      v8i accum{};
++#pragma unroll
++      for (unsigned u = 0; u < 2; u++) {
++        unsigned bits = w[(j * 2 + u) * 128];
++        v4i wt, act;
++#pragma unroll
++        for (int a = 0; a < 4; a++) {
++          wt[a] = int(((((bits >> (2 * a)) & 0x03030303U) * 2) + 0x7d7d7d7dU) ^
++                      0x80808080U);
++          act[a] = int(x.codes[xb * 8 + u * 4 + a]);
++        }
++        accum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, act, true, wt,
++                                                           accum, false);
++      }
++#pragma unroll
++      for (unsigned i = 0; i < 8; i++) {
++        float f = __shfl(sx, 2 * i + half, 16);
++        totals[i] = fmaf(float(accum[i]) * f, scale, totals[i]);
++      }
++    }
++  }
++#pragma unroll
++  for (unsigned i = 0; i < 8; i++)
++    if (2 * i + half < rows)
++      y[(2 * i + half) * vocab + blockIdx.x * 128 + word] = totals[i];
++}
++void ScreenDraft(DeviceGgml w, const unsigned* packed, const float* x, float* y,
++                 unsigned rows, hipStream_t stream) {
++  auto xq = GetQ8Scratch(stream, rows, w.cols).view;
++  QuantizeQ8_1Kernel<<<rows*(w.cols / 256), 256, 0, stream>>>(x, xq, w.cols);
++  CheckLaunch("ScreenQuantize");
++  ScreenKernel<<<w.rows / 128, 256, 0, stream>>>(packed, xq, y, rows, w.rows,
++                                                 w.cols / 256);
++  CheckLaunch("Screen");
++}
++
++// Gather unmodified Q6_K superblocks for the exact production product.
++__global__ void GatherQ6(const unsigned char* src, unsigned char* dst,
++                         const int* ids, unsigned groups, unsigned n) {
++  unsigned block = blockIdx.x;
++  unsigned ix = (block / (groups * 128)) * 128 + block % 128;
++  unsigned g = (block / 128) % groups;
++  unsigned id = ix < n ? ids[ix] : 0;
++  auto* from = src + size_t((id / 128 * groups + g) * 128 + id % 128) * 210;
++  for (unsigned j = threadIdx.x; j < 210; j += blockDim.x)
++    dst[size_t(block) * 210 + j] = from[j];
++}
++__global__ void ScatterQ6(float* y, const float* scored, const int* ids,
++                          unsigned width, unsigned stride, unsigned vocab) {
++  unsigned idx = blockIdx.x * width + threadIdx.x;
++  y[blockIdx.x * vocab + ids[idx]] = scored[blockIdx.x * stride + idx];
++}
++void RescoreDraft(DeviceGgml w, const int* ids, const float* x, float* y,
++                  unsigned rows, unsigned width, void* temp,
++                  hipStream_t stream) {
++  unsigned n = rows * width;
++  unsigned stride = (n + 127) / 128 * 128;
++  unsigned blocks = stride * (w.cols / 256);
++  auto* weights = static_cast<unsigned char*>(temp);
++  auto* scores = reinterpret_cast<float*>(weights + size_t(blocks) * 210);
++  GatherQ6<<<blocks, 128, 0, stream>>>(w.data, weights, ids, w.cols / 256, n);
++  CheckLaunch("GatherQ6");
++  DeviceGgml short_head{
++      .rows = stride, .cols = w.cols, .kind = w.kind, .data = weights};
++  auto xq = GetQ8Scratch(stream, rows, w.cols).view;
++  ProjectGgml(short_head, x, scores, rows, stream, &xq);
++  ScatterQ6<<<rows, width, 0, stream>>>(y, scores, ids, width, stride, w.rows);
++  CheckLaunch("ScatterQ6");
++}
++
+ void ProjectGgml(std::span<const GgmlProjection> projections, const float* x,
+                  std::uint32_t rows, hipStream_t stream,
+                  const Q8Activations* prequantized) {
+--- a/hip/ggml_gemv.hpp
++++ b/hip/ggml_gemv.hpp
+@@ -63,6 +63,9 @@
+                       float* to_scale_min, std::size_t rows, std::size_t units);
+
+ /// One GGUF matrix to multiply by and where its result goes.
++void PackScreen(DeviceGgml w,unsigned* packed, hipStream_t stream);
++void ScreenDraft(DeviceGgml w,const unsigned* packed,const float* x,float* y,unsigned rows,hipStream_t stream);
++void RescoreDraft(DeviceGgml w,const int* ids,const float* x,float* y,unsigned rows,unsigned width,void* temp,hipStream_t stream);
+ struct GgmlProjection {
+   DeviceGgml w;
+   float* y;  ///< [activation rows][w.rows]
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -248,6 +248,32 @@
+
+     for (std::uint32_t r = 0; r < kRows; ++r) {
+       CHECK(std::memcmp(&single[r], &batch16[r], sizeof(float)) == 0);
++    }
++    if (type == GgmlType::kQ6_K && kRows == 256) {
++      unsigned* screen;
++      unsigned char* scratch;
++      int* ids;
++      HipCheck(hipMalloc(&screen, kRows * (kCols / 256) * 68));
++      HipCheck(hipMalloc(&scratch, 1024 * ((kCols / 256) * 210 + 64)));
++      HipCheck(hipMalloc(&ids, 1024 * sizeof(int)));
++      std::vector<int> map(1024);
++      for (int i = 0; i < 1024; i++)
++        map[i] = i * 71 % 256;
++      HipCheck(hipMemcpy(ids, map.data(), 4096, hipMemcpyHostToDevice));
++      rocm::PackScreen(w, screen, stream);
++      rocm::ScreenDraft(w, screen, x_dev, y_dev, 15, stream);
++      rocm::RescoreDraft(w, ids, x_dev, y_dev, 15, 64, scratch, stream);
++      HipCheck(hipStreamSynchronize(stream));
++      auto actual = batch16;
++      HipCheck(hipMemcpy(actual.data(), y_dev, actual.size() * 4,
++                         hipMemcpyDeviceToHost));
++      for (unsigned j = 0; j < 15 * 64; j++) {
++        unsigned i = (j / 64) * kRows + map[j];
++        CHECK(actual[i] == batch16[i]);
++      }
++      HipCheck(hipFree(ids));
++      HipCheck(hipFree(scratch));
++      HipCheck(hipFree(screen));
+     }
+     const float abs_tol = q8_act ? 1e-3F : 2e-2F;
+     const float rel_tol = q8_act ? 1e-3F : 5e-3F;
+@@ -503,6 +529,7 @@
+
+ int main() {
+   TestProjections<19, 512>();
++  TestProjections<256, 512>();
+   // FFN expansion and contraction. Multiple input groups exercise the
+   // pipelined Q5_K high bits against the prefill and CPU references.
+   TestProjections<1536, 512>();

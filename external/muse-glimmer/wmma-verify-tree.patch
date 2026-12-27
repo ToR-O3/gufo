@@ -1,0 +1,836 @@
+--- a/draft_policy.cpp
++++ b/draft_policy.cpp
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <numeric>
++#include <queue>
+ #include <utility>
+
+ namespace gufo::models::muse_glimmer {
+@@ -81,19 +82,79 @@
+         draw -= p[order[i++]];
+       pick = order[i];
+     }
+-    if (!sampled && t == 0) {
+-      for (std::size_t i = 1; i < top_k && out.count < out.alternatives.size();
+-           ++i) {
+-        if (p[order[i]] < 0.05 * total)
+-          break;
+-        out.alternatives[out.count++] = candidates[order[i]];
+-      }
+-    }
+     out.tokens.push_back(candidates[t * top_k + pick]);
+     out.confidence.push_back(static_cast<float>(p[pick] / kept));
+     previous = pick;
+   }
+   return out;
++}
++
++DraftTree ChooseTree(std::span<const std::int32_t> candidates,
++                     std::span<const float> scores, std::size_t drafts,
++                     std::size_t top_k, std::size_t max_rows,
++                     const DraftCosts& costs) {
++  struct Node {
++    double mass;
++    std::size_t depth, parent, pick;
++    bool operator<(const Node& b) const {
++      if (mass != b.mass)
++        return mass < b.mass;
++      if (parent != b.parent)
++        return parent > b.parent;
++      return pick > b.pick;
++    }
++  };
++  DraftTree tree;
++  // When the whole continuation fits in one group of eight, keep the
++  // highest scoring paths in that group instead of opening a second one.
++  const bool short_tail = drafts < 8;
++  max_rows = std::min(max_rows,
++                      short_tail ? tree.parent.size() / 2 : tree.parent.size());
++  const double scale = short_tail ? 1.5 : 0.8;
++  if (max_rows < 2 || !drafts || !top_k)
++    return tree;
++  std::priority_queue<Node> frontier;
++  std::vector<double> p(top_k);
++  // Every verified prefix contributes one emitted token when reached.
++  // Visit parents before children and score every affordable row count.
++  double expected = 1;
++  const auto rate = [&](std::size_t rows) {
++    return expected / (costs.draft_ms[1] + costs.forward_ms[rows]);
++  };
++  double best = rate(1);
++  std::size_t keep = 0;
++  Node node{1., 0, 0, 0};
++  for (std::size_t row = 1; row < max_rows; ++row) {
++    if (node.depth < drafts) {
++      const auto offset = (node.depth * top_k + node.pick) * top_k;
++      const auto logits = scores.subspan(offset, top_k);
++      const double top = *std::ranges::max_element(logits);
++      double sum = 0;
++      // Temper the draft distribution only for allocating verification rows.
++      // The target still chooses each token with the original sampler.
++      for (std::size_t k = 0; k < top_k; ++k)
++        sum += p[k] = std::exp(scale * (logits[k] - top));
++      if (std::isfinite(top) && std::isfinite(sum)) {
++        for (std::size_t k = 0; k < top_k; ++k)
++          if (p[k] > 0)
++            frontier.push(
++                {node.mass * (p[k] / sum), node.depth + 1, row - 1, k});
++      }
++    }
++    if (frontier.empty())
++      break;
++    node = frontier.top();
++    frontier.pop();
++    tree.parent[row] = static_cast<std::uint8_t>(node.parent);
++    tree.tokens.push_back(candidates[(node.depth - 1) * top_k + node.pick]);
++    expected += node.mass;
++    if (rate(row + 1) > best) {
++      best = rate(row + 1);
++      keep = row;
++    }
++  }
++  tree.tokens.resize(keep);
++  return tree;
+ }
+
+ DraftCalibration::DraftCalibration(bool sampled) {
+--- a/draft_policy.hpp
++++ b/draft_policy.hpp
+@@ -14,9 +14,6 @@
+ struct DraftChain {
+   std::vector<std::int32_t> tokens;
+   std::vector<float> confidence;
+-  /// Other likely first tokens, in descending order for greedy verification.
+-  std::array<std::int32_t, 3> alternatives{};
+-  std::size_t count{0};
+ };
+
+ /// Walks a lattice (DraftReference::Block) of `drafts` positions with `top_k`
+@@ -29,6 +26,13 @@
+                                      std::span<const float> scores,
+                                      std::size_t drafts, std::size_t top_k,
+                                      const sampling::SamplerState& sampler);
++
++/// A tree of greedy proposals in parent-first order. Row zero is
++/// the token already selected by the target. Tokens omit that row.
++struct DraftTree {
++  std::vector<std::int32_t> tokens;
++  std::array<std::uint8_t, 16> parent{};
++};
+
+ /// How often drafts of a given confidence are accepted, learned from outcomes
+ /// on top of a prior. A confidence that is not finite is never observed and
+@@ -56,6 +60,14 @@
+ /// Add the measured full-history attention cost for one GGUF sequence.
+ /// Only used by greedy single-session verification.
+ [[nodiscard]] DraftCosts GgufDecodeCosts(std::uint32_t position);
++
++/// Spend a single WMMA tile on prefixes with the highest joint probability.
++/// max_rows includes the anchor. drafts limits the depth, not the fan-out.
++[[nodiscard]] DraftTree ChooseTree(std::span<const std::int32_t> candidates,
++                                   std::span<const float> scores,
++                                   std::size_t drafts, std::size_t top_k,
++                                   std::size_t max_rows,
++                                   const DraftCosts& costs);
+
+ /// How many drafts of each session to verify in one forward of at most
+ /// `max_rows` rows, the sessions' own tokens included: rows go to the drafts
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -107,7 +107,7 @@
+ void Engine::Verify(std::span<const Sequence> sequences) {
+   std::vector<rocm::Executor::Run> runs;
+   std::vector<std::int32_t> tokens;
+-  for (const auto& [session, next, alternatives] : sequences) {
++  for (const auto& [session, next, parents] : sequences) {
+     if (next.empty() || next.size() > kMaxSessionRows ||
+         next.size() > options_.max_context - session->position)
+       throw std::invalid_argument("muse_glimmer: decode out of range");
+@@ -115,7 +115,7 @@
+     runs.push_back({.cache = session->cache.get(),
+                     .rows = static_cast<std::uint32_t>(next.size()),
+                     .first_position = session->position,
+-                    .alternatives = alternatives});
++                    .tree = rocm::VerifyTree(parents, next.size())});
+   }
+   if (tokens.empty() || tokens.size() > kMaxVerifyRows)
+     throw std::invalid_argument("muse_glimmer: decode out of range");
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -83,7 +83,7 @@
+   struct Sequence {
+     Session* session;
+     std::span<const std::int32_t> tokens;
+-    std::uint32_t alternatives{0};
++    std::span<const std::uint8_t> parents{};
+   };
+   /// Most tokens of one Verify. The wide products give a row the bits of the
+   /// narrow ones.
+@@ -92,7 +92,7 @@
+   /// the sessions where they were. Each row's logits are exactly those of
+   /// decoding the tokens one at a time.
+   void Verify(std::span<const Sequence> sequences);
+-  /// After committing the anchor, move a verified sibling to the next slot.
++  /// Move a selected tree row to its logical position before committing it.
+   void PromoteAlternative(Session& session, std::uint32_t offset) {
+     decode_.PromoteAlternative(*session.cache, session.position + offset,
+                                session.position);
+--- a/hip/attention.hip.cpp
++++ b/hip/attention.hip.cpp
+@@ -258,27 +258,36 @@
+ template<bool kPacked, bool kBranch = false>
+ __global__ void __launch_bounds__(kThreads, 2)
+     PartialSharedKernel(AttentionArgs a, std::uint32_t first_segment,
+-                        std::uint32_t segments) {
++                        std::uint32_t segments, std::uint32_t common = 0) {
+   __shared__ std::uint16_t s_k[2][kKeyTile][kKStride];
+   __shared__ std::uint16_t s_v[2][kHeadDim][kVStride];
+
+-  const std::uint32_t row_groups = (a.rows + kWaves - 1) / kWaves;
+-  const std::uint32_t row0 = (blockIdx.x % row_groups) * kWaves;
+-  const std::uint32_t kv = blockIdx.x / row_groups % a.kv_heads;
+-  const std::uint32_t index = blockIdx.x / row_groups / a.kv_heads;
++  // Common segments share K/V reads across eight queries. Give each
++  // path its own block for the last segment(s), so siblings never wait
++  // for each other while rebuilding their logical K/V slots.
++  const auto groups = (a.rows + kWaves - 1) / kWaves;
++  const auto shared = common * a.kv_heads * groups;
++  const bool tail = kBranch && blockIdx.x >= shared;
++  const auto group = tail ? 1U : kWaves;
++  const auto count = tail ? a.rows : groups;
++  const auto block = tail ? blockIdx.x - shared : blockIdx.x;
++  const auto row0 = (block % count) * group;
++  const auto kv = block / count % a.kv_heads;
++  const auto index = block / count / a.kv_heads + (tail ? common : 0U);
+   const std::uint32_t tid = threadIdx.x;
+   const std::uint32_t wave = tid / kLanes;
+   const std::uint32_t lane = tid % kLanes;
+   const std::uint32_t sub = lane % 16;
+   const std::uint32_t half = lane / 16;
+   const std::uint32_t row = row0 + wave;
+-  const bool live = row < a.rows;
++  const bool live = row < a.rows && wave < group;
+
+   const std::uint32_t start = a.segments.Start(first_segment + index);
+   const std::uint32_t end = a.segments.Start(first_segment + index + 1);
+-  const std::uint32_t last_row = min(row0 + kWaves - 1, a.rows - 1);
++  const auto last_row =
++      tail ? a.tree.Depth(row0) : min(row0 + kWaves - 1, a.rows - 1);
+   const std::uint32_t block_from =
+-      max(FirstKey(a, a.first_position + row0), start);
++      max(FirstKey(a, a.first_position + (kBranch ? 0U : row0)), start);
+   const std::uint32_t block_to = min(a.first_position + last_row + 1, end);
+
+   float* out =
+@@ -294,11 +303,9 @@
+     return;
+   }
+
+-  const auto chain = a.rows - a.alternatives;
+-  const bool sibling = kBranch && row >= chain;
+-  const std::uint32_t position = a.first_position + (sibling ? 1
+-                                                     : live  ? row
+-                                                             : last_row);
++  const auto position =
++      a.first_position +
++      (kBranch ? a.tree.Depth(live ? row : 0U) : (live ? row : last_row));
+   const std::uint32_t from = max(FirstKey(a, position), start);
+   const std::uint32_t to = min(position + 1, end);
+   const bool active = live && from < to;
+@@ -336,32 +343,33 @@
+
+     const std::uint32_t first = tile * kKeyTile;
+     const bool visit = active && first < to && first + kKeyTile > from;
+-    // Only the tile containing row 1 differs. Replace that one key and
+-    // value in LDS after the chain has read them. Keep the normal WMMA
+-    // slot and reduction order, even when the source is in another tile.
+-    const auto dest = a.first_position + 1;
+-    const auto variants =
+-        kBranch && tile == dest / kKeyTile ? a.alternatives : 0U;
+-    for (std::uint32_t v = 0; v <= variants; ++v) {
+-      if (v != 0) {
+-        __syncthreads();
+-        if (tid < kHeadDim) {
+-          const auto src = a.first_position + chain + v - 1;
+-          const std::size_t base =
+-              (std::size_t{src / kKeyTile % a.cache.ring_tiles} * a.kv_heads +
+-               kv) *
+-              kTileValues;
+-          s_k[stage][dest % kKeyTile][tid] =
+-              a.cache.k[base + src % kKeyTile * kHeadDim + tid];
+-          s_v[stage][tid][dest % kKeyTile] =
+-              a.cache.v[base + tid * kKeyTile + src % kKeyTile];
+-        }
+-        __syncthreads();
++    const bool branch_tile = kBranch && first + kKeyTile > a.first_position + 1;
++    if (branch_tile) {
++      // The barrier at the top of the loop protects this stage. Gather
++      // ancestors in their logical WMMA slots before applying the usual mask.
++      const auto depth = a.tree.Depth(row0);
++      const auto col = tid % kHeadDim;
++      for (auto d = 1 + tid / kHeadDim; d <= depth; d += kThreads / kHeadDim) {
++        const auto dest = a.first_position + d;
++        if (dest / kKeyTile != tile)
++          continue;
++        auto src_row = row0;
++        for (auto h = depth; h > d; --h)
++          src_row = a.tree.Parent(src_row);
++        const auto src = a.first_position + src_row;
++        const auto base =
++            (std::size_t{src / kKeyTile % a.cache.ring_tiles} * a.kv_heads +
++             kv) *
++            kTileValues;
++        s_k[stage][dest % kKeyTile][col] =
++            a.cache.k[base + src % kKeyTile * kHeadDim + col];
++        s_v[stage][col][dest % kKeyTile] =
++            a.cache.v[base + col * kKeyTile + src % kKeyTile];
+       }
+-      if (visit &&
+-          (variants == 0 || (v == 0 ? !sibling : row == chain + v - 1)))
+-        AttendTile(s_k[stage], s_v[stage], query, &st, first, from, to);
+-    }
++      __syncthreads();
++    }
++    if (visit)
++      AttendTile(s_k[stage], s_v[stage], query, &st, first, from, to);
+   }
+
+   if (!live)
+@@ -586,10 +594,13 @@
+     PartialSharedKernel<true>
+         <<<row_groups * a.kv_heads * segments, kThreads, 0, stream>>>(a, first,
+                                                                       segments);
+-  } else if (a.alternatives) {
+-    static_assert(kWaves == 8);
++  } else if (a.tree.depths) {
++    const auto groups = (a.rows + kWaves - 1) / kWaves;
++    const auto common = a.segments.Of(a.first_position) - first;
++    const auto blocks = groups * common + a.rows * (segments - common);
+     PartialSharedKernel<false, true>
+-        <<<a.kv_heads * segments, kThreads, 0, stream>>>(a, first, segments);
++        <<<blocks * a.kv_heads, kThreads, 0, stream>>>(a, first, segments,
++                                                       common);
+   } else if (a.rows > 1) {
+     const std::uint32_t row_groups = (a.rows + kWaves - 1) / kWaves;
+     PartialSharedKernel<false>
+--- a/hip/executor.cpp
++++ b/hip/executor.cpp
+@@ -242,7 +242,7 @@
+                       .turns = w.turns,
+                       .int4_kv = false,
+                       .interleaved_rope = c.interleaved_rope,
+-                      .alternatives = run.alternatives},
++                      .tree = run.tree},
+                      stream_);
+     Attention({.q = q,
+                .gate = attn_gate_ + row * c.QDim(),
+@@ -254,7 +254,7 @@
+                .first_position = run.first_position,
+                .window = sliding ? c.sliding_window : 0,
+                .segments = sliding ? kSlidingSegments : kGlobalSegments,
+-               .alternatives = run.alternatives},
++               .tree = run.tree},
+               stream_);
+     row += run.rows;
+   }
+@@ -419,7 +419,7 @@
+                         .k_gain = w.k_norm,
+                         .turns = draft_->turns,
+                         .int4_kv = false,
+-                        .alternatives = run.alternatives},
++                        .tree = run.tree},
+                        stream_);
+       row += run.rows;
+     }
+@@ -457,6 +457,19 @@
+   }
+ }
+
++VerifyTree::VerifyTree(std::span<const std::uint8_t> parent, std::size_t rows) {
++  if (parent.empty())
++    return;
++  if (rows != parent.size() || rows > 16 || parent.front() != 0)
++    throw std::invalid_argument("muse_glimmer: invalid tree size or root");
++  for (std::uint32_t i = 1; i < rows; ++i) {
++    if (parent[i] >= i)
++      throw std::invalid_argument("muse_glimmer: invalid tree parent");
++    parents |= std::uint64_t{parent[i]} << (4 * i);
++    depths |= std::uint64_t{Depth(parent[i]) + 1} << (4 * i);
++  }
++}
++
+ void Executor::Forward(KvCache& cache, std::span<const std::int32_t> tokens,
+                        std::uint32_t first_position, std::uint32_t logit_rows) {
+   const Run run{.cache = &cache,
+@@ -475,10 +488,10 @@
+     throw std::invalid_argument("muse_glimmer: forward out of range");
+   std::size_t total = 0;
+   for (const Run& run : runs) {
+-    if (run.alternatives &&
+-        (c.qat_rounding || runs.size() != 1 || run.alternatives > 3 ||
+-         run.rows < 2 + run.alternatives || run.rows > 8))
+-      throw std::invalid_argument("muse_glimmer: invalid alternative rows");
++    if (run.tree.depths &&
++        (c.qat_rounding || runs.size() != 1 || run.rows > 16 || run.rows < 2 ||
++         !run.tree.Depth(run.rows - 1)))
++      throw std::invalid_argument("muse_glimmer: invalid verification tree");
+     if (run.rows == 0 || run.first_position > run.cache->max_context ||
+         run.rows > run.cache->max_context - run.first_position)
+       throw std::invalid_argument("muse_glimmer: run out of range");
+--- a/hip/executor.hpp
++++ b/hip/executor.hpp
+@@ -78,8 +78,7 @@
+     std::uint32_t rows;
+     std::uint32_t first_position;
+     std::span<const InputRows> inputs{};
+-    /// Final rows are siblings of row 1, all conditioned on row 0.
+-    std::uint32_t alternatives{0};
++    VerifyTree tree{};
+   };
+   /// Called after each layer but the last, which may still be running. False
+   /// abandons the forward.
+--- a/hip/layers.hip.cpp
++++ b/hip/layers.hip.cpp
+@@ -323,9 +323,9 @@
+       if (e < angles) {
+         const std::uint32_t pair =
+             a.interleaved_rope ? (lane + 32 * e) / 2 : lane + 32 * e;
+-        // Siblings have distinct cache slots but the same logical time.
++        // Keep physical cache slots unique. Rotary time follows the path.
+         const auto rotary =
+-            row >= a.rows - a.alternatives ? a.first_position + 1 : position;
++            a.tree.depths ? a.first_position + a.tree.Depth(row) : position;
+         const double turns = rotary * a.turns[pair];
+         sincospif(2.0F * static_cast<float>(turns - floor(turns)), &sine[e],
+                   &cosine[e]);
+--- a/hip/layers.hpp
++++ b/hip/layers.hpp
+@@ -5,6 +5,7 @@
+
+ #include <cstddef>
+ #include <cstdint>
++#include <span>
+
+ #include "hip/ggml_gemv.hpp"
+ #include "hip/packed_gemv.hpp"
+@@ -98,6 +99,22 @@
+   std::uint32_t* k_meta{nullptr};
+   std::uint32_t* v_meta{nullptr};
+   bool packed{false};
++};
++
++/// A single 16-row verification tile. A zero depth word is the ordinary
++/// consecutive run. Four bits per node suffice for parent and logical time.
++struct VerifyTree {
++  std::uint64_t parents{0}, depths{0};
++  VerifyTree() = default;
++  VerifyTree(std::span<const std::uint8_t> parent, std::size_t rows);
++  [[nodiscard]] __host__ __device__ std::uint32_t Depth(
++      std::uint32_t row) const {
++    return static_cast<std::uint32_t>(depths >> (4 * row)) & 15U;
++  }
++  [[nodiscard]] __host__ __device__ std::uint32_t Parent(
++      std::uint32_t row) const {
++    return static_cast<std::uint32_t>(parents >> (4 * row)) & 15U;
++  }
+ };
+
+ /// Normalizes, scales and rotates the projected rows at consecutive
+@@ -124,7 +141,7 @@
+   bool int4_kv;  ///< Trained INT4 rounding of keys and values.
+   /// Rotary pairs are components (2i, 2i + 1) of a head, not (i, i + 64).
+   bool interleaved_rope{false};
+-  std::uint32_t alternatives{0};
++  VerifyTree tree{};
+ };
+ void PrepareAttention(const PrepareArgs& args, hipStream_t stream);
+
+@@ -173,7 +190,7 @@
+   /// fuses QuantizeActivationRows directly into `out_act` instead of writing
+   /// FP32 `out`.
+   DeviceActivations out_act{};
+-  std::uint32_t alternatives{0};
++  VerifyTree tree{};
+ };
+ /// Up to kMaxGemvRows rows split their keys into partials, and a row's result
+ /// does not depend on the batch. Longer batches take one pass per row.
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -695,7 +695,11 @@
+       std::vector<std::int32_t> tokens;
+       DraftChain chain;
+       std::size_t drafted{0};
+-      std::uint32_t alternatives{0};
++      DraftTree tree{};
++      [[nodiscard]] std::span<const std::uint8_t> Parents() const {
++        return std::span<const std::uint8_t>(tree.parent)
++            .first(tree.tokens.empty() ? 0 : tokens.size());
++      }
+       std::size_t lookup_start{0};
+       std::size_t lookup_count{0};
+     };
+@@ -791,46 +795,47 @@
+     }
+     if (!requests.empty()) {
+       engine_->Draft(requests);
+-      std::vector<DraftChain> chains;
+-      for (std::size_t i = 0; i < drafting.size(); ++i) {
+-        const Lane& lane = *drafting[i];
+-        const auto lattice = engine_->Lattice(i);
+-        constexpr std::size_t k = rocm::kCandidates;
+-        const std::size_t drafts = std::min<std::size_t>(
+-            {Engine::kMaxDrafts, lane.decode->max_tokens - 1,
+-             engine_->options().max_context - lane.state->session().position -
+-                 1});
+-        chains.push_back(WalkLattice({lattice.candidates, drafts * k},
+-                                     {lattice.scores, drafts * k * k}, drafts,
+-                                     k, lane.sampler));
+-      }
+       const bool sampled = std::ranges::any_of(drafting, [](const Lane* lane) {
+         return lane->sampler.config().temperature > 0.0F;
+       });
+-      const auto costs =
+-          !sampled && lanes.size() == 1 && !engine_->config().qat_rounding
+-              ? GgufDecodeCosts(drafting.front()->state->session().position)
+-              : Costs();
+-      const auto widths = ChooseWidths(chains, calibration_[sampled ? 1 : 0],
+-                                       budget_rows + chains.size(), costs);
++      const bool tree = !sampled && lanes.size() == 1 &&
++                        !engine_->config().qat_rounding &&
++                        drafting.front()->state->session().position >= 32768;
++      std::vector<DraftChain> chains;
+       for (std::size_t i = 0; i < drafting.size(); ++i) {
+         Lane& lane = *drafting[i];
+-        lane.chain = std::move(chains[i]);
+-        lane.drafted = widths[i];
+-        lane.tokens.insert(
+-            lane.tokens.end(), lane.chain.tokens.begin(),
+-            lane.chain.tokens.begin() + static_cast<std::ptrdiff_t>(widths[i]));
+-        // Fill spare waves in the first eight rows, without shortening
+-        // the chain or advancing the session for unselected siblings.
++        const auto lattice = engine_->Lattice(i);
++        constexpr std::size_t k = rocm::kCandidates;
+         const auto position = lane.state->session().position;
+-        if (!sampled && lanes.size() == 1 && !engine_->config().qat_rounding &&
+-            position >= 32768 && lane.drafted > 0 && lane.tokens.size() < 8 &&
+-            engine_->options().max_context - position >= 8) {
+-          lane.alternatives = static_cast<std::uint32_t>(
+-              std::min(lane.chain.count, 8 - lane.tokens.size()));
+-          lane.tokens.insert(
+-              lane.tokens.end(), lane.chain.alternatives.begin(),
+-              lane.chain.alternatives.begin() + lane.alternatives);
++        const auto room = engine_->options().max_context - position;
++        const auto drafts = std::min<std::size_t>(
++            {Engine::kMaxDrafts, lane.decode->max_tokens - 1, room - 1});
++        const std::span<const std::int32_t> tokens{lattice.candidates,
++                                                   drafts * k};
++        const std::span<const float> scores{lattice.scores, drafts * k * k};
++        if (tree) {
++          lane.tree =
++              ChooseTree(tokens, scores, drafts, k,
++                         std::min<std::size_t>(room, Engine::kMaxSessionRows),
++                         GgufDecodeCosts(position));
++          lane.drafted = lane.tree.tokens.size();
++          lane.tokens.insert(lane.tokens.end(), lane.tree.tokens.begin(),
++                             lane.tree.tokens.end());
++        } else {
++          chains.push_back(
++              WalkLattice(tokens, scores, drafts, k, lane.sampler));
++        }
++      }
++      if (!tree) {
++        const auto widths = ChooseWidths(chains, calibration_[sampled ? 1 : 0],
++                                         budget_rows + chains.size(), Costs());
++        for (std::size_t i = 0; i < drafting.size(); ++i) {
++          Lane& lane = *drafting[i];
++          lane.chain = std::move(chains[i]);
++          lane.drafted = widths[i];
++          lane.tokens.insert(lane.tokens.end(), lane.chain.tokens.begin(),
++                             lane.chain.tokens.begin() +
++                                 static_cast<std::ptrdiff_t>(widths[i]));
+         }
+       }
+     }
+@@ -840,18 +845,15 @@
+     std::size_t rows = 0;
+     for (const Lane& lane : lanes) {
+       sequences.push_back(
+-          {&lane.state->session(), lane.tokens, lane.alternatives});
++          {&lane.state->session(), lane.tokens, lane.Parents()});
+       rows += lane.tokens.size();
+     }
+     engine_->Verify(sequences);
+     std::size_t row = 0;
+     for (Lane& lane : lanes) {
+-      bool promoted = false;
+       try {
+-        const auto tokens = std::span(lane.tokens);
+-        KeepVerified(
+-            *lane.state, row, tokens.first(tokens.size() - lane.alternatives),
+-            tokens.last(lane.alternatives), promoted, lane.sampler, *lane.step);
++        KeepVerified(*lane.state, row, lane.tokens, lane.Parents(),
++                     lane.sampler, *lane.step);
+         lane.decode->sampler.get().CopyDrawStateFrom(lane.sampler);
+       } catch (...) {
+         lane.step->failure = std::current_exception();
+@@ -866,20 +868,17 @@
+         lane.step->draft_accepted_tokens = kept - 1;
+         continue;
+       }
+-      if (!lane.chain.tokens.empty())
++      if (!lane.chain.tokens.empty() || !lane.tree.tokens.empty())
+         lane.state->backoff.Observe(kept, drafting.size(), rows, Costs());
+       if (lane.drafted == 0)
+         continue;
+       lane.step->draft_rounds = 1;
+-      lane.step->draft_tokens = lane.drafted + lane.alternatives;
++      lane.step->draft_tokens = lane.drafted;
+       lane.step->draft_accepted_tokens = kept - 1;
+       auto& calibration =
+           calibration_[lane.sampler.config().temperature > 0.0F ? 1 : 0];
+-      if (promoted) {
+-        // The primary prediction missed. No later chain token was tested.
+-        calibration.Observe(lane.chain.confidence[0], false);
++      if (!lane.tree.tokens.empty())
+         continue;
+-      }
+       for (std::size_t i = 0; i < std::min(lane.drafted, kept); ++i)
+         calibration.Observe(lane.chain.confidence[i], i + 1 < kept);
+     }
+@@ -919,53 +918,51 @@
+   /// after it that is what the sampler selects there.
+   void KeepVerified(State& state, std::size_t row,
+                     std::span<const std::int32_t> tokens,
+-                    std::span<const std::int32_t> alternatives, bool& promoted,
++                    std::span<const std::uint8_t> parents,
+                     sampling::SamplerState& sampler,
+                     ext::TextDecodeStep& step) const {
+-    std::size_t accepted = 0;
+-    const auto finish = [&] {
+-      const auto logits = engine_->VerifiedLogits(row + accepted);
++    const auto finish = [&](std::size_t i) {
++      const auto logits = engine_->VerifiedLogits(row + i);
+       state.session().logits.assign(logits.begin(), logits.end());
+     };
+-    for (std::size_t i = 0;; ++i) {
+-      accepted = i;
++    for (std::size_t i = 0;;) {
++      // A parent precedes all its children. Compacting in this order
++      // cannot overwrite a token still needed on the selected path.
++      const auto logical = step.selections.size() - 1;
++      if (i != logical)
++        engine_->PromoteAlternative(state.session(),
++                                    static_cast<std::uint32_t>(i - logical));
+       ++state.session().position;
+       Commit(state, static_cast<TokenId>(tokens[i]));
+-      if (i + 1 == tokens.size()) {
+-        finish();
++      auto child = i + 1;
++      if (!parents.empty())
++        while (child < tokens.size() && parents[child] != i)
++          ++child;
++      if (child == tokens.size()) {
++        finish(i);
+         return;
+       }
+       const auto draws = sampler.SaveDrawState();
+       auto selection = SelectFromLogits(state, engine_->VerifiedLogits(row + i),
+                                         state.stop_at_eos(), sampler);
+       if (selection.stop) {
+-        finish();
++        finish(i);
+         step.stop = true;
+         step.terminal_logprobs = std::move(selection.logprobs);
+         return;
+       }
+-      if (static_cast<std::int32_t>(selection.token) != tokens[i + 1]) {
+-        if (i == 0) {
+-          for (std::size_t j = 0; j < alternatives.size(); ++j) {
+-            if (alternatives[j] != static_cast<std::int32_t>(selection.token))
+-              continue;
+-            accepted = tokens.size() + j;
+-            engine_->PromoteAlternative(
+-                state.session(), static_cast<std::uint32_t>(accepted - 1));
+-            ++state.session().position;
+-            Commit(state, selection.token);
+-            sampler.Accept(selection.token);
+-            step.selections.push_back(std::move(selection));
+-            promoted = true;
+-            finish();
+-            return;
+-          }
+-        }
+-        finish();
++      const auto token = static_cast<std::int32_t>(selection.token);
++      if (!parents.empty())
++        while (child < tokens.size() &&
++               (parents[child] != i || tokens[child] != token))
++          ++child;
++      if (child == tokens.size() || tokens[child] != token) {
++        finish(i);
+         // The next step selects it again, with the same draw.
+         sampler.RestoreDrawState(draws);
+         return;
+       }
++      i = child;
+       sampler.Accept(selection.token);
+       step.selections.push_back(std::move(selection));
+     }
+--- a/tests/draft_policy_test.cpp
++++ b/tests/draft_policy_test.cpp
+@@ -26,7 +26,26 @@
+   CHECK((chain.tokens == std::vector<std::int32_t>{10, 21}));
+   CHECK(std::fabs(chain.confidence[0] - 0.7214F) < 1e-3F);
+   CHECK(chain.confidence[1] > 0.99F);
+-  CHECK(chain.count == 1 && chain.alternatives[0] == 11);
++  const auto tree = ChooseTree(kCandidates, kScores, 2, 3, 5, kGgufCosts);
++  CHECK((tree.tokens == std::vector<std::int32_t>{10, 21, 11, 20}));
++  CHECK(tree.parent[1] == 0 && tree.parent[2] == 1 && tree.parent[3] == 0 &&
++        tree.parent[4] == 3);
++  const auto tail = ChooseTree(kCandidates, kScores, 1, 3, 3, kGgufCosts);
++  CHECK((tail.tokens == std::vector<std::int32_t>{10, 11}));
++  CHECK(tail.parent[2] == 0);
++  CHECK(ChooseTree(kCandidates, kScores, 2, 3, 1, kGgufCosts).tokens.empty());
++  // An equally likely wide frontier must respect the group boundary.
++  const std::vector<std::int32_t> tokens(8 * 16, 1);
++  const std::vector<float> flat(8 * 16 * 16);
++  CHECK(ChooseTree(tokens, flat, 7, 16, 16, kGgufCosts).tokens.size() == 7);
++  CHECK(ChooseTree(tokens, flat, 8, 16, 16, kGgufCosts).tokens.size() == 15);
++  auto costly = kGgufCosts;
++  for (std::size_t i = 3; i < costly.forward_ms.size(); ++i)
++    costly.forward_ms[i] = 1000;
++  CHECK(ChooseTree(kCandidates, kScores, 2, 3, 16, costly).tokens.size() == 1);
++  auto bad = kScores;
++  bad[0] = std::numeric_limits<float>::quiet_NaN();
++  CHECK(ChooseTree(kCandidates, bad, 2, 3, 16, kGgufCosts).tokens.empty());
+ }
+
+ /// A score that is NaN or infinite ends the chain before that position.
+@@ -95,7 +114,6 @@
+       sampling::SamplerState sampler(config);
+       const auto chain = WalkLattice(kCandidates, kScores, 2, 3, sampler);
+       const auto token = static_cast<std::int32_t>(sampler.Sample(logits));
+-      CHECK(chain.count == 0);
+       CHECK(chain.tokens[0] == token);
+       other += token != 10 ? 1 : 0;
+     }
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -11,6 +11,7 @@
+ #include <cstring>
+ #include <gufo/ext/experimental/ggml_dequant.hpp>
+ #include <random>
++#include <stdexcept>
+ #include <vector>
+
+ #include "check.hpp"
+@@ -338,7 +339,7 @@
+   const auto width = 2 * (q + kv);
+   HipCheck(hipMalloc(&output, rows * width * sizeof(float)));
+   for (const auto& w : model->layers) {
+-    for (auto n : {1U, 7U, rows}) {
++    for (auto n : {1U, 7U, 8U, 9U, 13U, 15U, rows}) {
+       const std::array<rocm::GgmlProjection, 4> parts{
+           {{w.gq, output},
+            {w.gk, output + n * q},
+@@ -374,8 +375,8 @@
+   const std::vector<std::int32_t> tokens{1, 5, 3, 3, 9, 15, 0, 2};
+   const auto ref = ReferenceLogits(*weights, tokens, {.half_attention = true});
+
+-  rocm::Executor executor(*model, 16, 16, 64);
+-  auto cache = executor.CreateCache(64, &error);
++  rocm::Executor executor(*model, 16, 16, 288);
++  auto cache = executor.CreateCache(288, &error);
+   CHECK(cache);
+   executor.Forward(*cache, tokens, 0,
+                    static_cast<std::uint32_t>(tokens.size()));
+@@ -391,7 +392,7 @@
+   CHECK(max_diff < 5e-2F);
+
+   // Step-by-step decode must match the batch forward bit-for-bit.
+-  auto step_cache = executor.CreateCache(64, &error);
++  auto step_cache = executor.CreateCache(288, &error);
+   CHECK(step_cache);
+   for (std::uint32_t t = 0; t < tokens.size(); ++t) {
+     executor.Forward(*step_cache, std::span(tokens).subspan(t, 1), t, 1);
+@@ -403,6 +404,61 @@
+                         sizeof(float)) == 0);
+     }
+   }
++  // Two wave groups, children of siblings, and paths crossing tile edges.
++  constexpr std::array<std::uint8_t, 16> parent{0, 0, 0, 1, 2, 0,  4,  2,
++                                                7, 3, 4, 6, 8, 11, 12, 13};
++  auto invalid = parent;
++  invalid[3] = 3;
++  bool rejected = false;
++  try {
++    (void)rocm::VerifyTree(invalid, invalid.size());
++  } catch (const std::invalid_argument&) {
++    rejected = true;
++  }
++  CHECK(rejected);
++  const rocm::VerifyTree tree(parent, parent.size());
++  CHECK(tree.Depth(15) == 6 && tree.Parent(12) == 8);
++  const std::vector<std::int32_t> nodes{1, 5, 3, 3,  9, 15, 0, 2,
++                                        4, 3, 7, 13, 6, 11, 1, 2};
++  const std::size_t stride = weights->config.vocab_size;
++  for (std::uint32_t pos : {9U, 14U, 15U, 16U, 253U, 256U}) {
++    const std::vector<std::int32_t> prefix(pos, 4);
++    for (std::uint32_t leaf : {10U, 14U, 15U}) {
++      for (std::uint32_t i = 0; i < pos; i += 16) {
++        const auto batch = std::span(prefix).subspan(i, std::min(16U, pos - i));
++        executor.Forward(*cache, batch, i, 1);
++        executor.Forward(*step_cache, batch, i, 1);
++      }
++      const rocm::Executor::Run run{.cache = cache.get(),
++                                    .rows = 16,
++                                    .first_position = pos,
++                                    .tree = tree};
++      CHECK(executor.Forward(std::span(&run, 1), nodes, 16));
++      executor.ReadLogits(&got);
++      std::vector<std::uint32_t> path;
++      for (auto j = leaf; j != 0; j = parent[j])
++        path.push_back(j);
++      path.push_back(0);
++      std::vector<float> single;
++      for (std::uint32_t j = 0; j < path.size(); ++j) {
++        const auto source = path[path.size() - 1 - j];
++        executor.Forward(*step_cache, std::span(nodes).subspan(source, 1),
++                         pos + j, 1);
++        executor.ReadLogits(&single);
++        CHECK(std::memcmp(single.data(), got.data() + source * stride,
++                          stride * sizeof(float)) == 0);
++        if (source != j)
++          executor.PromoteAlternative(*cache, pos + source, pos + j);
++      }
++      const auto after = pos + static_cast<std::uint32_t>(path.size());
++      executor.Forward(*cache, tokens, after, 8);
++      executor.ReadLogits(&got);
++      executor.Forward(*step_cache, tokens, after, 8);
++      executor.ReadLogits(&single);
++      CHECK(std::memcmp(single.data(), got.data(),
++                        got.size() * sizeof(float)) == 0);
++    }
++  }
+   // A sibling can be stored beyond a tile boundary. Check every logit,
+   // then continue from each promoted sibling against independent serial KV.
+   for (std::uint32_t pos : {13U, 15U}) {
+@@ -411,10 +467,12 @@
+     for (std::uint32_t pick = 5; pick < 8; ++pick) {
+       executor.Forward(*cache, prefix, 0, 1);
+       executor.Forward(*step_cache, prefix, 0, 1);
+-      const rocm::Executor::Run run{.cache = cache.get(),
+-                                    .rows = 8,
+-                                    .first_position = pos,
+-                                    .alternatives = 3};
++      const rocm::Executor::Run run{
++          .cache = cache.get(),
++          .rows = 8,
++          .first_position = pos,
++          .tree = rocm::VerifyTree(
++              std::array<std::uint8_t, 8>{0, 0, 1, 2, 3, 0, 0, 0}, 8)};
+       CHECK(executor.Forward(std::span(&run, 1), tokens, 8));
+       executor.ReadLogits(&got);
+       std::vector<float> row;

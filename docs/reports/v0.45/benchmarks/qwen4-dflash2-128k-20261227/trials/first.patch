@@ -1,0 +1,22 @@
+diff --git a/src/families/qwen/qwen4exp_engine/engine.cpp b/src/families/qwen/qwen4exp_engine/engine.cpp
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2088,6 +2088,9 @@
+     if (defer_head)
+       return true;
+     Dflash2::Request rq = D2Request(*pending, sampler, anchor);
++    const bool tune = pending->alone && !rq.constrained && !request.drafts &&
++                      sampler.config().can_use_unmodified_argmax() &&
++                      d2_costs_.long_run_rate() && base >= 65536;
+     // The verification that follows starts with the first layer.
+     model_->dflash_->Propose(exec.stream(), std::span(&rq, 1),
+                              exec.uses_graphs(),
+@@ -2095,7 +2098,7 @@
+     ConstrainDflash2Drafts(rq, sampler);
+     const auto& cal = sampled ? d2_cal_sampled_ : D2Calibration();
+     const auto& rate = sampled ? d2_rate_sampled_ : D2Rate();
+-    const int w = ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_,
++    const int w = tune ? std::max(1, ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_,rate, base, true)) : ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_,
+                                             rate, base, !sampled);
+     D2Append(*pending, rq, w, stop_at_eos);
+     if (pending->lookup == 0 && sampler.HasConstraint())

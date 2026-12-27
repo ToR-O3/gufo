@@ -12,11 +12,19 @@ ToR-O3/main の `7f0edcfe` から分岐し、公式 `v0.45.0`（`3b440f24`）の
 
 新規の高速化はQwen4とGlimmer 1.5を優先し、Flash-NextとMix-33Gは保守と定例測定を続ける。共通処理の適用は形式と形状で決める。[診断の条件・実測値と不採用の試作](internal/reviews/v0450/optimization.ja.md)を参照。
 
-|対象|追加した処理|確認した配布物|
+表中の速度は変更ごとの比較実験の値。改修後の4構成を同じ手順で測り直した結果は[定例ベンチの追加4構成](reports/v0.45/benchmarks/v0450-review-20261226/README.md#追加4構成)を参照。
+
+|対象|変更内容と採否|実測した配布物と結果|
 |---|---|---|
 |Qwen4のEngram|ファイル上の幅128の表で、大きなバッチの後続行を先読みする。小さい要求や独自の読み出し処理は維持する。|LangFix Agentic Q4_K_XL＋外部Q8_0、Unsloth UD-Q4_K_XL内蔵IQ4_NL|
 |Q5_K expert|幅128のタイルで上位ビットを直接抽出する。Q4_Kの丸めとQ6_K downの展開は維持する。|同上|
-|[Glimmer拡張](../external/muse-glimmer/README.md)|v0.6.1を固定し、CHiPSのトークナイザー、Q5_K・Q6_K投影、不要なFP32出力の省略、通常生成の提案停止と温度切り替えに対応。|Unsloth UD-Q4_K_XL、CHiPS Abliterated JP-Agent Mac32GB Q4_K_M。いずれもテキスト生成|
+|[Q8_0の行キャッシュ](reports/v0.45/benchmarks/qwen4-five-20261227/README.md)|非常駐・標準読出しの幅128のQ8_0表で、128 MiBの行領域を最大986,895行まで利用。128K通常文でファイル読出行が約13%減少。単独Decodeの向上は未確認。|LangFix Agentic Q4_K_XL＋外部Q8_0。展開、単独・並列MTP、共有キャッシュの変更は試作。|
+|[128K通常文のDFlash2](reports/v0.45/benchmarks/qwen4-dflash2-128k-20261227/README.md)|Qwen4-35B-A3B＋外部Engram Q8_0の単独・制約なしの最大値選択で、位置131,072以降は採用実績に応じて候補の出力を最大3行に絞る。採用が続くと元の上限に戻す。|自作LangFix Agentic Q4_K_XL＋DFlash2 Q4_K_Mで3設問×2巡の中央値73.69 → 76.95 tok/s。Unsloth内蔵IQ4_NLは対象外。|
+|[DFlash2の先頭候補](reports/v0.45/benchmarks/qwen4-90-20261227/README.md)|上記の単独生成で出力を3行に絞ったとき、先頭は再採点の1位、2個目以降は補正後の1位を提案する。本体の照合は維持。|自作LangFix Agentic Q4_K_XL＋外部Q8_0、従来のDFlash2 Q4_K_Mで128K通常文6件の中央値73.28 → 76.39 tok/s。Inco Q4_K_Mは設問2が低下。|
+|[128K通常文の追加8案](reports/v0.45/benchmarks/qwen4-layout-20261227/README.md)|追加採用なし。重みの配置、GDNの更新間隔、MTPとDFlash2の候補選択、Engram先読みは従来の処理を維持。第2候補への分岐は保存記録で試算。|自作LangFix Agentic Q4_K_XL＋外部Q8_0で、DFlash2の先読みが3問の待ち時間を28.73→20.01 msに短縮。通常文2巡で速くなったのは3/6問。|
+|[Glimmer拡張](../external/muse-glimmer/README.md)|v0.6.1を固定し、CHiPSのトークナイザー、Q5_K・Q6_K投影、不要なFP32出力の省略、通常生成の提案停止と温度切り替えに対応。|Unsloth UD-Q4_K_XL、CHiPS Abliterated JP-Agent Mac32GB Q4_K_M。いずれもテキスト生成。|
+|Glimmerの投影|[小規模なQ6_K投影の同期を削減](reports/v0.45/benchmarks/glimmer-decode-20261226/README.md)。[FFNでの重みの先読み](reports/v0.45/benchmarks/glimmer-ffn-20261226/README.md)を[Q4_K・Q5_Kの投影に広げ、小規模なQ6_Kもまとめて処理](reports/v0.45/benchmarks/glimmer-projections-20261226/README.md)する。|同上|
+|Glimmerの長文処理|32,768位置以降の[AttentionとDFlash2の照合幅を調整](reports/v0.45/benchmarks/glimmer-long-20261226/README.md)。GGUFのDFlash2で1系列・温度0のとき、[先頭の別候補](reports/v0.45/benchmarks/glimmer-first-20261227/README.md)とその続きを[幅を自動選択して照合](reports/v0.45/benchmarks/glimmer-tree-20261227/README.md)する。|Unsloth・CHiPSで確認。[追加試作12版](reports/v0.45/benchmarks/glimmer-five-20261227/README.md)は未採用。|
 |拡張の思考区間|拡張API 0.3.146に `SetRunnerThinking` を追加。拡張が判定した区間をサンプラーに伝える。|Glimmerの通常生成とDFlash2|
 
 ### 実装と運用の適用範囲（初期統合時）

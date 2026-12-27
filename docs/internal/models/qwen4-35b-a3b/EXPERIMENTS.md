@@ -1,5 +1,41 @@
 # Qwen4 35B-A3B experiments
 
+## Weight layout, verification and Engram at 128K, December 27, 2026
+
+Retain the previous greedy policy. With external Q8_0 and LangFix Agentic
+Q4_K_XL, six baseline runs of three 128-token answers pooled to 76.53 tok/s
+for DFlash2 and 81.97 for MTP. No regular prompt reached 90 tok/s.
+
+- Splitting Q8_0 scales did not help both GDN projections at the same width.
+  Q5_K down saved 2.90 us at width two, while repacking slowed both MoE
+  gate formats. Cutting the GDN replay window to eight rows lost 0.67%
+  on DFlash2 and 1.25% on MTP across the two orders.
+- Creating fewer third MTP drafts and verifying more second drafts left
+  throughput flat. Reversing the DFlash2 first correction added one accepted
+  token per three answers. Separate calibration needed 22 more verifications.
+  Diverting the last row to a second branch lost 18 tokens in 105 recorded
+  positions, so the branch was only simulated.
+- Prefetching the anchor reduced time in WaitRead from 28.73 to 20.01 ms
+  over three DFlash2 answers. Only three of six regular answers sped up.
+  The restricted patch reached 68.09 versus 68.20 tok/s on matched held-out
+  histories after an unexplained 52.17 run. MTP lost all three held-out
+  comparisons. Revisit if file waits account for more of decode time.
+
+[Trials, checks and per-request data](../../../reports/v0.45/benchmarks/qwen4-layout-20261227/README.md)
+
+## Greedy first proposal at 128K, December 27, 2026
+
+On LangFix Agentic Q4_K_XL with external Q8_0 Engram, the standard Q4_K_M
+drafter matched 231 of 378 next tokens before anchor correction and 220
+afterwards. Keep the head winner for the first proposal when the single-session
+greedy policy shortens the output to three rows. All later proposals retain
+the selector and the target still verifies the chain. Six paired outputs
+matched AR and rose from 73.60 to 76.61 tok/s pooled. Inco Q4_K_M regressed
+on the second prompt in both orders. Keep the current drafter. The
+[trials and per-request data](../../../reports/v0.45/benchmarks/qwen4-90-20261227/README.md)
+also cover shared QSA scores, MoE grouping, GDN projections, fused conversion,
+four active draft rows and MTP tail queries. None showed a consistent gain.
+
 ## FP32 IQ4_XS routed verification (ToR-O3, December 25, 2026)
 
 Pairing slots assigned to the same expert cut the median time for the 24 IQ4_XS projections and SwiGLU at 16 verification rows from 18.96 to 10.94 ms on Orca Mix-33G. The [gfx1151 measurements](../../reviews/v0440/qualification.ja.md) separate projection timing from end-to-end runs.

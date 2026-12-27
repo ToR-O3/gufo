@@ -1,0 +1,18 @@
+--- a/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
++++ b/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
+@@ -2592,6 +2592,15 @@
+   // Every ungated projection of at least 256 rows (k is a multiple of QK8_0)
+   // keeps the eight-row vector arithmetic in the integer matrix tiles.
+   const bool matrix_shape = rows >= 256 && k % QK8_0 == 0;
++  // Use existing integer WMMA arithmetic for the stacked Q8_0 GDN
++  // input (with or without split Z) and the output projection.
++  if (!gate && tokens >= 2 && tokens <= 4 &&
++      ((k == 2048 && (rows == 11264 || rows == 12288)) ||
++       (k == 4096 && rows == 2048))) {
++    launch_q8_matrix<1>(weights, input, output, k, rows, tokens, input_stride,
++                         stream);
++    return;
++  }
+   if (!gate && matrix_shape && tokens > 48 && tokens % 32 == 0) {
+     // Independent 32-row tiles retain the cache-invariant arithmetic.
+     // Put the tile loop in the grid instead of launching once per tile.

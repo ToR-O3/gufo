@@ -1,0 +1,56 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.hpp
++++ b/src/families/qwen/qwen4exp_engine/engine.hpp
+@@ -755,6 +755,7 @@
+   Dflash2Costs d2_costs_{model_->traits().dflash2_policy()};
+   Dflash2Calibration d2_cal_{model_->traits().dflash2_policy(), false};
+   Dflash2Calibration d2_cal_sampled_{model_->traits().dflash2_policy(), true};
++  Dflash2Calibration d2_first_{model_->traits().dflash2_policy(), false};
+   Dflash2Rate d2_rate_{d2_costs_};
+   Dflash2Rate d2_rate_sampled_{d2_costs_};
+   /// P(every DFlash2 draft survives | its calibrated estimate), observed on
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -1236,6 +1236,7 @@
+   /// top-candidate probabilities feed the acceptance calibration.
+   bool d2{false};
+   bool d2_proposed{false};
++  bool split_anchor{false};
+   std::uint32_t d2_drafts{0};
+   std::array<float, Dflash2::kMaxDraft> d2_top{};
+   /// The session's first row in a batched pass (DecodeBatchImpl).
+@@ -2107,8 +2108,24 @@
+     ConstrainDflash2Drafts(rq, sampler);
+     const auto& cal = sampled ? d2_cal_sampled_ : D2Calibration();
+     const auto& rate = sampled ? d2_rate_sampled_ : D2Rate();
+-    const int w = ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_,
+-                                            rate, base, !sampled);
++    pending->split_anchor = rq.head_first && !session_->lora_;
++    int w = 0;
++    if (pending->split_anchor) {
++      // One session, greedy, shortened to three proposals. Estimate the
++      // uncorrected anchor independently from subsequent transitions.
++      constexpr double marginal_ms[] = {2.30, 2.60, 1.60};
++      double survive = 1.0, gain = 0.0, best = 0.0;
++      for (int j = 0; j < rq.n && j < 3; ++j) {
++        survive *= (j == 0 ? d2_first_ : cal).Estimate(rq.top[j]);
++        gain += survive - rate.rate() * marginal_ms[j];
++        if (gain > best) {
++          best = gain;
++          w = j + 1;
++        }
++      }
++    } else {
++      w = ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_, rate, base, !sampled);
++    }
+     D2Append(*pending, rq, w, stop_at_eos);
+     if (pending->lookup == 0 && sampler.HasConstraint())
+       (void)AppendGrammarDraft(*pending, sampler, stop_at_eos, 1);
+@@ -2467,7 +2484,7 @@
+     const std::uint32_t seen =
+         std::min(pending.d2_drafts, keep - 1 + (result->stop ? 0 : 1));
+     for (std::uint32_t j = 0; j < seen; ++j)
+-      cal.Observe(pending.d2_top[j], j + 1 < keep);
++      (pending.split_anchor && j == 0 ? d2_first_ : cal).Observe(pending.d2_top[j], j + 1 < keep);
+     if (pending.grammar_draft != 0 && pending.d2_drafts != 0) {
+       const bool survived = keep > pending.d2_drafts;
+       if (pending.d2_free_last)

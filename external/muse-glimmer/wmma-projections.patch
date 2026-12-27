@@ -1,0 +1,357 @@
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -633,11 +633,11 @@
+ /// a WGP, not three. Reads split 16-byte headers (`meta`, loaded cooperatively
+ /// by tid < 128) and 128- or 160-byte payloads (`data`, software-pipelined into
+ /// VGPRs).
+-template<GgmlKind K, std::uint32_t kTiles, bool kFfn = false>
+-__global__ void __launch_bounds__(kThreads)
+-    __attribute__((amdgpu_num_vgpr(192)))
+-    GemvQ45KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
+-                       std::uint32_t rows) {
++template<GgmlKind K, std::uint32_t kTiles>
++__device__ __forceinline__ void GemvQ45KInt8(GgmlParts parts, Q8Activations xq,
++                                             std::uint32_t cols,
++                                             std::uint32_t rows) {
++  constexpr bool kTransposed = kTiles == 1;
+   constexpr std::uint32_t kTile = 16;
+   constexpr bool kQ5K = K == GgmlKind::kQ5_K;
+   constexpr bool kUniform = K == GgmlKind::kQ4_KUniform;
+@@ -647,7 +647,7 @@
+   __shared__ uint4 s_xq[2][kTiles * kTile][16];
+   __shared__ float s_xs[2][kTiles * kTile][8];
+   __shared__ float s_xsum[2][kTiles * kTile][8];
+-  // With one weight row per lane the FFN keeps its scales in registers.
++  // A single tile keeps one weight row and its scales in each lane.
+   __shared__ float2 s_sm[kWaves][kTile][kUniform ? 1 : 8];
+   const auto bank = [](std::uint32_t row, std::uint32_t chunk) {
+     return chunk ^ (row & 7U);
+@@ -727,7 +727,7 @@
+   uint4 blk_next[kBlockVecs];
+   const auto fetch_blk = [&](std::uint32_t g, bool initial) {
+     const std::size_t base = std::size_t{g} * grp.tall * kBlockVecs;
+-    if (!kFfn || initial) {
++    if (!kTransposed || initial) {
+ #pragma unroll
+       for (std::uint32_t v = 0; v < kBlockVecs; ++v)
+         blk_next[v] = live ? w_vecs[base + v] : make_uint4(0, 0, 0, 0);
+@@ -735,7 +735,7 @@
+       blk_next[0] = w_vecs[base];
+       blk_next[1] = w_vecs[base + 1];
+     }
+-    if (live && (kFfn || half == 0)) {
++    if (live && (kTransposed || half == 0)) {
+       const std::size_t at = std::size_t{g} * grp.tall + w_local;
+       if constexpr (kUniform)
+         sm_next = reinterpret_cast<const float2*>(grp.meta)[at];
+@@ -765,7 +765,7 @@
+       commit_stage(g + 1);
+     if (g + 2 < groups)
+       fetch_stage(g + 2);
+-    if constexpr (!kFfn) {
++    if constexpr (!kTransposed) {
+       if (kUniform && half == 0) {
+         s_sm[wave][sub][0] = sm_now;
+       } else if (half == 0) {
+@@ -793,7 +793,7 @@
+     for (std::uint32_t grp64 = 0; grp64 < 4; ++grp64) {
+       const uint4 qw0 = now[kQsVec + grp64 * 2];
+       const uint4 qw1 = now[kQsVec + grp64 * 2 + 1];
+-      if constexpr (kFfn) {
++      if constexpr (kTransposed) {
+         // Prefetch the next pair as each pair is consumed. Clamp the last
+         // unused read to the current block to keep the loop branch free.
+         const auto next = min(g + 1, groups - 1);
+@@ -837,10 +837,10 @@
+           const v4i b0{int(xb0.x), int(xb0.y), int(xb0.z), int(xb0.w)};
+           const v4i b1{int(xb1.x), int(xb1.y), int(xb1.z), int(xb1.w)};
+           v8i sum{0, 0, 0, 0, 0, 0, 0, 0};
+-          // Swapping operands also transposes the 16x16 output. Each FFN
++          // Swapping operands also transposes the 16x16 output. Each
+           // lane uses one weight scale for eight different activation rows.
+           float2 own = sm_now;
+-          if constexpr (kFfn) {
++          if constexpr (kTransposed) {
+             sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, b0, false,
+                                                              w0, sum, false);
+             sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, b1, false,
+@@ -861,11 +861,11 @@
+           }
+ #pragma unroll
+           for (int i = 0; i < 8; ++i) {
+-            const auto r = kFfn ? 2 * i + half : row;
++            const auto r = kTransposed ? 2 * i + half : row;
+             const float xs = s_xs[st][r][sb];
+             const float xsum = s_xsum[st][r][sb];
+             const float2 sm =
+-                kFfn ? own : s_sm[wave][2 * i + half][kUniform ? 0 : sb];
++                kTransposed ? own : s_sm[wave][2 * i + half][kUniform ? 0 : sb];
+             total[t][i] = fmaf(static_cast<float>(sum[i]) * xs, sm.x,
+                                fmaf(xsum, sm.y, total[t][i]));
+           }
+@@ -879,12 +879,20 @@
+   for (std::uint32_t t = 0; t < kTiles; ++t) {
+ #pragma unroll
+     for (int i = 0; i < 8; ++i) {
+-      const auto row = t * kTile + (kFfn ? 2 * i + half : sub);
+-      const auto r = kFfn ? w_local : w_base + 2 * i + half;
++      const auto row = t * kTile + (kTransposed ? 2 * i + half : sub);
++      const auto r = kTransposed ? w_local : w_base + 2 * i + half;
+       if (row < rows && r < grp.tall)
+         grp.y[std::size_t{row} * grp.m + grp.first_row + r] = total[t][i];
+     }
+   }
++}
++
++template<GgmlKind K, std::uint32_t kTiles>
++__global__ void __launch_bounds__(kThreads)
++    __attribute__((amdgpu_num_vgpr(192)))
++    GemvQ45KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
++                       std::uint32_t rows) {
++  GemvQ45KInt8<K, kTiles>(parts, xq, cols, rows);
+ }
+
+ /// Fast double-buffered INT8-WMMA prefill GEMM (128x128 tiles) for Q4_K / Q5_K.
+@@ -1463,10 +1471,10 @@
+ /// Fast INT8-WMMA small-batch kernel (1..16 rows) for Q6_K.
+ /// Software-pipelines 128-element halves directly into VGPRs (keeping register
+ /// pressure low) and uses signed x signed INT8-WMMA per 16-element sub-block.
+-template<std::uint32_t kTiles>
+-__global__ void __launch_bounds__(kThreads)
+-    GemvQ6KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
+-                      std::uint32_t rows) {
++template<std::uint32_t kTiles, bool kTransposed = false>
++__device__ __forceinline__ void GemvQ6KInt8(GgmlParts parts, Q8Activations xq,
++                                            std::uint32_t cols,
++                                            std::uint32_t rows) {
+   constexpr std::uint32_t kTile = 16;
+   constexpr std::size_t kUnit = 210;
+   __shared__ std::uint32_t s_xq[2][kTiles * kTile][8][9];
+@@ -1547,7 +1555,7 @@
+         __builtin_memcpy(&h_next.ql[i], p + n * 64 + i * 16, 16);
+       __builtin_memcpy(&h_next.qh[0], p + 128 + n * 32, 16);
+       __builtin_memcpy(&h_next.qh[1], p + 128 + n * 32 + 16, 16);
+-      if (n == 0 && half == 0) {
++      if (n == 0 && (kTransposed || half == 0)) {
+         __builtin_memcpy(&sc_next, p + 192, 16);
+         __builtin_memcpy(&d_next, p + 208, 2);
+       }
+@@ -1568,15 +1576,17 @@
+     if (g + 2 < groups)
+       fetch_x(g + 2);
+
+-    if (half == 0) {
+-      std::int8_t sc_bytes[16];
+-      __builtin_memcpy(sc_bytes, &sc_next, 16);
+-      const float d = live ? Half(d_next) : 0.0F;
+-#pragma unroll
+-      for (std::uint32_t s = 0; s < 16; ++s)
+-        s_sc[wave][sub][s] = d * static_cast<float>(sc_bytes[s]);
+-    }
+-    __builtin_amdgcn_wave_barrier();
++    std::int8_t sc_bytes[16];
++    __builtin_memcpy(sc_bytes, &sc_next, 16);
++    const float d = live ? Half(d_next) : 0.0F;
++    if constexpr (!kTransposed) {
++      if (half == 0) {
++#pragma unroll
++        for (std::uint32_t s = 0; s < 16; ++s)
++          s_sc[wave][sub][s] = d * static_cast<float>(sc_bytes[s]);
++      }
++      __builtin_amdgcn_wave_barrier();
++    }
+
+     const std::uint32_t st = g & 1U;
+     // Both halves in flight spill registers for two token tiles.
+@@ -1613,12 +1623,21 @@
+             const v4i b{int(xb[l16 * 4 + 0]), int(xb[l16 * 4 + 1]),
+                         int(xb[l16 * 4 + 2]), int(xb[l16 * 4 + 3])};
+             v8i sum{0, 0, 0, 0, 0, 0, 0, 0};
+-            sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, a, true, b,
+-                                                             sum, false);
++            if constexpr (kTransposed)
++              sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, b, true, a,
++                                                               sum, false);
++            else
++              sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, a, true, b,
++                                                               sum, false);
+ #pragma unroll
+             for (int i = 0; i < 8; ++i) {
+-              total[t][i] = fmaf(static_cast<float>(sum[i]) * xs,
+-                                 s_sc[wave][2 * i + half][sb16], total[t][i]);
++              const float scale = kTransposed
++                                      ? d * static_cast<float>(sc_bytes[sb16])
++                                      : s_sc[wave][2 * i + half][sb16];
++              const float xscale =
++                  kTransposed ? s_xs[st][2 * i + half][sb32] : xs;
++              total[t][i] =
++                  fmaf(static_cast<float>(sum[i]) * xscale, scale, total[t][i]);
+             }
+           }
+         }
+@@ -1628,16 +1647,36 @@
+
+ #pragma unroll
+   for (std::uint32_t t = 0; t < kTiles; ++t) {
+-    const std::uint32_t row = t * kTile + sub;
+-    if (row < rows) {
+-#pragma unroll
+-      for (int i = 0; i < 8; ++i) {
+-        const std::uint32_t r = w_base + 2 * i + half;
+-        if (r < grp.tall)
+-          grp.y[std::size_t{row} * grp.m + grp.first_row + r] = total[t][i];
+-      }
+-    }
+-  }
++#pragma unroll
++    for (int i = 0; i < 8; ++i) {
++      const auto row = t * kTile + (kTransposed ? 2 * i + half : sub);
++      const auto r = kTransposed ? w_local : w_base + 2 * i + half;
++      if (row < rows && r < grp.tall)
++        grp.y[std::size_t{row} * grp.m + grp.first_row + r] = total[t][i];
++    }
++  }
++}
++
++template<std::uint32_t kTiles>
++__global__ void __launch_bounds__(kThreads)
++    GemvQ6KInt8Kernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
++                      std::uint32_t rows) {
++  GemvQ6KInt8<kTiles>(parts, xq, cols, rows);
++}
++
++// This grid gives the small Q6_K K/V pair work alongside Q and gate.
++// Each block follows one format, including all its barriers and reductions.
++__global__ void __launch_bounds__(kThreads)
++    __attribute__((amdgpu_waves_per_eu(8)))
++    MixedProjectionKernel(GgmlParts parts, Q8Activations xq, std::uint32_t cols,
++                          std::uint32_t rows, std::uint32_t kv_end,
++                          std::uint32_t q5_end) {
++  if (blockIdx.x < kv_end)
++    GemvQ6KInt8<1, true>(parts, xq, cols, rows);
++  else if (blockIdx.x < q5_end)
++    GemvQ45KInt8<GgmlKind::kQ5_K, 1>(parts, xq, cols, rows);
++  else
++    GemvQ45KInt8<GgmlKind::kQ4_K, 1>(parts, xq, cols, rows);
+ }
+
+ /// Double-buffered INT8-WMMA prefill GEMM (128x128 tiles) for Q6_K.
+@@ -1836,16 +1875,6 @@
+                   K == GgmlKind::kQ4_KUniform) {
+       if (rows <= 2 * kMaxGemvRows) {
+         LaunchTiles(rows, [&]<std::uint32_t kTiles>() {
+-          if constexpr (kTiles == 1) {
+-            // Glimmer's gate/up and down projections expand or contract by 3.
+-            const auto out = parts.at[0].rows;
+-            if (out == 3 * cols || cols == 3 * out) {
+-              GemvQ45KInt8Kernel<K, 1, true>
+-                  <<<total_blocks, kThreads, 0, stream>>>(parts, xq, cols,
+-                                                          rows);
+-              return;
+-            }
+-          }
+           GemvQ45KInt8Kernel<K, kTiles>
+               <<<total_blocks, kThreads, 0, stream>>>(parts, xq, cols, rows);
+         });
+@@ -2196,6 +2225,28 @@
+   const bool small_kv =
+       launch_count > 1 && launches[1].kind == GgmlKind::kQ6_K &&
+       launches[1].parts.count == 2 && launches[1].total_blocks <= 4;
++  if (small_kv && rows <= kMaxGemvRows && projections.size() == 4 &&
++      ((launch_count == 3 && launches[0].kind == GgmlKind::kQ4_K &&
++        launches[2].kind == GgmlKind::kQ5_K) ||
++       (launch_count == 2 && launches[0].kind == GgmlKind::kQ5_K))) {
++    GgmlParts all = launches[1].parts;
++    const auto kv_end = launches[1].total_blocks;
++    const auto q5_end =
++        kv_end + launches[launch_count == 2 ? 0 : 2].total_blocks;
++    auto blocks = kv_end;
++    for (auto l : {2U, 0U}) {
++      if (l >= launch_count)
++        continue;
++      const auto& group = launches[l];
++      blocks += group.total_blocks;
++      for (std::uint32_t j = 0; j < group.parts.count; ++j)
++        all.at[all.count++] = group.parts.at[j];
++    }
++    MixedProjectionKernel<<<blocks, kThreads, 0, stream>>>(all, xq, cols, rows,
++                                                           kv_end, q5_end);
++    CheckLaunch("MixedProjection");
++    return;
++  }
+   const bool overlap = launch_count > 1 && !small_kv &&
+                        rows <= 2 * kMaxGemvRows && scratch != nullptr;
+   if (overlap) {
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -306,6 +306,62 @@
+   HipCheck(hipFree(y_dev));
+ }
+
++void TestMixedProjections() {
++  // Each layer has eight matrices, following the embedding and LM head.
++  // Cover both a separate Q4_K query and a Q5_K query grouped with the gate.
++  constexpr auto q4 = GgmlType::kQ4_K;
++  constexpr auto q5 = GgmlType::kQ5_K;
++  constexpr auto q6 = GgmlType::kQ6_K;
++  constexpr std::array types{q4, q4, q4, q6, q6, q5, q4, q4,
++                             q4, q4, q5, q6, q6, q5, q4, q4};
++  const test::TinyGguf files(types);
++  std::string error;
++  const auto weights = ModelWeights::Open(files.file, &error);
++  CHECK(weights && weights->IsGguf());
++  const auto model = rocm::DeviceModel::Upload(*weights, &error);
++  CHECK(model);
++  hipStream_t stream = nullptr;
++  HipCheck(hipStreamCreate(&stream));
++  constexpr auto rows = rocm::kMaxGemvRows;
++  std::vector<float> x(rows * model->config.hidden_size);
++  std::mt19937 rng(43);
++  std::uniform_real_distribution<float> dist(-1.0F, 1.0F);
++  for (auto& v : x)
++    v = dist(rng);
++  float* input = nullptr;
++  float* output = nullptr;
++  HipCheck(hipMalloc(&input, x.size() * sizeof(float)));
++  HipCheck(hipMemcpy(input, x.data(), x.size() * sizeof(float),
++                     hipMemcpyHostToDevice));
++  const auto q = model->config.QDim();
++  const auto kv = model->config.KvDim();
++  const auto width = 2 * (q + kv);
++  HipCheck(hipMalloc(&output, rows * width * sizeof(float)));
++  for (const auto& w : model->layers) {
++    for (auto n : {1U, 7U, rows}) {
++      const std::array<rocm::GgmlProjection, 4> parts{
++          {{w.gq, output},
++           {w.gk, output + n * q},
++           {w.gv, output + n * (q + kv)},
++           {w.gattn_gate, output + n * (q + 2 * kv)}}};
++      std::vector<float> ref(n * width), got(n * width);
++      for (const auto& part : parts)
++        rocm::ProjectGgml(part.w, input, part.y, n, stream);
++      HipCheck(hipStreamSynchronize(stream));
++      const auto bytes = got.size() * sizeof(float);
++      HipCheck(hipMemcpy(ref.data(), output, bytes, hipMemcpyDeviceToHost));
++      HipCheck(hipMemsetAsync(output, 0xff, bytes, stream));
++      rocm::ProjectGgml(parts, input, n, stream);
++      HipCheck(hipStreamSynchronize(stream));
++      HipCheck(hipMemcpy(got.data(), output, bytes, hipMemcpyDeviceToHost));
++      CHECK(std::memcmp(ref.data(), got.data(), bytes) == 0);
++    }
++  }
++  HipCheck(hipFree(output));
++  HipCheck(hipFree(input));
++  HipCheck(hipStreamDestroy(stream));
++}
++
+ void TestExecutor() {
+   const test::TinyGguf files(kTypes);
+   std::string error;
+@@ -357,6 +413,7 @@
+   // pipelined Q5_K high bits against the prefill and CPU references.
+   TestProjections<1536, 512>();
+   TestProjections<256, 768>();
++  TestMixedProjections();
+   TestExecutor();
+   return 0;
+ }

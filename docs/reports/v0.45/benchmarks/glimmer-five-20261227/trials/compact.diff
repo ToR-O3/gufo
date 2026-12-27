@@ -1,0 +1,119 @@
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -92,10 +92,9 @@
+   /// the sessions where they were. Each row's logits are exactly those of
+   /// decoding the tokens one at a time.
+   void Verify(std::span<const Sequence> sequences);
+-  /// Move a selected tree row to its logical position before committing it.
+-  void PromoteAlternative(Session& session, std::uint32_t offset) {
+-    decode_.PromoteAlternative(*session.cache, session.position + offset,
+-                               session.position);
++  void PromotePath(Session& session, std::uint32_t first,
++                   std::span<const std::uint8_t> path) {
++    decode_.PromotePath(*session.cache, first, path);
+   }
+   /// Logits after token `row` of the last Verify, counting through all
+   /// sequences.
+--- a/hip/executor.cpp
++++ b/hip/executor.cpp
+@@ -590,8 +590,19 @@
+             c.final_logit_softcap, stream_);
+ }
+
+-void Executor::PromoteAlternative(KvCache& cache, std::uint32_t from,
+-                                  std::uint32_t to) {
++void Executor::PromotePath(KvCache& cache, std::uint32_t first,
++                           std::span<const std::uint8_t> path) {
++  if (path.size() > 16)
++    throw std::logic_error("muse_glimmer: invalid tree width");
++  auto start = 0U;
++  while (start < path.size() && path[start] == start)
++    ++start;
++  if (start == path.size())
++    return;
++  for (auto i = start; i < path.size(); ++i)
++    if (path[i] >= 16 || (i && path[i] <= path[i - 1]))
++      throw std::logic_error("muse_glimmer: invalid promotion order");
++
+   // The last forward has finished. Reuse its FFN scratch for one KV row.
+   const auto move = [&](const std::vector<KvView>& layers,
+                         std::uint32_t heads) {
+@@ -603,8 +614,12 @@
+             std::size_t{max_rows_} * model_.config.ffn_size * sizeof(float))
+       throw std::logic_error("muse_glimmer: insufficient KV row scratch");
+     std::ranges::copy(layers, state.layers);
+-    CopyStateOut(state, from, 1, gate_, stream_);
+-    CopyStateIn(state, to, 1, gate_, stream_);
++    // The source indices increase, so a move cannot overwrite a later
++    // source. Every use of the staging area shares this stream.
++    for (auto i = start; i < path.size(); ++i) {
++      CopyStateOut(state, first + path[i], 1, gate_, stream_);
++      CopyStateIn(state, first + i, 1, gate_, stream_);
++    }
+   };
+   move(cache.layers, model_.config.num_kv_heads);
+   if (draft_)
+--- a/hip/executor.hpp
++++ b/hip/executor.hpp
+@@ -91,7 +91,8 @@
+   /// Computes the logits of one row of the last Forward instead.
+   void SelectLogits(std::uint32_t row);
+   void Synchronize() const;
+-  void PromoteAlternative(KvCache& cache, std::uint32_t from, std::uint32_t to);
++  void PromotePath(KvCache& cache, std::uint32_t first,
++                   std::span<const std::uint8_t> path);
+
+   /// Receives the residual rows [rows][hidden] after each layer of every
+   /// Forward: device memory, valid until the layer after it runs on `stream`.
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -921,7 +921,12 @@
+                     std::span<const std::uint8_t> parents,
+                     sampling::SamplerState& sampler,
+                     ext::TextDecodeStep& step) const {
++    std::array<std::uint8_t, 16> path{};
++    const auto first = state.session().position;
+     const auto finish = [&](std::size_t i) {
++      if (!parents.empty())
++        engine_->PromotePath(state.session(), first,
++                             std::span(path).first(step.selections.size()));
+       const auto logits = engine_->VerifiedLogits(row + i);
+       state.session().logits.assign(logits.begin(), logits.end());
+     };
+@@ -929,9 +934,8 @@
+       // A parent precedes all its children. Compacting in this order
+       // cannot overwrite a token still needed on the selected path.
+       const auto logical = step.selections.size() - 1;
+-      if (i != logical)
+-        engine_->PromoteAlternative(state.session(),
+-                                    static_cast<std::uint32_t>(i - logical));
++      if (!parents.empty())
++        path[logical] = static_cast<std::uint8_t>(i);
+       ++state.session().position;
+       Commit(state, static_cast<TokenId>(tokens[i]));
+       auto child = i + 1;
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -447,9 +447,9 @@
+         executor.ReadLogits(&single);
+         CHECK(std::memcmp(single.data(), got.data() + source * stride,
+                           stride * sizeof(float)) == 0);
+-        if (source != j)
+-          executor.PromoteAlternative(*cache, pos + source, pos + j);
+-      }
++      }
++      std::vector<std::uint8_t> selected(path.rbegin(), path.rend());
++      executor.PromotePath(*cache, pos, selected);
+       const auto after = pos + static_cast<std::uint32_t>(path.size());
+       executor.Forward(*cache, tokens, after, 8);
+       executor.ReadLogits(&got);
+@@ -488,7 +488,8 @@
+       executor.ReadLogits(&row);
+       CHECK(std::memcmp(row.data(), got.data() + pick * vocab,
+                         vocab * sizeof(float)) == 0);
+-      executor.PromoteAlternative(*cache, pos + pick, pos + 1);
++      const std::uint8_t selected[] = {0, static_cast<std::uint8_t>(pick)};
++      executor.PromotePath(*cache, pos, selected);
+       executor.Forward(*cache, tokens, pos + 2, 8);
+       executor.ReadLogits(&got);
+       executor.Forward(*step_cache, tokens, pos + 2, 8);

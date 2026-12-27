@@ -1,0 +1,444 @@
+--- a/hip/attention.hip.cpp
++++ b/hip/attention.hip.cpp
+@@ -255,7 +255,7 @@
+ /// Multi-row partial: block (row group of up to 8, kv head, segment). All waves
+ /// share each 16-key K/V tile through double-buffered LDS, preserving exact
+ /// per-row bits.
+-template<bool kPacked>
++template<bool kPacked, bool kBranch = false>
+ __global__ void __launch_bounds__(kThreads, 2)
+     PartialSharedKernel(AttentionArgs a, std::uint32_t first_segment,
+                         std::uint32_t segments) {
+@@ -294,7 +294,11 @@
+     return;
+   }
+
+-  const std::uint32_t position = a.first_position + (live ? row : last_row);
++  const auto chain = a.rows - a.alternatives;
++  const bool sibling = kBranch && row >= chain;
++  const std::uint32_t position = a.first_position + (sibling ? 1
++                                                     : live  ? row
++                                                             : last_row);
+   const std::uint32_t from = max(FirstKey(a, position), start);
+   const std::uint32_t to = min(position + 1, end);
+   const bool active = live && from < to;
+@@ -331,9 +335,33 @@
+     __builtin_amdgcn_sched_barrier(0);
+
+     const std::uint32_t first = tile * kKeyTile;
+-    if (!active || first >= to || first + kKeyTile <= from)
+-      continue;
+-    AttendTile(s_k[stage], s_v[stage], query, &st, first, from, to);
++    const bool visit = active && first < to && first + kKeyTile > from;
++    // Only the tile containing row 1 differs. Replace that one key and
++    // value in LDS after the chain has read them. Keep the normal WMMA
++    // slot and reduction order, even when the source is in another tile.
++    const auto dest = a.first_position + 1;
++    const auto variants =
++        kBranch && tile == dest / kKeyTile ? a.alternatives : 0U;
++    for (std::uint32_t v = 0; v <= variants; ++v) {
++      if (v != 0) {
++        __syncthreads();
++        if (tid < kHeadDim) {
++          const auto src = a.first_position + chain + v - 1;
++          const std::size_t base =
++              (std::size_t{src / kKeyTile % a.cache.ring_tiles} * a.kv_heads +
++               kv) *
++              kTileValues;
++          s_k[stage][dest % kKeyTile][tid] =
++              a.cache.k[base + src % kKeyTile * kHeadDim + tid];
++          s_v[stage][tid][dest % kKeyTile] =
++              a.cache.v[base + tid * kKeyTile + src % kKeyTile];
++        }
++        __syncthreads();
++      }
++      if (visit &&
++          (variants == 0 || (v == 0 ? !sibling : row == chain + v - 1)))
++        AttendTile(s_k[stage], s_v[stage], query, &st, first, from, to);
++    }
+   }
+
+   if (!live)
+@@ -558,6 +586,10 @@
+     PartialSharedKernel<true>
+         <<<row_groups * a.kv_heads * segments, kThreads, 0, stream>>>(a, first,
+                                                                       segments);
++  } else if (a.alternatives) {
++    static_assert(kWaves == 8);
++    PartialSharedKernel<false, true>
++        <<<a.kv_heads * segments, kThreads, 0, stream>>>(a, first, segments);
+   } else if (a.rows > 1) {
+     const std::uint32_t row_groups = (a.rows + kWaves - 1) / kWaves;
+     PartialSharedKernel<false>
+--- a/hip/layers.hip.cpp
++++ b/hip/layers.hip.cpp
+@@ -323,7 +323,10 @@
+       if (e < angles) {
+         const std::uint32_t pair =
+             a.interleaved_rope ? (lane + 32 * e) / 2 : lane + 32 * e;
+-        const double turns = position * a.turns[pair];
++        // Siblings have distinct cache slots but the same logical time.
++        const auto rotary =
++            row >= a.rows - a.alternatives ? a.first_position + 1 : position;
++        const double turns = rotary * a.turns[pair];
+         sincospif(2.0F * static_cast<float>(turns - floor(turns)), &sine[e],
+                   &cosine[e]);
+       }
+--- a/hip/layers.hpp
++++ b/hip/layers.hpp
+@@ -124,6 +124,7 @@
+   bool int4_kv;  ///< Trained INT4 rounding of keys and values.
+   /// Rotary pairs are components (2i, 2i + 1) of a head, not (i, i + 64).
+   bool interleaved_rope{false};
++  std::uint32_t alternatives{0};
+ };
+ void PrepareAttention(const PrepareArgs& args, hipStream_t stream);
+
+@@ -172,6 +173,7 @@
+   /// fuses QuantizeActivationRows directly into `out_act` instead of writing
+   /// FP32 `out`.
+   DeviceActivations out_act{};
++  std::uint32_t alternatives{0};
+ };
+ /// Up to kMaxGemvRows rows split their keys into partials, and a row's result
+ /// does not depend on the batch. Longer batches take one pass per row.
+--- a/hip/executor.cpp
++++ b/hip/executor.cpp
+@@ -5,6 +5,7 @@
+
+ #include "hip/draft_layers.hpp"
+ #include "hip/packed_gemm.hpp"
++#include "hip/state_copy.hpp"
+
+ namespace gufo::models::muse_glimmer::rocm {
+ namespace {
+@@ -240,7 +241,8 @@
+                       .k_gain = w.k_norm,
+                       .turns = w.turns,
+                       .int4_kv = false,
+-                      .interleaved_rope = c.interleaved_rope},
++                      .interleaved_rope = c.interleaved_rope,
++                      .alternatives = run.alternatives},
+                      stream_);
+     Attention({.q = q,
+                .gate = attn_gate_ + row * c.QDim(),
+@@ -251,7 +253,8 @@
+                .kv_heads = c.num_kv_heads,
+                .first_position = run.first_position,
+                .window = sliding ? c.sliding_window : 0,
+-               .segments = sliding ? kSlidingSegments : kGlobalSegments},
++               .segments = sliding ? kSlidingSegments : kGlobalSegments,
++               .alternatives = run.alternatives},
+               stream_);
+     row += run.rows;
+   }
+@@ -415,7 +418,8 @@
+                         .q_gain = nullptr,
+                         .k_gain = w.k_norm,
+                         .turns = draft_->turns,
+-                        .int4_kv = false},
++                        .int4_kv = false,
++                        .alternatives = run.alternatives},
+                        stream_);
+       row += run.rows;
+     }
+@@ -471,6 +475,10 @@
+     throw std::invalid_argument("muse_glimmer: forward out of range");
+   std::size_t total = 0;
+   for (const Run& run : runs) {
++    if (run.alternatives &&
++        (c.qat_rounding || runs.size() != 1 || run.alternatives > 3 ||
++         run.rows < 2 + run.alternatives || run.rows > 8))
++      throw std::invalid_argument("muse_glimmer: invalid alternative rows");
+     if (run.rows == 0 || run.first_position > run.cache->max_context ||
+         run.rows > run.cache->max_context - run.first_position)
+       throw std::invalid_argument("muse_glimmer: run out of range");
+@@ -569,6 +577,28 @@
+             c.final_logit_softcap, stream_);
+ }
+
++void Executor::PromoteAlternative(KvCache& cache, std::uint32_t from,
++                                  std::uint32_t to) {
++  // The last forward has finished. Reuse its FFN scratch for one KV row.
++  const auto move = [&](const std::vector<KvView>& layers,
++                        std::uint32_t heads) {
++    StateRows state{};
++    state.count = static_cast<std::uint32_t>(layers.size());
++    state.kv_heads = heads;
++    if (layers.size() > kMaxStateLayers ||
++        state.RowBytes() >
++            std::size_t{max_rows_} * model_.config.ffn_size * sizeof(float))
++      throw std::logic_error("muse_glimmer: insufficient KV row scratch");
++    std::ranges::copy(layers, state.layers);
++    CopyStateOut(state, from, 1, gate_, stream_);
++    CopyStateIn(state, to, 1, gate_, stream_);
++  };
++  move(cache.layers, model_.config.num_kv_heads);
++  if (draft_)
++    move(cache.draft, draft_->config.num_kv_heads);
++  Synchronize();
++}
++
+ void Executor::Synchronize() const {
+   Check(hipStreamSynchronize(stream_), "forward");
+ }
+--- a/hip/executor.hpp
++++ b/hip/executor.hpp
+@@ -78,6 +78,8 @@
+     std::uint32_t rows;
+     std::uint32_t first_position;
+     std::span<const InputRows> inputs{};
++    /// Final rows are siblings of row 1, all conditioned on row 0.
++    std::uint32_t alternatives{0};
+   };
+   /// Called after each layer but the last, which may still be running. False
+   /// abandons the forward.
+@@ -90,6 +92,7 @@
+   /// Computes the logits of one row of the last Forward instead.
+   void SelectLogits(std::uint32_t row);
+   void Synchronize() const;
++  void PromoteAlternative(KvCache& cache, std::uint32_t from, std::uint32_t to);
+
+   /// Receives the residual rows [rows][hidden] after each layer of every
+   /// Forward: device memory, valid until the layer after it runs on `stream`.
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -107,19 +107,21 @@
+ void Engine::Verify(std::span<const Sequence> sequences) {
+   std::vector<rocm::Executor::Run> runs;
+   std::vector<std::int32_t> tokens;
+-  for (const auto& [session, next] : sequences) {
++  for (const auto& [session, next, alternatives] : sequences) {
+     if (next.empty() || next.size() > kMaxSessionRows ||
+         next.size() > options_.max_context - session->position)
+       throw std::invalid_argument("muse_glimmer: decode out of range");
+     tokens.insert(tokens.end(), next.begin(), next.end());
+     runs.push_back({.cache = session->cache.get(),
+                     .rows = static_cast<std::uint32_t>(next.size()),
+-                    .first_position = session->position});
++                    .first_position = session->position,
++                    .alternatives = alternatives});
+   }
+   if (tokens.empty() || tokens.size() > kMaxVerifyRows)
+     throw std::invalid_argument("muse_glimmer: decode out of range");
+-  for (const auto& [session, next] : sequences)
+-    Announce(*session, static_cast<std::uint32_t>(next.size()));
++  for (const auto& sequence : sequences)
++    Announce(*sequence.session,
++             static_cast<std::uint32_t>(sequence.tokens.size()));
+   (void)decode_.Forward(runs, tokens,
+                         static_cast<std::uint32_t>(tokens.size()));
+   decode_.ReadLogits(&rows_);
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -83,6 +83,7 @@
+   struct Sequence {
+     Session* session;
+     std::span<const std::int32_t> tokens;
++    std::uint32_t alternatives{0};
+   };
+   /// Most tokens of one Verify. The wide products give a row the bits of the
+   /// narrow ones.
+@@ -91,6 +92,11 @@
+   /// the sessions where they were. Each row's logits are exactly those of
+   /// decoding the tokens one at a time.
+   void Verify(std::span<const Sequence> sequences);
++  /// After committing the anchor, move a verified sibling to the next slot.
++  void PromoteAlternative(Session& session, std::uint32_t offset) {
++    decode_.PromoteAlternative(*session.cache, session.position + offset,
++                               session.position);
++  }
+   /// Logits after token `row` of the last Verify, counting through all
+   /// sequences.
+   [[nodiscard]] std::span<const float> VerifiedLogits(std::size_t row) const;
+--- a/draft_policy.cpp
++++ b/draft_policy.cpp
+@@ -80,6 +80,14 @@
+       while (i + 1 < count && draw >= p[order[i]])
+         draw -= p[order[i++]];
+       pick = order[i];
++    }
++    if (!sampled && t == 0) {
++      for (std::size_t i = 1; i < top_k && out.count < out.alternatives.size();
++           ++i) {
++        if (p[order[i]] < 0.05 * total)
++          break;
++        out.alternatives[out.count++] = candidates[order[i]];
++      }
+     }
+     out.tokens.push_back(candidates[t * top_k + pick]);
+     out.confidence.push_back(static_cast<float>(p[pick] / kept));
+--- a/draft_policy.hpp
++++ b/draft_policy.hpp
+@@ -14,6 +14,9 @@
+ struct DraftChain {
+   std::vector<std::int32_t> tokens;
+   std::vector<float> confidence;
++  /// Other likely first tokens, in descending order for greedy verification.
++  std::array<std::int32_t, 3> alternatives{};
++  std::size_t count{0};
+ };
+
+ /// Walks a lattice (DraftReference::Block) of `drafts` positions with `top_k`
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -695,6 +695,7 @@
+       std::vector<std::int32_t> tokens;
+       DraftChain chain;
+       std::size_t drafted{0};
++      std::uint32_t alternatives{0};
+       std::size_t lookup_start{0};
+       std::size_t lookup_count{0};
+     };
+@@ -819,6 +820,18 @@
+         lane.tokens.insert(
+             lane.tokens.end(), lane.chain.tokens.begin(),
+             lane.chain.tokens.begin() + static_cast<std::ptrdiff_t>(widths[i]));
++        // Fill spare waves in the first eight rows, without shortening
++        // the chain or advancing the session for unselected siblings.
++        const auto position = lane.state->session().position;
++        if (!sampled && lanes.size() == 1 && !engine_->config().qat_rounding &&
++            position >= 32768 && lane.drafted > 0 && lane.tokens.size() < 8 &&
++            engine_->options().max_context - position >= 8) {
++          lane.alternatives = static_cast<std::uint32_t>(
++              std::min(lane.chain.count, 8 - lane.tokens.size()));
++          lane.tokens.insert(
++              lane.tokens.end(), lane.chain.alternatives.begin(),
++              lane.chain.alternatives.begin() + lane.alternatives);
++        }
+       }
+     }
+
+@@ -826,14 +839,19 @@
+     std::vector<Engine::Sequence> sequences;
+     std::size_t rows = 0;
+     for (const Lane& lane : lanes) {
+-      sequences.push_back({&lane.state->session(), lane.tokens});
++      sequences.push_back(
++          {&lane.state->session(), lane.tokens, lane.alternatives});
+       rows += lane.tokens.size();
+     }
+     engine_->Verify(sequences);
+     std::size_t row = 0;
+     for (Lane& lane : lanes) {
++      bool promoted = false;
+       try {
+-        KeepVerified(*lane.state, row, lane.tokens, lane.sampler, *lane.step);
++        const auto tokens = std::span(lane.tokens);
++        KeepVerified(
++            *lane.state, row, tokens.first(tokens.size() - lane.alternatives),
++            tokens.last(lane.alternatives), promoted, lane.sampler, *lane.step);
+         lane.decode->sampler.get().CopyDrawStateFrom(lane.sampler);
+       } catch (...) {
+         lane.step->failure = std::current_exception();
+@@ -853,10 +871,15 @@
+       if (lane.drafted == 0)
+         continue;
+       lane.step->draft_rounds = 1;
+-      lane.step->draft_tokens = lane.drafted;
++      lane.step->draft_tokens = lane.drafted + lane.alternatives;
+       lane.step->draft_accepted_tokens = kept - 1;
+       auto& calibration =
+           calibration_[lane.sampler.config().temperature > 0.0F ? 1 : 0];
++      if (promoted) {
++        // The primary prediction missed. No later chain token was tested.
++        calibration.Observe(lane.chain.confidence[0], false);
++        continue;
++      }
+       for (std::size_t i = 0; i < std::min(lane.drafted, kept); ++i)
+         calibration.Observe(lane.chain.confidence[i], i + 1 < kept);
+     }
+@@ -896,6 +919,7 @@
+   /// after it that is what the sampler selects there.
+   void KeepVerified(State& state, std::size_t row,
+                     std::span<const std::int32_t> tokens,
++                    std::span<const std::int32_t> alternatives, bool& promoted,
+                     sampling::SamplerState& sampler,
+                     ext::TextDecodeStep& step) const {
+     std::size_t accepted = 0;
+@@ -921,6 +945,22 @@
+         return;
+       }
+       if (static_cast<std::int32_t>(selection.token) != tokens[i + 1]) {
++        if (i == 0) {
++          for (std::size_t j = 0; j < alternatives.size(); ++j) {
++            if (alternatives[j] != static_cast<std::int32_t>(selection.token))
++              continue;
++            accepted = tokens.size() + j;
++            engine_->PromoteAlternative(
++                state.session(), static_cast<std::uint32_t>(accepted - 1));
++            ++state.session().position;
++            Commit(state, selection.token);
++            sampler.Accept(selection.token);
++            step.selections.push_back(std::move(selection));
++            promoted = true;
++            finish();
++            return;
++          }
++        }
+         finish();
+         // The next step selects it again, with the same draw.
+         sampler.RestoreDrawState(draws);
+--- a/tests/draft_policy_test.cpp
++++ b/tests/draft_policy_test.cpp
+@@ -26,6 +26,7 @@
+   CHECK((chain.tokens == std::vector<std::int32_t>{10, 21}));
+   CHECK(std::fabs(chain.confidence[0] - 0.7214F) < 1e-3F);
+   CHECK(chain.confidence[1] > 0.99F);
++  CHECK(chain.count == 1 && chain.alternatives[0] == 11);
+ }
+
+ /// A score that is NaN or infinite ends the chain before that position.
+@@ -94,6 +95,7 @@
+       sampling::SamplerState sampler(config);
+       const auto chain = WalkLattice(kCandidates, kScores, 2, 3, sampler);
+       const auto token = static_cast<std::int32_t>(sampler.Sample(logits));
++      CHECK(chain.count == 0);
+       CHECK(chain.tokens[0] == token);
+       other += token != 10 ? 1 : 0;
+     }
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -403,6 +403,42 @@
+                         sizeof(float)) == 0);
+     }
+   }
++  // A sibling can be stored beyond a tile boundary. Check every logit,
++  // then continue from each promoted sibling against independent serial KV.
++  for (std::uint32_t pos : {13U, 15U}) {
++    const std::vector<std::int32_t> prefix(pos, 4);
++    const std::size_t vocab = weights->config.vocab_size;
++    for (std::uint32_t pick = 5; pick < 8; ++pick) {
++      executor.Forward(*cache, prefix, 0, 1);
++      executor.Forward(*step_cache, prefix, 0, 1);
++      const rocm::Executor::Run run{.cache = cache.get(),
++                                    .rows = 8,
++                                    .first_position = pos,
++                                    .alternatives = 3};
++      CHECK(executor.Forward(std::span(&run, 1), tokens, 8));
++      executor.ReadLogits(&got);
++      std::vector<float> row;
++      for (std::uint32_t i = 0; i < 5; ++i) {
++        executor.Forward(*step_cache, std::span(tokens).subspan(i, 1), pos + i,
++                         1);
++        executor.ReadLogits(&row);
++        CHECK(std::memcmp(row.data(), got.data() + i * vocab,
++                          vocab * sizeof(float)) == 0);
++      }
++      executor.Forward(*step_cache, std::span(tokens).subspan(pick, 1), pos + 1,
++                       1);
++      executor.ReadLogits(&row);
++      CHECK(std::memcmp(row.data(), got.data() + pick * vocab,
++                        vocab * sizeof(float)) == 0);
++      executor.PromoteAlternative(*cache, pos + pick, pos + 1);
++      executor.Forward(*cache, tokens, pos + 2, 8);
++      executor.ReadLogits(&got);
++      executor.Forward(*step_cache, tokens, pos + 2, 8);
++      executor.ReadLogits(&row);
++      CHECK(std::memcmp(row.data(), got.data(), got.size() * sizeof(float)) ==
++            0);
++    }
++  }
+ }
+
+ }  // namespace
