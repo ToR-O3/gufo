@@ -1,0 +1,96 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -1,3 +1,5 @@
++#include <cstdio>
++#include <chrono>
+ #include "src/families/qwen/qwen4exp_engine/engine.hpp"
+
+ #include <algorithm>
+@@ -1195,6 +1197,7 @@
+   const MtpSurvival* survival{nullptr};
+   bool batched{false};  ///< priced beside other requests
+   float reach{1.0F};
++  float qreach[16]{};
+   std::optional<sampling::SamplerState> draft_sampler;
+   std::uint64_t draft_rng{0};
+   MtpCandidateLogits candidates;
+@@ -1250,6 +1253,7 @@
+       pending.sampled ? MtpHeadConfidence(pending.candidates)
+                       : pending.draft_confidence,
+       first);
++  if (pending.chain.size()<16) pending.qreach[pending.chain.size()]=pending.reach;
+   return !first &&
+          pending.reach < (pending.batched ? pending.survival->batch_verify
+                                           : pending.survival->verify);
+@@ -2162,7 +2166,7 @@
+           break;
+         }
+       }
+-      if (SkipsDraft(*pending)) {
++      if (SkipsDraft(*pending) && !pending->alone) {
+         if (sampler.HasConstraint())
+           (void)AppendGrammarDraft(*pending, sampler, stop_at_eos, 1);
+         pending->width = pending->chain.size();
+@@ -2176,7 +2180,7 @@
+       if (AppendLookup(*pending, stop_at_eos)) {
+         break;
+       }
+-      if (GateStops(*pending)) {
++      if (GateStops(*pending) && !pending->alone) {
+         if (pending->alone && pending->chain.size() > 2 &&
+             pending->draft_confidence <
+                 model_->traits().MtpAloneDropProbability())
+@@ -2574,6 +2578,8 @@
+                               .result = result,
+                               .stop_at_eos = stop_at_eos,
+                               .drafts = drafts};
++  auto qnow=[](){return std::chrono::steady_clock::now();};
++  auto q0=qnow();
+   PendingDecode pending;
+   if (!PrepareDecode(request, &pending, error_msg, false, std::nullopt,
+                      occupancy)) {
+@@ -2583,6 +2589,7 @@
+     valid_ = true;
+     return true;
+   }
++  auto q1=qnow();
+   if (pending.lookup != 0 || pending.grammar_draft != 0)
+     BatchPolicy().SkipCycle();
+   float* logits = !pending.speculative       ? MutableLogits()
+@@ -2615,7 +2622,13 @@
+       return false;
+     pending.screened_pass = exec.ScreenedPass(*session_);
+   }
++  auto q2=qnow();
+   const bool ok = FinishDecode(request, pending, error_msg);
++  auto q3=qnow();
++  auto us=[](auto d){return std::chrono::duration<double,std::micro>(d).count();};
++  std::fprintf(stderr,"QCY %zu %zu %zu %u %.2f %.2f %.2f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\\n",
++    static_cast<std::size_t>(pending.base),pending.chain.size(),result->tokens.size(),static_cast<unsigned>(pending.lookup),
++    us(q1-q0),us(q2-q1),us(q3-q2),pending.qreach[1],pending.qreach[2],pending.qreach[3],pending.qreach[4],pending.qreach[5],pending.qreach[6],pending.qreach[7]);
+   if (ok)
+     catch_up_ = {};
+   valid_ = ok;
+--- a/src/families/qwen/qwen4exp_model/ngram.cpp
++++ b/src/families/qwen/qwen4exp_model/ngram.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio>
+ #include "src/families/qwen/qwen4exp_model/ngram.hpp"
+
+ #include "src/families/qwen/qwen4exp_model/ngram_remainder.hpp"
+@@ -792,6 +793,7 @@
+ }
+
+ bool NgramTable::WaitRead() {
++  auto qstart=std::chrono::steady_clock::now();
+   std::unique_lock<std::mutex> lock(mutex_);
+   if (!active_) {
+     return false;
+@@ -802,6 +804,7 @@
+       std::copy_n(copy.src, row_dim_, copy.dst);
+     }
+   }
++  std::fprintf(stderr,"QWAIT %zu %.2f\\n",jobs_.size()+copies_.size(), std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-qstart).count());
+   jobs_.clear();
+   copies_.clear();
+   active_ = false;

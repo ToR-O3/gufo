@@ -1,0 +1,359 @@
+--- a/draft_policy.cpp
++++ b/draft_policy.cpp
+@@ -129,13 +129,25 @@
+       const auto offset = (node.depth * top_k + node.pick) * top_k;
+       const auto logits = scores.subspan(offset, top_k);
+       const double top = *std::ranges::max_element(logits);
++      // Normalize after conditioning, keeping only the best 16 continuations
++      // per prefix.
++      std::vector<std::size_t> order(top_k);
++      std::iota(order.begin(), order.end(), 0);
++      if (top_k > 16) {
++        std::partial_sort(
++            order.begin(), order.begin() + 16, order.end(),
++            [&](auto a, auto b) {
++              return logits[a] == logits[b] ? a < b : logits[a] > logits[b];
++            });
++        order.resize(16);
++      }
+       double sum = 0;
+       // Temper the draft distribution only for allocating verification rows.
+       // The target still chooses each token with the original sampler.
+-      for (std::size_t k = 0; k < top_k; ++k)
++      for (auto k : order)
+         sum += p[k] = std::exp(scale * (logits[k] - top));
+       if (std::isfinite(top) && std::isfinite(sum)) {
+-        for (std::size_t k = 0; k < top_k; ++k)
++        for (auto k : order)
+           if (p[k] > 0)
+             frontier.push(
+                 {node.mass * (p[k] / sum), node.depth + 1, row - 1, k});
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -140,7 +140,7 @@
+   ++session.position;
+ }
+
+-void Engine::Draft(std::span<const DraftRequest> requests) {
++void Engine::Draft(std::span<const DraftRequest> requests, bool wide) {
+   if (!drafter_)
+     throw std::logic_error("muse_glimmer: no drafter is loaded");
+   std::vector<rocm::Drafter::Request> blocks;
+@@ -151,7 +151,7 @@
+   // A block's keys and values take the slots after the context.
+   for (const auto& request : requests)
+     Announce(*request.session, rocm::kDraftBlock);
+-  drafter_->Draft(blocks);
++  drafter_->Draft(blocks, wide);
+ }
+
+ }  // namespace gufo::models::muse_glimmer
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -109,7 +109,7 @@
+     std::int32_t anchor;  ///< The token that comes next.
+   };
+   /// Drafts after each session's anchor; see Lattice.
+-  void Draft(std::span<const DraftRequest> requests);
++  void Draft(std::span<const DraftRequest> requests, bool wide = false);
+   [[nodiscard]] rocm::DraftLattice Lattice(std::size_t request) const {
+     return drafter_->Lattice(request);
+   }
+--- a/hip/draft_layers.hip.cpp
++++ b/hip/draft_layers.hip.cpp
+@@ -367,9 +367,10 @@
+
+ constexpr std::uint32_t kCandidateSplits = 4;
+
++template<bool wide = false>
+ __global__ void __launch_bounds__(kThreads)
+     CandidateSplitKernel(const float* logits, CandidatePair* partials,
+-                         std::uint32_t cols) {
++                         std::uint32_t cols, const std::int32_t* prev) {
+   __shared__ float tops[kThreads];
+   __shared__ std::uint32_t indices[kThreads];
+   const std::uint32_t id = threadIdx.x;
+@@ -386,8 +387,13 @@
+     value[c] = -INFINITY;
+     index[c] = 0xFFFFFFFFU;
+   }
++  const unsigned limit = wide && prev ? prev[row * kWide] : 0;
++  const float cutoff = wide && prev ? logits[limit] : INFINITY;
+   for (std::uint32_t i = begin + id; i < end; i += kThreads) {
+     float v = logits[i];
++    if constexpr (wide)
++      if (prev && (v > cutoff || (v == cutoff && i <= limit)))
++        continue;
+     if (!(v > value[kCandidates - 1]))
+       continue;
+     std::uint32_t at = i;
+@@ -429,6 +435,7 @@
+   }
+ }
+
++template<unsigned stride = kCandidates>
+ __global__ void __launch_bounds__(kCandidateSplits* kCandidates)
+     CandidateMergeKernel(const CandidatePair* partials, std::int32_t* best,
+                          std::uint32_t cols) {
+@@ -440,7 +447,7 @@
+   vals[id] = p.value;
+   idxs[id] = p.index;
+   __syncthreads();
+-  best += std::size_t{blockIdx.x} * kCandidates;
++  best += std::size_t{blockIdx.x} * stride;
+   bool taken = false;
+   for (std::uint32_t round = 0; round < kCandidates; ++round) {
+     __shared__ float tops[kTotal];
+@@ -470,24 +477,24 @@
+ }
+
+ /// Thread (previous, next).
++template<unsigned width>
+ __global__ void __launch_bounds__(kThreads) ScoreKernel(SelectorArgs a) {
+-  static_assert(kThreads == kCandidates * kCandidates);
+-  const std::uint32_t row = blockIdx.x;
+-  const std::uint32_t previous = threadIdx.x / kCandidates;
+-  const std::uint32_t next = threadIdx.x % kCandidates;
++  const unsigned at = blockIdx.x * kThreads + threadIdx.x;
++  const unsigned row = at / (width * width);
++  const unsigned previous = at / width % width;
++  const unsigned next = at % width;
+   const std::uint32_t in_block = row % (kDraftBlock - 1);
+   const std::size_t before =
+-      in_block == 0
+-          ? a.anchors[row / (kDraftBlock - 1)]
+-          : a.candidates[std::size_t{row - 1} * kCandidates + previous];
+-  const std::size_t token = a.candidates[std::size_t{row} * kCandidates + next];
++      in_block == 0 ? a.anchors[row / (kDraftBlock - 1)]
++                    : a.candidates[std::size_t{row - 1} * width + previous];
++  const std::size_t token = a.candidates[std::size_t{row} * width + next];
+   const std::uint16_t* from = a.predecessor + before * a.rank;
+   const std::uint16_t* to = a.successor + token * a.rank;
+   const float* condition = a.condition + std::size_t{row} * a.rank;
+   float score = a.logits[std::size_t{row} * a.vocab + token];
+   for (std::uint32_t r = 0; r < a.rank; ++r)
+     score = fmaf(condition[r] * Brain(from[r]), Brain(to[r]), score);
+-  a.scores[std::size_t{row} * kThreads + threadIdx.x] = score;
++  a.scores[at] = score;
+ }
+
+ }  // namespace
+@@ -557,11 +564,13 @@
+                    std::uint32_t cols, hipStream_t stream, void* scratch) {
+   if (scratch != nullptr && cols >= 65536 && rows <= 64) {
+     auto* partials = static_cast<CandidatePair*>(scratch);
+-    CandidateSplitKernel<<<rows * kCandidateSplits, kThreads, 0, stream>>>(
+-        logits, partials, cols);
++    CandidateSplitKernel<false>
++        <<<rows * kCandidateSplits, kThreads, 0, stream>>>(logits, partials,
++                                                           cols, nullptr);
+     CheckLaunch("TopCandidates split");
+-    CandidateMergeKernel<<<rows, kCandidateSplits * kCandidates, 0, stream>>>(
+-        partials, best, cols);
++    CandidateMergeKernel<kCandidates>
++        <<<rows, kCandidateSplits * kCandidates, 0, stream>>>(partials, best,
++                                                              cols);
+     CheckLaunch("TopCandidates merge");
+     return;
+   }
+@@ -569,9 +578,27 @@
+   CheckLaunch("TopCandidates");
+ }
+
++void WideCandidates(const float* logits, std::int32_t* best, std::uint32_t rows,
++                    std::uint32_t cols, hipStream_t stream, void* scratch) {
++  auto* partials = static_cast<CandidatePair*>(scratch);
++  for (unsigned start = 0; start < kWide; start += kCandidates) {
++    CandidateSplitKernel<true>
++        <<<rows * kCandidateSplits, kThreads, 0, stream>>>(
++            logits, partials, cols, start ? best + start - 1 : nullptr);
++    CheckLaunch("Wide split");
++    CandidateMergeKernel<kWide>
++        <<<rows, kCandidateSplits * kCandidates, 0, stream>>>(
++            partials, best + start, cols);
++    CheckLaunch("Wide merge");
++  }
++}
+ void ScoreCandidates(const SelectorArgs& args, std::uint32_t rows,
+                      hipStream_t stream) {
+-  ScoreKernel<<<rows, kThreads, 0, stream>>>(args);
++  if (args.wide)
++    ScoreKernel<kWide>
++        <<<rows*(kWide * kWide / kThreads), kThreads, 0, stream>>>(args);
++  else
++    ScoreKernel<kCandidates><<<rows, kThreads, 0, stream>>>(args);
+   CheckLaunch("ScoreCandidates");
+ }
+
+--- a/hip/draft_layers.hpp
++++ b/hip/draft_layers.hpp
+@@ -16,6 +16,7 @@
+ inline constexpr std::uint32_t kDraftShare = 4;  ///< Query heads per KV head.
+ inline constexpr std::uint32_t kConvGroup = 16;
+ inline constexpr std::uint32_t kCandidates = 16;
++inline constexpr std::uint32_t kWide = 64;
+
+ /// y[i] += x[i].
+ void AddRows(float* y, const float* x, std::size_t count, hipStream_t stream);
+@@ -71,6 +72,11 @@
+                    std::uint32_t cols, hipStream_t stream,
+                    void* scratch = nullptr);
+
++/// Four consecutive groups of 16, ordered by logit then token id.
++/// Requires at least 64 finite entries per row and split-row scratch.
++void WideCandidates(const float* logits, std::int32_t* best, std::uint32_t rows,
++                    std::uint32_t cols, hipStream_t stream, void* scratch);
++
+ /// scores [rows][kCandidates][kCandidates]: each candidate's logit plus its
+ /// transition from each candidate of the row before, or from anchors[block]
+ /// in a block's first row. Blocks have kDraftBlock - 1 rows here.
+@@ -84,6 +90,7 @@
+   float* scores;
+   std::uint32_t vocab;
+   std::uint32_t rank;
++  bool wide{false};
+ };
+ void ScoreCandidates(const SelectorArgs& args, std::uint32_t rows,
+                      hipStream_t stream);
+--- a/hip/drafter.cpp
++++ b/hip/drafter.cpp
+@@ -61,8 +61,10 @@
+   const auto host = [&](Layout place) {
+     place(tokens_, rows);
+     place(anchors_, max_blocks);
+-    place(candidates_, drafts * kCandidates);
+-    place(scores_, drafts * kCandidates * kCandidates);
++    place(candidates_,
++          std::max<std::size_t>(drafts * kCandidates, kDrafts * kWide));
++    place(scores_, std::max<std::size_t>(drafts * kCandidates * kCandidates,
++                                         kDrafts * kWide * kWide));
+     return place.size;
+   };
+   Check(hipStreamCreate(&stream_), "stream");
+@@ -81,9 +83,11 @@
+   (void)hipHostFree(host_);
+ }
+
+-void Drafter::Draft(std::span<const Request> requests) {
++void Drafter::Draft(std::span<const Request> requests, bool wide) {
+   const DraftConfig& c = draft_.config;
+-  if (requests.empty() || requests.size() > max_blocks_)
++  if ((wide &&
++       (requests.size() != 1 || c.vocab_size < kWide || c.ffn_size < 128)) ||
++      requests.empty() || requests.size() > max_blocks_)
+     throw std::invalid_argument("muse_glimmer: draft out of range");
+   const auto blocks = static_cast<std::uint32_t>(requests.size());
+   const std::uint32_t rows = blocks * kDraftBlock;
+@@ -192,8 +196,11 @@
+     Project({{target_.lm_head, logits_}}, act_, blocks * kDrafts, stream_);
+   else
+     ProjectGgml({{target_.glm_head, logits_}}, y_, blocks * kDrafts, stream_);
+-  TopCandidates(logits_, candidates_, blocks * kDrafts, c.vocab_size, stream_,
+-                gate_);
++  if (wide)
++    WideCandidates(logits_, candidates_, kDrafts, c.vocab_size, stream_, gate_);
++  else
++    TopCandidates(logits_, candidates_, blocks * kDrafts, c.vocab_size, stream_,
++                  gate_);
+   ScoreCandidates({.logits = logits_,
+                    .candidates = candidates_,
+                    .condition = condition_,
+@@ -202,7 +209,8 @@
+                    .anchors = anchors_,
+                    .scores = scores_,
+                    .vocab = c.vocab_size,
+-                   .rank = c.rank},
++                   .rank = c.rank,
++                   .wide = wide},
+                   blocks * kDrafts, stream_);
+   Check(hipStreamSynchronize(stream_), "drafting");
+ }
+--- a/hip/drafter.hpp
++++ b/hip/drafter.hpp
+@@ -38,7 +38,7 @@
+   /// Computes a block per request and waits for them. It overwrites the
+   /// context slots of positions [position, position + kDraftBlock), which the
+   /// target's next forwards write again.
+-  void Draft(std::span<const Request> requests);
++  void Draft(std::span<const Request> requests, bool wide = false);
+   /// Valid until the next Draft.
+   [[nodiscard]] DraftLattice Lattice(std::size_t request) const;
+
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -794,18 +794,18 @@
+       }
+     }
+     if (!requests.empty()) {
+-      engine_->Draft(requests);
+       const bool sampled = std::ranges::any_of(drafting, [](const Lane* lane) {
+         return lane->sampler.config().temperature > 0.0F;
+       });
+       const bool tree = !sampled && lanes.size() == 1 &&
+                         !engine_->config().qat_rounding &&
+                         drafting.front()->state->session().position >= 32768;
++      engine_->Draft(requests, tree);
+       std::vector<DraftChain> chains;
+       for (std::size_t i = 0; i < drafting.size(); ++i) {
+         Lane& lane = *drafting[i];
+         const auto lattice = engine_->Lattice(i);
+-        constexpr std::size_t k = rocm::kCandidates;
++        const std::size_t k = tree ? rocm::kWide : rocm::kCandidates;
+         const auto position = lane.state->session().position;
+         const auto room = engine_->options().max_context - position;
+         const auto drafts = std::min<std::size_t>(
+--- a/tests/drafter_test.cpp
++++ b/tests/drafter_test.cpp
+@@ -162,7 +162,8 @@
+ /// What TopCandidates promises: the indices of the largest values, best first
+ /// and the lowest index first among equals. NaN and -inf never qualify; the
+ /// kernel fills what is left with index 0.
+-std::vector<std::int32_t> TopReference(const float* row, std::size_t cols) {
++std::vector<std::int32_t> TopReference(const float* row, std::size_t cols,
++                                       std::size_t count = kTop) {
+   std::vector<std::int32_t> ids;
+   for (std::size_t i = 0; i < cols; ++i) {
+     if (row[i] > -kInf)
+@@ -170,8 +171,8 @@
+   }
+   std::ranges::stable_sort(
+       ids, [&](std::int32_t a, std::int32_t b) { return row[a] > row[b]; });
+-  ids.resize(std::min(ids.size(), kTop));
+-  ids.resize(kTop, 0);
++  ids.resize(std::min(ids.size(), count));
++  ids.resize(count, 0);
+   return ids;
+ }
+
+@@ -474,6 +475,31 @@
+                          .rank = kRank},
+                         kRows, nullptr);
+   CHECK(d_candidates.Read() == candidates);
++  constexpr unsigned width = rocm::kWide;
++  const Device<std::int32_t> wide(std::vector<std::int32_t>(width * kRows, -1));
++  const Device<float> scratch(std::vector<float>(128 * kRows, kNan));
++  rocm::WideCandidates(d_logits.data, wide.data, kRows, kVocab, nullptr,
++                       scratch.data);
++  auto actual = wide.Read();
++  for (unsigned r = 0; r < kRows; ++r) {
++    auto want = TopReference(logits.data() + r * kVocab, kVocab, width);
++    CHECK(std::equal(want.begin(), want.end(), actual.begin() + r * width));
++  }
++  const Device<float> extended(std::vector<float>(width * width * kRows, kNan));
++  rocm::ScoreCandidates({.logits = d_logits.data,
++                         .candidates = wide.data,
++                         .condition = d_condition.data,
++                         .predecessor = d_predecessor.data,
++                         .successor = d_successor.data,
++                         .anchors = d_anchors.data,
++                         .scores = extended.data,
++                         .vocab = kVocab,
++                         .rank = kRank,
++                         .wide = true},
++                        kRows, nullptr);
++  auto adjusted = extended.Read();
++  CHECK(actual[16] == kVocab - 2);
++  CHECK(adjusted[16] > adjusted[0]);
+   const auto scores = d_scores.Read();
+   for (std::uint32_t r = 0; r < kRows; ++r) {
+     for (std::uint32_t p = 0; p < k; ++p) {

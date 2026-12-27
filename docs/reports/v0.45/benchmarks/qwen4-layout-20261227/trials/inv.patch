@@ -1,0 +1,37 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
+@@ -170,7 +170,8 @@
+   const float* hid;   // [7][256] (rows 1..7 of the block)
+   const float* sf;    // [7][16][256] S[ids]
+   const float* pf;    // [7][16][256] P[ids]
+-  const float* pa;    // [256] P[anchor], null for a head-only first choice
++  const float* pa;    // [256] P[anchor]
++  bool reverse_anchor;
+   // Results, in memory the host reads.
+   int* tokens;      // [7]
+   float* conf;      // [7]
+--- a/src/families/qwen/qwen4exp_engine/dflash2.cpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2.cpp
+@@ -789,9 +789,8 @@
+     q.hid = D.hid + o * d2::kRank;
+     q.sf = D.succ_f + o * d2::kTopK * d2::kRank;
+     q.pf = D.pred_f + o * d2::kTopK * d2::kRank;
+-    q.pa = req[g].head_first && !req[g].sampled && !req[g].constrained
+-               ? nullptr
+-               : D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
++    q.reverse_anchor = req[g].head_first && !req[g].sampled && !req[g].constrained;
++    q.pa = D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
+     q.tokens = out_tok + o;
+     q.conf = out_conf + o;
+     q.head = out_head + o;
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
+@@ -867,6 +867,8 @@
+       float t = 0.f;
+       for (int x = 0; x < 8; ++x)
+         t += red[x][c];
++      if (j == 0 && q.reverse_anchor)
++        t *= -0.25f;
+       const float z = q.vals[j * kTopK + c] + t;
+       const float sc = cap > 0.f ? cap * tanhf(z / cap) : z;
+       float mx = sc;

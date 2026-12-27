@@ -1,0 +1,221 @@
+--- a/src/families/qwen/qwen4exp_engine/dflash2_head.hpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2_head.hpp
+@@ -12,13 +12,19 @@
+ // One greedy Qwen4 session with an external GGUF table. The trunk may
+ // have no PLE tensor. Of the supported table formats (IQ4_NL, Q8_0,
+ // BF16), only Q8_0 has this encoded row size.
++[[nodiscard]] inline bool Qwen4LongQ8(std::uint32_t context,
++                                      std::size_t row_bytes) {
++  return context >= 131072 &&
++         row_bytes ==
++             core::QuantizedRowBytes(core::GgmlType::kQ8_0,
++                                     kQwen4_35B_A3BGeometry.ple_head_dim);
++}
++
+ [[nodiscard]] inline int Qwen4GreedyHeadRows(int n, std::uint32_t context,
+                                              std::size_t row_bytes,
+                                              const Dflash2Costs& costs,
+                                              const Dflash2Rate& rate) {
+-  if (n <= 3 || context < 131072 ||
+-      row_bytes != core::QuantizedRowBytes(core::GgmlType::kQ8_0,
+-                                           kQwen4_35B_A3BGeometry.ple_head_dim))
++  if (n <= 3 || !Qwen4LongQ8(context, row_bytes))
+     return n;
+   // Keep the full attention block. Restore all output rows when a
+   // four-row cycle would typically emit at least three tokens.
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2093,8 +2093,12 @@
+         sampler.config().can_use_unmodified_argmax() &&
+         model_->traits().geometry() == kQwen4_35B_A3BGeometry &&
+         !model_->options_.ple_model_path.empty() && model_->ngram_) {
+-      const int rows = Qwen4GreedyHeadRows(
+-          rq.n, base, model_->ngram_->RowBytes(), d2_costs_, D2Rate());
++      const auto bytes = model_->ngram_->RowBytes();
++      // The anchor is known before the draft, even if no proposal survives.
++      if (Qwen4LongQ8(base, bytes) && !model_->ngram_->Resident())
++        exec.PrefetchAnchor(*session_, anchor);
++      const int rows =
++          Qwen4GreedyHeadRows(rq.n, base, bytes, d2_costs_, D2Rate());
+       // Only the shortened greedy path uses the exact head's first choice.
+       // Keep the selector for transitions between proposed tokens.
+       rq.head_first = rows < rq.n;
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
+@@ -959,6 +959,9 @@
+   /// the queued work, while the host waits for it and launches the next
+   /// target pass. Nothing waits for these reads.
+   void PrefetchStep() const;
++  void PrefetchAnchor(const Session& s, std::int32_t anchor) const {
++    PrefetchPle(s, std::span(&anchor, 1), true);
++  }
+
+ private:
+   friend struct ExecutorTestAccess;  // capture failure injection in GPU tests
+@@ -1212,7 +1215,8 @@
+   bool WaitPle(std::string* error_msg) const;
+   /// Starts reading `next`'s rows into the prefetch buffer. Best effort: a
+   /// prefetch that cannot start is skipped.
+-  void PrefetchPle(const Session& s, std::span<const std::int32_t> next) const;
++  void PrefetchPle(const Session& s, std::span<const std::int32_t> next,
++                   bool anchor = false) const;
+   /// Waits for a prefetch in flight before another read; its rows stay
+   /// claimable.
+   void FinishPrefetch() const;
+@@ -1945,7 +1949,7 @@
+   mutable std::vector<std::uint32_t> host_rows_;
+   mutable std::vector<NgramGatherOwner> ngram_owners_;
+   mutable bool ple_pending_{false};
+-  /// The rows a prefill chunk reads are a pure function of its tokens and
++  /// The rows a batch reads are a pure function of its tokens and
+   /// the n-gram history before them, so prefetched rows are claimed only by
+   /// a batch with that history whose tokens extend, or are extended by, the
+   /// prefetched ones, whichever session it belongs to. A claim copies them
+@@ -1953,6 +1957,7 @@
+   struct PlePrefetch {
+     bool pending{false};  ///< read in flight
+     bool ready{false};    ///< rows complete in `rows`
++    bool anchor{false};   ///< just the first token of a verification pass
+     /// Leading batch tokens whose rows WaitPle collects from `rows`.
+     std::size_t claimed{0};
+     /// The batch extends past `tokens`; the table reads its remaining rows.
+--- a/src/families/qwen/qwen4exp_model/ngram.hpp
++++ b/src/families/qwen/qwen4exp_model/ngram.hpp
+@@ -40,6 +40,21 @@
+ void HashNgramRows(const Config& config, NgramHistory& history,
+                    std::span<const std::int32_t> tokens,
+                    std::span<std::uint32_t> rows);
++
++/// Record each proper prefix so verification can roll back to any accepted
++/// length. A prefetched anchor already advanced history past the first token.
++inline void HashNgramVerifyRows(const Config& c, NgramHistory& history,
++                                std::span<const std::int32_t> tokens,
++                                std::span<std::uint32_t> rows,
++                                std::span<NgramHistory> snapshots,
++                                std::size_t offset = 0) {
++  for (std::size_t i = 0; i < tokens.size(); ++i) {
++    if (offset + i != 0)
++      snapshots[offset + i - 1] = history;
++    HashNgramRows(c, history, tokens.subspan(i, 1),
++                  rows.subspan(i * c.ple_heads, c.ple_heads));
++  }
++}
+
+ /// Rows a sequence gathered. Every row is a deduplicated copy of another row
+ /// in the same gather, a row-cache hit or a read from the shard file, so
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -1056,7 +1056,18 @@
+   // Rows a previous pass prefetched are ready by the PLE layer; any others
+   // are read now, and that layer waits for them.
+   ple_cold_ = true;
+-  if ((prefetch_.pending || prefetch_.ready) && !speculative &&
++  const auto hash = [&](std::span<const std::int32_t> batch,
++                        std::size_t offset) {
++    const std::span<std::uint32_t> rows(host_rows_.data(),
++                                        batch.size() * c.ple_heads);
++    if (speculative)
++      HashNgramVerifyRows(c, session.ngram_, batch, rows,
++                          session.ngram_snapshots_, offset);
++    else
++      HashNgramRows(c, session.ngram_, batch, rows);
++  };
++  if ((prefetch_.pending || prefetch_.ready) &&
++      (!speculative || prefetch_.anchor) &&
+       session.ngram_ == prefetch_.before) {
+     // A cache checkpoint or another step budget can end this chunk before
+     // or after the hinted one. Rows are per token, so a common prefix still
+@@ -1082,8 +1093,7 @@
+       FinishPrefetch();
+       const auto rest = tokens.subspan(shared);
+       const auto rows = rest.size() * c.ple_heads;
+-      HashNgramRows(c, session.ngram_, rest,
+-                    std::span<std::uint32_t>(host_rows_.data(), rows));
++      hash(rest, shared);
+       const NgramGatherOwner owner{rows, &session.ngram_counters_};
+       prefetch_.tail = ngram_->StartRead(
+           std::span<const std::uint32_t>(host_rows_.data(), rows),
+@@ -1100,20 +1110,7 @@
+     }
+   }
+   FinishPrefetch();
+-  // Only proper prefixes need snapshots; the full batch keeps its live state.
+-  if (speculative) {
+-    for (std::uint32_t i = 0; i < n; ++i) {
+-      HashNgramRows(c, session.ngram_, tokens.subspan(i, 1),
+-                    std::span<std::uint32_t>(
+-                        host_rows_.data() + i * c.ple_heads, c.ple_heads));
+-      if (i + 1 < n) {
+-        session.ngram_snapshots_[i] = session.ngram_;
+-      }
+-    }
+-  } else {
+-    HashNgramRows(c, session.ngram_, tokens,
+-                  std::span<std::uint32_t>(host_rows_.data(), n * c.ple_heads));
+-  }
++  hash(tokens, 0);
+   const NgramGatherOwner owner{n * c.ple_heads, &session.ngram_counters_};
+   ple_pending_ = ngram_->StartRead(
+       std::span<const std::uint32_t>(host_rows_.data(), n * c.ple_heads),
+@@ -1151,7 +1148,8 @@
+ }
+
+ void Executor::PrefetchPle(const Session& session,
+-                           std::span<const std::int32_t> next) const {
++                           std::span<const std::int32_t> next,
++                           bool anchor) const {
+   const Config& c = config();
+   if (ple_pending_ || prefetch_.pending || next.empty() ||
+       next.size() > options_.max_batch) {
+@@ -1160,6 +1158,7 @@
+   // Hashed from the history after this batch, which PleFetch already
+   // advanced; the session keeps it until the next batch claims the rows.
+   prefetch_.ready = false;
++  prefetch_.anchor = anchor;
+   prefetch_.before = session.ngram_;
+   prefetch_.after = session.ngram_;
+   const std::span<std::uint32_t> rows(host_rows_.data(),
+--- a/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp
++++ b/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp
+@@ -163,6 +163,10 @@
+     const auto rows = [&](int n, std::uint32_t context, std::size_t bytes) {
+       return qfn::Qwen4GreedyHeadRows(n, context, bytes, costs, weak);
+     };
++    REQUIRE(!qfn::Qwen4LongQ8(131071, 136));
++    REQUIRE(qfn::Qwen4LongQ8(131072, 136));
++    REQUIRE(!qfn::Qwen4LongQ8(131072, 72));
++    REQUIRE(!qfn::Qwen4LongQ8(131072, 256));
+     REQUIRE(rows(7, 131072, 72) == 7);   // IQ4_NL
+     REQUIRE(rows(7, 131072, 256) == 7);  // BF16
+     REQUIRE(rows(7, 131071, 136) == 7);  // Q8_0
+--- a/tests/families/qwen/qwen4exp/ngram_test.cpp
++++ b/tests/families/qwen/qwen4exp/ngram_test.cpp
+@@ -110,6 +110,28 @@
+     }
+   }
+   Check(history.prev[0] == 11 && history.prev[1] == 9707, "history tail");
++
++  // Compare every rollback point, including across EOS, with and without
++  // an anchor whose rows were already gathered by the drafter.
++  for (std::size_t offset : {0u, 1u}) {
++    q::NgramHistory verify;
++    std::vector<q::NgramHistory> snapshots(tokens.size() - 1);
++    std::vector<std::uint32_t> gathered(rows.size());
++    const auto batch = std::span(tokens);
++    const auto dest = std::span(gathered);
++    if (offset)
++      q::HashNgramRows(c, verify, batch.first(1), dest.first(c.ple_heads));
++    q::HashNgramVerifyRows(c, verify, batch.subspan(offset),
++                           dest.subspan(offset * c.ple_heads), snapshots,
++                           offset);
++    Check(gathered == rows && verify == history, "verified rows and tail");
++    q::NgramHistory prefix;
++    for (std::size_t i = 0; i < snapshots.size(); ++i) {
++      std::array<std::uint32_t, 16> one{};
++      q::HashNgramRows(c, prefix, batch.subspan(i, 1), one);
++      Check(snapshots[i] == prefix, "verified prefix history");
++    }
++  }
+
+   // One token at a time must agree with the batch.
+   q::NgramHistory step;

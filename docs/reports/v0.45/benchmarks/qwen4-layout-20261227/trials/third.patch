@@ -1,0 +1,40 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -1236,6 +1236,7 @@
+   /// top-candidate probabilities feed the acceptance calibration.
+   bool d2{false};
+   bool d2_proposed{false};
++  bool long_mtp{false};
+   std::uint32_t d2_drafts{0};
+   std::array<float, Dflash2::kMaxDraft> d2_top{};
+   /// The session's first row in a batched pass (DecodeBatchImpl).
+@@ -1251,6 +1252,8 @@
+       pending.sampled ? MtpHeadConfidence(pending.candidates)
+                       : pending.draft_confidence,
+       first);
++  if (pending.long_mtp && pending.chain.size() == 2)
++    return pending.reach < 0.20F;
+   return !first &&
+          pending.reach < (pending.batched ? pending.survival->batch_verify
+                                           : pending.survival->verify);
+@@ -1259,6 +1262,8 @@
+ bool Session::GateStops(const PendingDecode& pending) {
+   if (!pending.gated)
+     return false;
++  if (pending.long_mtp && pending.chain.size() == 3)
++    return pending.reach < 0.60F;
+   if (pending.survival != nullptr)
+     return pending.reach < (pending.batched ? pending.survival->batch_draft
+                                             : pending.survival->draft);
+@@ -2009,6 +2014,11 @@
+   }
+   pending->base = base;
+   pending->grammar_cap = cap;
++  pending->long_mtp = !d2 && pending->alone && !defer_head && !request.drafts && !sampler.HasConstraint() &&
++      sampler.config().can_use_unmodified_argmax() && base >= 131072 &&
++      model_->traits().geometry() == kQwen4_35B_A3BGeometry &&
++      !model_->options_.ple_model_path.empty() && model_->ngram_ &&
++      model_->ngram_->RowBytes() == 136;
+   pending->speculative = true;
+   pending->sampled = sampled;
+   pending->gpu_greedy = gpu_greedy;

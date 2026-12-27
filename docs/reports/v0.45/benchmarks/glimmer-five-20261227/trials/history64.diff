@@ -1,0 +1,236 @@
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -140,7 +140,8 @@
+   ++session.position;
+ }
+
+-void Engine::Draft(std::span<const DraftRequest> requests) {
++void Engine::Draft(std::span<const DraftRequest> requests,
++                   std::span<const std::int32_t> history) {
+   if (!drafter_)
+     throw std::logic_error("muse_glimmer: no drafter is loaded");
+   std::vector<rocm::Drafter::Request> blocks;
+@@ -151,7 +152,7 @@
+   // A block's keys and values take the slots after the context.
+   for (const auto& request : requests)
+     Announce(*request.session, rocm::kDraftBlock);
+-  drafter_->Draft(blocks);
++  drafter_->Draft(blocks, history);
+ }
+
+ }  // namespace gufo::models::muse_glimmer
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -109,7 +109,8 @@
+     std::int32_t anchor;  ///< The token that comes next.
+   };
+   /// Drafts after each session's anchor; see Lattice.
+-  void Draft(std::span<const DraftRequest> requests);
++  void Draft(std::span<const DraftRequest> requests,
++             std::span<const std::int32_t> history = {});
+   [[nodiscard]] rocm::DraftLattice Lattice(std::size_t request) const {
+     return drafter_->Lattice(request);
+   }
+--- a/hip/drafter.cpp
++++ b/hip/drafter.cpp
+@@ -1,6 +1,7 @@
+ #include "hip/drafter.hpp"
+
+ #include <algorithm>
++#include <array>
+ #include <stdexcept>
+ #include <string>
+ #include <type_traits>
+@@ -59,6 +60,7 @@
+     return place.size;
+   };
+   const auto host = [&](Layout place) {
++    place(groups_, (c.vocab_size + 127) / 128);
+     place(tokens_, rows);
+     place(anchors_, max_blocks);
+     place(candidates_, drafts * kCandidates);
+@@ -81,7 +83,8 @@
+   (void)hipHostFree(host_);
+ }
+
+-void Drafter::Draft(std::span<const Request> requests) {
++void Drafter::Draft(std::span<const Request> requests,
++                    std::span<const std::int32_t> history) {
+   const DraftConfig& c = draft_.config;
+   if (requests.empty() || requests.size() > max_blocks_)
+     throw std::invalid_argument("muse_glimmer: draft out of range");
+@@ -190,7 +193,28 @@
+   }
+   if (target_.config.qat_rounding)
+     Project({{target_.lm_head, logits_}}, act_, blocks * kDrafts, stream_);
+-  else
++  else if (blocks == 1 && history.size() == requests[0].position &&
++           history.size() >= 32768 &&
++           target_.glm_head.kind == GgmlKind::kQ6_K && c.vocab_size == 202048) {
++    // The leading BPE ranks cover common pieces. Always keep every group
++    // touched by this prompt or reply, the anchor, and the control range.
++    constexpr unsigned total = 202048 / 128;
++    constexpr unsigned prefix = 65536 / 128;
++    std::array<bool, total> seen{};
++    for (auto id : history)
++      if (static_cast<unsigned>(id) < c.vocab_size)
++        seen[unsigned(id) / 128] = true;
++    seen[unsigned(requests[0].anchor) / 128] = true;
++    unsigned n = 0;
++    for (unsigned g = 0; g < total; g++)
++      if (g < prefix || g >= 199936 / 128 || seen[g])
++        groups_[n++] = g;
++    if (n < total * 9 / 10)
++      ProjectDraftGroups(target_.glm_head, y_, logits_, kDrafts, groups_, n,
++                         stream_);
++    else
++      ProjectGgml(target_.glm_head, y_, logits_, kDrafts, stream_);
++  } else
+     ProjectGgml({{target_.glm_head, logits_}}, y_, blocks * kDrafts, stream_);
+   TopCandidates(logits_, candidates_, blocks * kDrafts, c.vocab_size, stream_,
+                 gate_);
+--- a/hip/drafter.hpp
++++ b/hip/drafter.hpp
+@@ -38,7 +38,8 @@
+   /// Computes a block per request and waits for them. It overwrites the
+   /// context slots of positions [position, position + kDraftBlock), which the
+   /// target's next forwards write again.
+-  void Draft(std::span<const Request> requests);
++  void Draft(std::span<const Request> requests,
++             std::span<const std::int32_t> history = {});
+   /// Valid until the next Draft.
+   [[nodiscard]] DraftLattice Lattice(std::size_t request) const;
+
+@@ -51,6 +52,7 @@
+   void* host_{nullptr};
+   // Host memory the device uses.
+   std::int32_t *tokens_{nullptr}, *anchors_{nullptr}, *candidates_{nullptr};
++  std::uint32_t* groups_{nullptr};
+   float* scores_{nullptr};
+   float *x_{nullptr}, *h_{nullptr}, *y_{nullptr}, *dynamic_{nullptr};
+   float *q_{nullptr}, *k_{nullptr}, *v_{nullptr};
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -1472,9 +1472,9 @@
+ /// Software-pipelines 128-element halves directly into VGPRs (keeping register
+ /// pressure low) and uses signed x signed INT8-WMMA per 16-element sub-block.
+ template<std::uint32_t kTiles, bool kTransposed = false>
+-__device__ __forceinline__ void GemvQ6KInt8(GgmlParts parts, Q8Activations xq,
+-                                            std::uint32_t cols,
+-                                            std::uint32_t rows) {
++__device__ __forceinline__ void GemvQ6KInt8(
++    GgmlParts parts, Q8Activations xq, std::uint32_t cols, std::uint32_t rows,
++    const unsigned* selected = nullptr) {
+   constexpr std::uint32_t kTile = 16;
+   constexpr std::size_t kUnit = 210;
+   __shared__ std::uint32_t s_xq[2][kTiles * kTile][8][9];
+@@ -1483,7 +1483,8 @@
+
+   const std::uint32_t groups = cols / kGroup;
+   const std::uint32_t sbs_per_row = cols / 32;
+-  const GgmlGroup grp = FindGgmlGroup(parts, blockIdx.x, groups, kUnit);
++  const GgmlGroup grp = FindGgmlGroup(
++      parts, selected ? selected[blockIdx.x] : blockIdx.x, groups, kUnit);
+   const std::uint32_t tid = threadIdx.x;
+   const std::uint32_t wave = tid / kLanes;
+   const std::uint32_t lane = tid % kLanes;
+@@ -2143,6 +2144,32 @@
+   MUSE_GGML_DISPATCH(RunParts, parts, total_blocks, x, xq, cols, rows, stream);
+ }
+
++__global__ void __launch_bounds__(kThreads)
++    DraftGroups(GgmlParts parts, Q8Activations xq, unsigned cols, unsigned rows,
++                const unsigned* ids) {
++  GemvQ6KInt8<1>(parts, xq, cols, rows, ids);
++}
++__global__ void ClearDraft(float* y, unsigned n) {
++  unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
++  if (i < n)
++    y[i] = -INFINITY;
++}
++void ProjectDraftGroups(const DeviceGgml& w, const float* x, float* y,
++                        unsigned rows, const unsigned* ids, unsigned count,
++                        hipStream_t stream) {
++  if (w.kind != GgmlKind::kQ6_K || rows == 0 || rows > 16 || !count || !ids)
++    throw std::invalid_argument("draft projection shape");
++  auto xq = GetQ8Scratch(stream, rows, w.cols).view;
++  QuantizeQ8_1Kernel<<<rows*(w.cols / 256), 256, 0, stream>>>(x, xq, w.cols);
++  CheckLaunch("Draft quantize");
++  ClearDraft<<<(rows * w.rows + 255) / 256, 256, 0, stream>>>(y, rows * w.rows);
++  CheckLaunch("ClearDraft");
++  GgmlParts parts{};
++  parts.count = 1;
++  parts.at[0] = {w.data, w.meta, y, w.rows};
++  DraftGroups<<<count, kThreads, 0, stream>>>(parts, xq, w.cols, rows, ids);
++  CheckLaunch("DraftGroups");
++}
+ void ProjectGgml(std::span<const GgmlProjection> projections, const float* x,
+                  std::uint32_t rows, hipStream_t stream,
+                  const Q8Activations* prequantized) {
+--- a/hip/ggml_gemv.hpp
++++ b/hip/ggml_gemv.hpp
+@@ -102,6 +102,11 @@
+   ProjectGgml(std::span(&one, 1), x, rows, stream, prequantized);
+ }
+
++/// Draft only. ids holds device-readable indices of 128-row groups.
++/// All other scores are -infinity. The target always uses the full matrix.
++void ProjectDraftGroups(const DeviceGgml& w, const float* x, float* y,
++                        unsigned rows, const unsigned* ids, unsigned count,
++                        hipStream_t stream);
+ /// x[r] = rms(row tokens[r] of `table`) when `normalize`, else the row
+ /// itself. `tokens` is device-accessible. `table` is in file (row-major) order
+ /// and at most 8,192 wide.
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -794,13 +794,16 @@
+       }
+     }
+     if (!requests.empty()) {
+-      engine_->Draft(requests);
+       const bool sampled = std::ranges::any_of(drafting, [](const Lane* lane) {
+         return lane->sampler.config().temperature > 0.0F;
+       });
+       const bool tree = !sampled && lanes.size() == 1 &&
+                         !engine_->config().qat_rounding &&
+                         drafting.front()->state->session().position >= 32768;
++      std::span<const std::int32_t> history;
++      if (tree && drafting.front()->decode->max_tokens > 8)
++        history = drafting.front()->state->history;
++      engine_->Draft(requests, history);
+       std::vector<DraftChain> chains;
+       for (std::size_t i = 0; i < drafting.size(); ++i) {
+         Lane& lane = *drafting[i];
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -248,6 +248,22 @@
+
+     for (std::uint32_t r = 0; r < kRows; ++r) {
+       CHECK(std::memcmp(&single[r], &batch16[r], sizeof(float)) == 0);
++    }
++    if (type == GgmlType::kQ6_K && kRows == 384) {
++      unsigned* ids;
++      HipCheck(hipMalloc(&ids, 2 * sizeof(unsigned)));
++      const unsigned index[] = {2, 0};
++      HipCheck(hipMemcpy(ids, index, sizeof(index), hipMemcpyHostToDevice));
++      for (unsigned n : {1U, 8U, 15U, 16U}) {
++        rocm::ProjectDraftGroups(w, x_dev, y_dev, n, ids, 2, stream);
++        HipCheck(hipStreamSynchronize(stream));
++        auto got = batch16;
++        HipCheck(hipMemcpy(got.data(), y_dev, n * kRows * sizeof(float),
++                           hipMemcpyDeviceToHost));
++        for (unsigned i = 0; i < n * kRows; i++)
++          CHECK(got[i] == ((i % kRows) / 128 == 1 ? -INFINITY : batch16[i]));
++      }
++      HipCheck(hipFree(ids));
+     }
+     const float abs_tol = q8_act ? 1e-3F : 2e-2F;
+     const float rel_tol = q8_act ? 1e-3F : 5e-3F;
+@@ -503,6 +519,7 @@
+
+ int main() {
+   TestProjections<19, 512>();
++  TestProjections<384, 512>();
+   // FFN expansion and contraction. Multiple input groups exercise the
+   // pipelined Q5_K high bits against the prefill and CPU references.
+   TestProjections<1536, 512>();

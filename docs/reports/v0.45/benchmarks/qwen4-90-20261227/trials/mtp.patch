@@ -1,0 +1,163 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -1714,6 +1714,11 @@
+   const Config& c = config();
+   const MixerHeads& heads = l.heads;
+   const std::uint32_t kv_row = heads.AttentionKvDim();
++  // MtpBody consumes only the final pair on a short catch-up without
++  // the output projection. All K/V and pooled indexer writes stay intact.
++  const unsigned omit = !project_output && projections_ready && n_tokens > 2 &&
++      n_tokens <= kVecBatch && &l == &model_->mtp() && !checkpoints.count
++      ? n_tokens - 2 : 0;
+   const std::uint32_t index_capacity =
+       IndexerCapacity(c, options_.max_batch, max_context);
+   // A sparse decode pass runs its whole indexer in one launch (see
+@@ -1943,7 +1948,7 @@
+         std::min(std::size_t{512}, select_score_floats_ / max_blocks));
+     // Catch-up consumes only the final attention tile. Cover its masks even
+     // when the dense/sparse boundary shifts the four-query sparse groups.
+-    const auto first_query = last_only && n_tokens > 16 ? n_tokens - 16 : 0U;
++    const auto first_query = last_only && n_tokens > 16 ? n_tokens - 16 : omit;
+     // Only a single narrow selection covers exactly the rows consumed by
+     // split attention. A short tail of a deep sweep is not a narrow pass.
+     lists_ready = n_tokens <= 8 && n_tokens <= select_chunk && halo_wave32_ &&
+@@ -1969,8 +1974,8 @@
+                      mask_words_, max_blocks, stream_, live,
+                      deep != nullptr ? deep->rows + (t0 - first) : nullptr,
+                      deep != nullptr ? deep->key_max : nullptr,
+-                     lists_ready ? s_.attn_lists : nullptr,
+-                     lists_ready ? s_.attn_counts : nullptr);
++                     lists_ready ? s_.attn_lists + omit * (c.indexer_top_k / c.compress_ratio) : nullptr,
++                     lists_ready ? s_.attn_counts + omit : nullptr);
+       }
+     };
+     // Deep prompt rows select without the score matrix, a sweep over the
+@@ -2097,7 +2102,7 @@
+       split ? s_.attn_lists : nullptr, split ? s_.attn_counts : nullptr,
+       c.compress_ratio > 0 ? c.indexer_top_k / c.compress_ratio : 0,
+       c.indexer_top_k, lists_ready, merge_gate ? s_.attn_gate : nullptr,
+-      merge_gate ? s_.ctx_q8_1 : nullptr);
++      merge_gate ? s_.ctx_q8_1 : nullptr, omit);
+   const std::size_t ctx_count = static_cast<std::size_t>(n_tokens) * q_dim;
+   // A decode batch's output projection reads the gate's Q8_1 rows.
+   if (merge_gate || (gate_q8 && SigmoidMulQ8_1(s_.ctx, s_.attn_gate, ctx_count,
+@@ -2105,7 +2110,8 @@
+     return Dense(l.attn_out, Q8Input{s_.ctx, s_.ctx_q8_1, n_tokens, q_dim}, out,
+                  error_msg);
+   }
+-  SigmoidMul(s_.ctx, s_.attn_gate, ctx_count, stream_);
++  const auto off = std::size_t{omit} * q_dim;
++  SigmoidMul(s_.ctx + off, s_.attn_gate + off, ctx_count - off, stream_);
+   return !project_output || Dense(l.attn_out, s_.ctx, out, n_tokens, error_msg);
+ }
+
+--- a/src/families/qwen/qwen4exp_engine/rocm/kernels_attention.hip.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/kernels_attention.hip.cpp
+@@ -378,7 +378,7 @@
+     const std::uint32_t* lists, const std::uint32_t* counts,
+     std::uint32_t capacity, std::uint32_t dense_extent,
+     [[maybe_unused]] AttentionBatchTable table, const float* gate,
+-    void* gated_q8) {
++    void* gated_q8, unsigned omit) {
+   constexpr std::uint32_t kTile = 256;
+   constexpr std::uint32_t kWindow = 1024;  // blocks compacted per pass
+   const std::uint32_t split = blockIdx.z;
+@@ -397,7 +397,7 @@
+   // A block serves kGroup query heads of one KV head: every K and V row it
+   // loads feeds each head's unchanged arithmetic.
+   const std::uint32_t h0 = blockIdx.x * kGroup;
+-  const std::uint32_t t = blockIdx.y;
++  const std::uint32_t t = blockIdx.y + omit;
+   const std::uint32_t pos = BatchPosition<kRows>(table, start_pos, t);
+   if constexpr (kRows) {
+     const AttentionBatchSession& session =
+@@ -799,11 +799,11 @@
+                                      std::uint32_t heads, std::uint32_t d,
+                                      std::uint32_t splits, const float* gate,
+                                      void* gated_q8,
+-                                     const std::uint32_t* direct_pos) {
++                                     const std::uint32_t* direct_pos, unsigned omit) {
+   if (direct_pos && *direct_pos + blockIdx.y < 256)
+     return;
+   const std::uint32_t h = blockIdx.x;
+-  const std::uint32_t t = blockIdx.y;
++  const std::uint32_t t = blockIdx.y + omit;
+   const std::uint32_t i = threadIdx.x;
+   const float* base =
+       partials + (static_cast<std::size_t>(t) * heads + h) * splits * (d + 2);
+@@ -1803,7 +1803,7 @@
+                std::uint32_t kv_heads, std::uint32_t d, std::uint32_t ratio,
+                hipStream_t stream, std::uint32_t* lists, std::uint32_t* counts,
+                std::uint32_t list_capacity, std::uint32_t dense_extent,
+-               bool lists_ready, const float* gate, void* gated_q8) {
++               bool lists_ready, const float* gate, void* gated_q8, unsigned omit) {
+   if (d != 256) {
+     return;  // the kernel is written for the model's 256-wide heads
+   }
+@@ -1830,11 +1830,11 @@
+   const bool direct =
+       !mask && z > 1 && heads == 16 && n_tokens <= 8 && gate && gated_q8;
+   const auto launch = [&](auto kernel, std::uint32_t group) {
+-    hipLaunchKernelGGL(kernel, dim3(heads / group, n_tokens, z), dim3(kThreads),
++    hipLaunchKernelGGL(kernel, dim3(heads / group, n_tokens - omit, z), dim3(kThreads),
+                        0, stream, q, k_cache, v_cache, mask, mask_words, out,
+                        partials, start_pos, heads, kv_heads, d, ratio, lists,
+                        counts, list_capacity, dense_extent,
+-                       AttentionBatchTable{}, gate, gated_q8);
++                       AttentionBatchTable{}, gate, gated_q8, omit);
+   };
+   if (direct) {
+     if (n_tokens <= 2)
+@@ -1849,9 +1849,9 @@
+   if (z > 1) {
+     const auto merge = gate && gated_q8 ? AttentionMergeKernel<true>
+                                         : AttentionMergeKernel<false>;
+-    hipLaunchKernelGGL(merge, dim3(heads, n_tokens), dim3(kThreads), 0, stream,
++    hipLaunchKernelGGL(merge, dim3(heads, n_tokens - omit), dim3(kThreads), 0, stream,
+                        partials, out, heads, d, z, gate, gated_q8,
+-                       direct ? start_pos : nullptr);
++                       direct ? start_pos : nullptr, omit);
+   }
+ }
+
+@@ -2021,11 +2021,11 @@
+                      dim3(kThreads), 0, stream, q, nullptr, nullptr, mask,
+                      mask_words, out, partials, nullptr, heads, kv_heads, d,
+                      ratio, lists, counts, list_capacity, dense_extent, table,
+-                     nullptr, nullptr);
++                     nullptr, nullptr, 0U);
+   if (z > 1) {
+     hipLaunchKernelGGL(AttentionMergeKernel<false>, dim3(heads, n_rows),
+                        dim3(kThreads), 0, stream, partials, out, heads, d, z,
+-                       nullptr, nullptr, nullptr);
++                       nullptr, nullptr, nullptr, 0U);
+   }
+ }
+
+--- a/src/families/qwen/qwen4exp_engine/rocm/kernels.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/kernels.hpp
+@@ -933,7 +933,7 @@
+                hipStream_t stream, std::uint32_t* lists = nullptr,
+                std::uint32_t* counts = nullptr, std::uint32_t list_capacity = 0,
+                std::uint32_t dense_extent = 0, bool lists_ready = false,
+-               const float* gate = nullptr, void* gated_q8 = nullptr);
++               const float* gate = nullptr, void* gated_q8 = nullptr, unsigned omit = 0);
+
+ /// One row of a decode batch's sparse attention: the session it belongs to
+ /// and its index among that session's rows, so row `local` of the session is
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio>
+ #include <gufo/ext/experimental/hip_utils.hpp>
+ #include <gufo/ext/families/qwen/models/qwen4_35b_a3b/routed_iq4.hpp>
+ #include <utility>
+@@ -2556,6 +2557,8 @@
+   if (output.candidates != nullptr) {
+     *output.candidates = *mtp_candidates_host_;
+   }
++  if (pos>=131072 && n<=8 && n>2 && hidden_row>=0 && !output.kv_only)
++    std::fprintf(stderr,"MTP_TAIL %u %u\n",unsigned(pos),unsigned(n));
+   session.mtp_.position = pos + n;
+   session.mtp_.residual_valid = !output.kv_only;
+   session.mtp_.blocks = complete;

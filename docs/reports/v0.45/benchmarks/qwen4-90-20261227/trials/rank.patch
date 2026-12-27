@@ -1,0 +1,113 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
+@@ -890,7 +890,7 @@
+         // (Session::D2Constrain)
+         if (l < kTopK)
+           q.mass[j * kTopK + c] =
+-              (unsigned)fminf(e / es * (float)(1u << 24), (float)(1u << 24));
++              __float_as_uint(t);
+       } else {
+         // rank in score order (stable: candidate index among ties)
+         int rank = 0;
+@@ -1635,9 +1635,9 @@
+   const int r = wid / per_row;
+   float acc;
+   if constexpr (planar) {
+-    acc = PlanarHeadDot<F, kEmbd>(head, ids[wid], h + (size_t)r * kEmbd, l);
++    acc = PlanarHeadDot<F, kEmbd>(head, (ids ? ids[wid] : wid), h + (size_t)r * kEmbd, l);
+   } else if constexpr (F == RowFormat::kQ8_0) {
+-    const uint8_t* w = head + (size_t)ids[wid] * (kEmbd / 32) * 34;
++    const uint8_t* w = head + (size_t)(ids ? ids[wid] : wid) * (kEmbd / 32) * 34;
+     const _Float16* x = h + (size_t)r * kEmbd;
+     acc = 0.f;
+     for (int b = 0; b < kEmbd / 32; ++b) {
+@@ -1646,7 +1646,7 @@
+              (float)x[b * 32 + l];
+     }
+   } else {
+-    const uint8_t* w = head + (size_t)ids[wid] * row_bytes<F>(kEmbd);
++    const uint8_t* w = head + (size_t)(ids ? ids[wid] : wid) * row_bytes<F>(kEmbd);
+     const _Float16* x = h + (size_t)r * kEmbd;
+     acc = 0.f;
+     for (int b = 0; b < kEmbd / 32; ++b)
+@@ -2303,17 +2303,18 @@
+ void Rescore(hipStream_t s, const Shape& sh, const void* head, RowFormat fmt,
+              bool planar, const _Float16* h, const int* ids, int rows,
+              float* out) {
+-  const int total = rows * kShortlist;
++  const int per = ids ? kShortlist : rows;
++  const int total = ids ? rows * per : rows;
+   AtShape(sh, [&]<Shape S>() {
+     if (planar)
+       AtPlanarFormat<S>(fmt, [&]<RowFormat F>() {
+         k_rescore<S, F, true><<<(total + 7) / 8, 256, 0, s>>>(
+-            static_cast<const uint8_t*>(head), h, ids, kShortlist, total, out);
++            static_cast<const uint8_t*>(head), h, ids, per, total, out);
+       });
+     else
+       AtFormat(fmt, [&]<RowFormat F>() {
+         k_rescore<S, F, false><<<(total + 7) / 8, 256, 0, s>>>(
+-            static_cast<const uint8_t*>(head), h, ids, kShortlist, total, out);
++            static_cast<const uint8_t*>(head), h, ids, per, total, out);
+       });
+   });
+   Chk("rescore");
+--- a/src/families/qwen/qwen4exp_engine/dflash2.cpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2.cpp
+@@ -1,3 +1,5 @@
++#include <cstdio>
++#include <vector>
+ #include "src/families/qwen/qwen4exp_engine/dflash2.hpp"
+
+ #include <algorithm>
+@@ -805,6 +807,27 @@
+   if (queued)
+     queued();
+   Check(hipStreamSynchronize(s), "propose sync");
++  if (ns == 1 && !req[0].sampled && req[0].pos > 131072) {
++    const int N = subset ? D.target.prefix : D.head_rows;
++    std::vector<float> two(N), six(D.head_rows);
++    int ids[d2::kShortlist];
++    Check(hipMemcpy(two.data(),D.logits,N*4,hipMemcpyDeviceToHost),"copy 2");
++    Check(hipMemcpy(ids,D.cand_i,sizeof(ids),hipMemcpyDeviceToHost),"copy ids");
++    d2::Rescore(s,sh,D.target.output,HeadFormat(D.target),D.target.output_planar,
++                D.h16+E,nullptr,D.head_rows,D.logits);
++    Check(hipStreamSynchronize(s),"dense score");
++    Check(hipMemcpy(six.data(),D.logits,six.size()*4,hipMemcpyDeviceToHost),"copy 6");
++    static auto* fp = std::fopen("rank.bin","wb");
++    if (!fp) throw std::runtime_error("rank file");
++    int meta[]={static_cast<int>(req[0].pos),req[0].anchor,N,D.head_rows,out_tok[0]};
++    std::fwrite(meta,sizeof(meta),1,fp);
++    std::fwrite(ids,sizeof(ids),1,fp);
++    std::fwrite(out_ids,4,16,fp);
++    std::fwrite(out_mass,4,16,fp);
++    std::fwrite(two.data(),4,two.size(),fp);
++    std::fwrite(six.data(),4,six.size(),fp);
++    std::fflush(fp);
++  }
+   for (int g = 0; g < ns; ++g) {
+     Request& rq = req[g];
+     const std::size_t o = static_cast<std::size_t>(off[g]);
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2104,7 +2104,7 @@
+     const auto& rate = sampled ? d2_rate_sampled_ : D2Rate();
+     const int w = ChooseDflash2SessionWidth(rq.top.data(), rq.n, cal, d2_costs_,
+                                             rate, base, !sampled);
+-    D2Append(*pending, rq, w, stop_at_eos);
++    D2Append(*pending, rq, base>=131072 ? 0 : w, stop_at_eos);
+     if (pending->lookup == 0 && sampler.HasConstraint())
+       (void)AppendGrammarDraft(*pending, sampler, stop_at_eos, 1);
+     return true;
+@@ -2623,6 +2623,11 @@
+     pending.screened_pass = exec.ScreenedPass(*session_);
+   }
+   const bool ok = FinishDecode(request, pending, error_msg);
++  if(ok && pending.base>=131072) {
++    std::fprintf(stderr,"ORACLE %zu",static_cast<std::size_t>(pending.base));
++    for (auto id:result->tokens) std::fprintf(stderr," %d",int(id));
++    std::fprintf(stderr,"\n");
++  }
+   if (ok)
+     catch_up_ = {};
+   valid_ = ok;

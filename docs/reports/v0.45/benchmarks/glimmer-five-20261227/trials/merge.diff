@@ -1,0 +1,102 @@
+--- a/hip/attention.hip.cpp
++++ b/hip/attention.hip.cpp
+@@ -394,27 +394,30 @@
+   }
+ }
+
+-/// One block per (row, kv head); a thread owns 8 components of one head.
+-template<bool kGlobal>
++/// Split the heads across blocks at long depths. Preserve each component's
++/// reduction order.
++template<bool kGlobal, unsigned parts = 1>
+ __global__ void __launch_bounds__(kThreads)
+     MergeKernel(AttentionArgs a, std::uint32_t segments) {
+-  const std::uint32_t head = threadIdx.x / 16;
+-  const std::uint32_t dim = threadIdx.x % 16 * 8;
+-  const float* in =
+-      a.partials + std::size_t{blockIdx.x} * segments * kPartialFloats;
++  constexpr unsigned width = 8 / parts;
++  const auto item = blockIdx.x / parts;
++  const unsigned head =
++      (blockIdx.x % parts) * (kShare / parts) + threadIdx.x / (16 * parts);
++  const std::uint32_t dim = threadIdx.x % (16 * parts) * width;
++  const float* in = a.partials + std::size_t{item} * segments * kPartialFloats;
+   float top = -INFINITY;
+   constexpr int kUnroll = kGlobal ? 8 : 1;
+ #pragma unroll kUnroll
+   for (std::uint32_t s = 0; s < segments; ++s)
+     top = fmaxf(top, in[std::size_t{s} * kPartialFloats + head]);
+   float sum = 0.0F;
+-  float value[8] = {};
++  float value[width] = {};
+   const auto add = [&](const float* part) {
+     const float part_sum = part[kShare + head];
+     const float weight = __builtin_amdgcn_exp2f(part[head] - top);
+     sum = fmaf(part_sum, weight, sum);
+ #pragma unroll
+-    for (std::uint32_t i = 0; i < 8; ++i)
++    for (std::uint32_t i = 0; i < width; ++i)
+       value[i] = fmaf(part[kPartialHead + head * kHeadDim + dim + i], weight,
+                       value[i]);
+   };
+@@ -431,10 +434,9 @@
+     if (part[kShare + head] != 0.0F)
+       add(part);
+   }
+-  const std::size_t at =
+-      (std::size_t{blockIdx.x} * kShare + head) * kHeadDim + dim;
+-#pragma unroll
+-  for (std::uint32_t i = 0; i < 8; ++i)
++  const std::size_t at = (std::size_t{item} * kShare + head) * kHeadDim + dim;
++#pragma unroll
++  for (std::uint32_t i = 0; i < width; ++i)
+     a.out[at + i] = value[i] / sum * Sigmoid(a.gate[at + i]);
+ }
+
+@@ -615,7 +617,11 @@
+   if (a.out_act.codes != nullptr && a.kv_heads == 2) {
+     MergeQuantizeKernel<<<a.rows, kThreads, 0, stream>>>(a, segments);
+   } else {
+-    if (a.window == 0 && !a.cache.packed && a.first_position >= 32768)
++    if (a.tree.depths && a.window == 0 && !a.cache.packed &&
++        a.first_position >= 32768)
++      MergeKernel<true, 2>
++          <<<2 * a.rows * a.kv_heads, kThreads, 0, stream>>>(a, segments);
++    else if (a.window == 0 && !a.cache.packed && a.first_position >= 32768)
+       MergeKernel<true>
+           <<<a.rows * a.kv_heads, kThreads, 0, stream>>>(a, segments);
+     else
+--- a/tests/attention_test.cpp
++++ b/tests/attention_test.cpp
+@@ -319,7 +319,8 @@
+   const Device<float> partials(std::vector<float>(
+       rocm::AttentionPartialFloats(kKvHeads, kPositions, rocm::kGlobalSegments),
+       0.0F));
+-  const auto run = [&](std::uint32_t rows, std::uint32_t window) {
++  const auto run = [&](std::uint32_t rows, std::uint32_t window,
++                       rocm::VerifyTree tree = {}) {
+     const Device<float> out(std::vector<float>(rows * kRow, 0.0F));
+     rocm::Attention({.q = q.data,
+                      .gate = gate.data,
+@@ -332,12 +333,20 @@
+                      .kv_heads = kKvHeads,
+                      .first_position = kFirst,
+                      .window = window,
+-                     .segments = rocm::kGlobalSegments},
++                     .segments = rocm::kGlobalSegments,
++                     .tree = tree},
+                     nullptr);
+     return out.Read();
+   };
+   for (unsigned rows : {1U, 2U, 4U, 5U, 8U, 9U, 15U, 16U}) {
+     const auto reference = run(rows, kPositions);
++    if (rows > 2) {
++      std::vector<std::uint8_t> parents(rows);
++      for (unsigned j = 1; j < rows; j++)
++        parents[j] = (j - 1) / 2;
++      rocm::VerifyTree tree(parents, rows);
++      CHECK(run(rows, 0, tree) == run(rows, kPositions, tree));
++    }
+     const auto got = run(rows, 0);
+     CHECK(std::memcmp(reference.data(), got.data(),
+                       got.size() * sizeof(float)) == 0);

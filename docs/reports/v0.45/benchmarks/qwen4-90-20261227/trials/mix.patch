@@ -1,0 +1,84 @@
+--- a/src/families/qwen/qwen4exp_kernels/hc_mix.hpp
++++ b/src/families/qwen/qwen4exp_kernels/hc_mix.hpp
+@@ -53,6 +53,8 @@
+   /// Optional: the steering term of block_out's write, applied to the row as
+   /// the combine reads it (a null direction leaves it unsteered).
+   ::gufo::hip::SteeringTerm steer{};
++  _Float16* feature{nullptr};
++  std::size_t feature_stride{0};
+ };
+ /// Device bytes of HcMixQ8Fused's counters and intermediates. Allocate them
+ /// zeroed once; every launch leaves its counters zero again, so captured
+--- a/src/families/qwen/qwen4exp_kernels/hc_mix_fused.hip.hpp
++++ b/src/families/qwen/qwen4exp_kernels/hc_mix_fused.hip.hpp
+@@ -701,6 +701,9 @@
+       }
+       const float out = acc / static_cast<float>(kFusedStreams);
+       a.mixed[static_cast<std::size_t>(t) * hidden + i] = out;
++      if (a.feature)
++        a.feature[static_cast<std::size_t>(t) * a.feature_stride + i] =
++            static_cast<_Float16>(out);
+       if (a.mixed_q8 != nullptr) {
+         QuantizeQ8_1Lane(out, a.mixed_q8,
+                          static_cast<std::size_t>(t) * hidden + i);
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
+@@ -1894,6 +1894,7 @@
+   /// last kDflashPrefillRows rows), separate so a decode step between a
+   /// prompt pass's layer groups keeps the prompt's rows.
+   _Float16* dflash_small_{nullptr};
++  mutable _Float16* capture_out_{nullptr};
+   _Float16* dflash_wide_{nullptr};
+   mutable std::array<DflashFeatures, 2> dflash_last_{};
+   /// Captures layer `il`'s features of an n-row pass when `il` is a DFlash2
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -845,6 +845,8 @@
+             std::min(kMixNextBytes, DecodeWeightBytes(*mix_next_)) / 16 * 16;
+       }
+       mix.steer = p.steer;
++      mix.feature = capture_out_;
++      mix.feature_stride = DflashFeatureValues();
+       if (p.moe) {
+         mix.moe_out = s_.down_e;
+         mix.moe_weights = s_.weights;
+@@ -861,6 +863,7 @@
+         mix.mixed_q8 = nullptr;
+       if (options_.ops->hc_mix_q8_fused(hc_fused_state_, mix, n_tokens,
+                                         stream_)) {
++        capture_out_ = nullptr;
+         inject_fused_ = nullptr;
+         q8t_src_ = nullptr;
+         half_src_ = nullptr;
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
+@@ -850,12 +850,27 @@
+                                  embeddings_ready, checkpoints)) {
+       return false;
+     }
+-    if (!MixerInput(l, il, n, normed, sparse, error_msg))
++    if (dflash2() && options_.dflash2_mixed && !prefill_phase &&
++        n <= kVecBatch && DflashLayer(il)) {
++      const auto& layers = options_.dflash2_layers;
++      const auto feature = std::find(layers.begin(), layers.end(), il) - layers.begin();
++      capture_out_ = dflash_small_ + feature * c.hidden_size;
++    }
++    const bool capture = capture_out_ != nullptr;
++    const bool ok = MixerInput(l, il, n, normed, sparse, error_msg);
++    const bool stored = capture && !capture_out_;
++    capture_out_ = nullptr;
++    if (!ok)
+       return false;
+     // The mixer settled the residual (a decode pass's last combine runs in
+     // it) and wrote this layer's mixed read: the drafter's features.
+-    if (dflash2())
++    if (stored) {
++      auto span = LastDflashFeatures(false);
++      span.ranges[0].rows = std::min(n, kWideRows);
++      dflash_last_[0] = span;
++    } else if (dflash2()) {
+       CaptureDflash(il, s_.res, s_.mixed, n, prefill_phase, checkpoints);
++    }
+     // The last target layer's query outputs have no later cache consumer.
+     // Preserve all K/V/indexer rows and the final query's original tile.
+     const bool last_attention = prefill_phase && !session.mtp_enabled_ &&

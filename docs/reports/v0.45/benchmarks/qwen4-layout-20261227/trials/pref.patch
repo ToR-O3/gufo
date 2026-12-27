@@ -1,0 +1,60 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2079,6 +2079,12 @@
+     return defer_head || d2 || DraftCatchUp(anchor, false, error_msg);
+   }
+   pending->lookup_cap = std::min(pending->lookup_cap, cap);
++  if (pending->alone && !defer_head && !request.drafts && !sampler.HasConstraint() &&
++      sampler.config().can_use_unmodified_argmax() && base >= 131072 &&
++      model_->traits().geometry() == kQwen4_35B_A3BGeometry &&
++      !model_->options_.ple_model_path.empty() && model_->ngram_ &&
++      model_->ngram_->RowBytes() == 136 && !model_->ngram_->Resident())
++    exec.PrefetchAnchor(*session_, anchor);
+   if (d2) {
+     pending->d2 = true;
+     pending->gated = false;
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor.hpp
+@@ -959,6 +959,9 @@
+   /// the queued work, while the host waits for it and launches the next
+   /// target pass. Nothing waits for these reads.
+   void PrefetchStep() const;
++  void PrefetchAnchor(const Session& s, std::int32_t anchor) const {
++    PrefetchPle(s, std::span(&anchor, 1));
++  }
+
+ private:
+   friend struct ExecutorTestAccess;  // capture failure injection in GPU tests
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -1056,7 +1056,8 @@
+   // Rows a previous pass prefetched are ready by the PLE layer; any others
+   // are read now, and that layer waits for them.
+   ple_cold_ = true;
+-  if ((prefetch_.pending || prefetch_.ready) && !speculative &&
++  if ((prefetch_.pending || prefetch_.ready) &&
++      (!speculative || prefetch_.tokens.size() == 1) &&
+       session.ngram_ == prefetch_.before) {
+     // A cache checkpoint or another step budget can end this chunk before
+     // or after the hinted one. Rows are per token, so a common prefix still
+@@ -1082,8 +1083,18 @@
+       FinishPrefetch();
+       const auto rest = tokens.subspan(shared);
+       const auto rows = rest.size() * c.ple_heads;
+-      HashNgramRows(c, session.ngram_, rest,
+-                    std::span<std::uint32_t>(host_rows_.data(), rows));
++      if (speculative) {
++        session.ngram_snapshots_[0] = session.ngram_;
++        for (std::size_t i = 0; i < rest.size(); ++i) {
++          HashNgramRows(c, session.ngram_, rest.subspan(i, 1),
++                        std::span<std::uint32_t>(host_rows_.data() + i * c.ple_heads, c.ple_heads));
++          if (i + 1 < rest.size())
++            session.ngram_snapshots_[i + 1] = session.ngram_;
++        }
++      } else {
++        HashNgramRows(c, session.ngram_, rest,
++                      std::span<std::uint32_t>(host_rows_.data(), rows));
++      }
+       const NgramGatherOwner owner{rows, &session.ngram_counters_};
+       prefetch_.tail = ngram_->StartRead(
+           std::span<const std::uint32_t>(host_rows_.data(), rows),

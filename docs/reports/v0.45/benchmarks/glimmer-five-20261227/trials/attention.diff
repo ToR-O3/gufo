@@ -1,0 +1,152 @@
+--- a/hip/attention.hip.cpp
++++ b/hip/attention.hip.cpp
+@@ -255,7 +255,8 @@
+ /// Multi-row partial: block (row group of up to 8, kv head, segment). All waves
+ /// share each 16-key K/V tile through double-buffered LDS, preserving exact
+ /// per-row bits.
+-template<bool kPacked, bool kBranch = false>
++template<bool kPacked, bool kBranch = false, bool transposed = false,
++         bool complete = false>
+ __global__ void __launch_bounds__(kThreads, 2)
+     PartialSharedKernel(AttentionArgs a, std::uint32_t first_segment,
+                         std::uint32_t segments, std::uint32_t common = 0) {
+@@ -266,7 +267,7 @@
+   // path its own block for the last segment(s), so siblings never wait
+   // for each other while rebuilding their logical K/V slots.
+   const auto groups = (a.rows + kWaves - 1) / kWaves;
+-  const auto shared = common * a.kv_heads * groups;
++  const auto shared = transposed ? 0U : common * a.kv_heads * groups;
+   const bool tail = kBranch && blockIdx.x >= shared;
+   const auto group = tail ? 1U : kWaves;
+   const auto count = tail ? a.rows : groups;
+@@ -369,7 +370,8 @@
+       __syncthreads();
+     }
+     if (visit)
+-      AttendTile(s_k[stage], s_v[stage], query, &st, first, from, to);
++      AttendTile(s_k[stage], s_v[stage], query, &st, first,
++                 complete ? first : from, complete ? first + kKeyTile : to);
+   }
+
+   if (!live)
+@@ -389,17 +391,20 @@
+   for (std::uint32_t d = 0; d < kSlices; ++d) {
+ #pragma unroll
+     for (std::uint32_t l = 0; l < 8; ++l)
+-      out[kPartialHead + sub * kHeadDim + d * 16 + 2 * l + half] =
+-          st.values[d][l];
++      out[kPartialHead + (transposed ? (l * kSlices + d) * kLanes + lane
++                                     : sub * kHeadDim + d * 16 + 2 * l +
++                                           half)] = st.values[d][l];
+   }
+ }
+
+ /// One block per (row, kv head); a thread owns 8 components of one head.
+-template<bool kGlobal>
++template<bool kGlobal, bool transposed = false>
+ __global__ void __launch_bounds__(kThreads)
+     MergeKernel(AttentionArgs a, std::uint32_t segments) {
+-  const std::uint32_t head = threadIdx.x / 16;
+-  const std::uint32_t dim = threadIdx.x % 16 * 8;
++  const std::uint32_t head = transposed ? threadIdx.x % 16 : threadIdx.x / 16;
++  const std::uint32_t dim = transposed
++                                ? threadIdx.x / 32 * 16 + threadIdx.x / 16 % 2
++                                : threadIdx.x % 16 * 8;
+   const float* in =
+       a.partials + std::size_t{blockIdx.x} * segments * kPartialFloats;
+   float top = -INFINITY;
+@@ -415,8 +420,10 @@
+     sum = fmaf(part_sum, weight, sum);
+ #pragma unroll
+     for (std::uint32_t i = 0; i < 8; ++i)
+-      value[i] = fmaf(part[kPartialHead + head * kHeadDim + dim + i], weight,
+-                      value[i]);
++      value[i] =
++          fmaf(part[kPartialHead + (transposed ? i * kThreads + threadIdx.x
++                                               : head * kHeadDim + dim + i)],
++               weight, value[i]);
+   };
+   // Global decode spans at most one tile of new positions. Only the
+   // last segment can be empty for an earlier query. Issue independent
+@@ -435,7 +442,8 @@
+       (std::size_t{blockIdx.x} * kShare + head) * kHeadDim + dim;
+ #pragma unroll
+   for (std::uint32_t i = 0; i < 8; ++i)
+-    a.out[at + i] = value[i] / sum * Sigmoid(a.gate[at + i]);
++    a.out[at + i * (transposed ? 2 : 1)] =
++        value[i] / sum * Sigmoid(a.gate[at + i * (transposed ? 2 : 1)]);
+ }
+
+ /// One block per row (kv_heads == 2, 4096 dims = 16 groups of 256): merges
+@@ -589,7 +597,24 @@
+   const std::uint32_t first = a.segments.Of(oldest);
+   const std::uint32_t segments =
+       a.segments.Of(a.first_position + a.rows - 1) - first + 1;
+-  if (a.cache.packed) {
++  // Complete segments see identical KV positions on every branch. Launch
++  // them separately and store each wave's 32 values in consecutive slots.
++  // Preserve the order and the boundaries of the reductions.
++  const bool transpose = a.tree.depths && !a.cache.packed &&
++                         a.out_act.codes == nullptr && a.window == 0 &&
++                         a.first_position >= 32768;
++  if (transpose) {
++    const auto groups = (a.rows + kWaves - 1) / kWaves;
++    const auto common = a.segments.Of(a.first_position);
++    if (common)
++      PartialSharedKernel<false, false, true, true>
++          <<<groups * a.kv_heads * common, kThreads, 0, stream>>>(a, first,
++                                                                  segments);
++    CheckLaunch("Attention complete segments");
++    PartialSharedKernel<false, true, true>
++        <<<a.rows * a.kv_heads*(segments - common), kThreads, 0, stream>>>(
++            a, first, segments, common);
++  } else if (a.cache.packed) {
+     const std::uint32_t row_groups = (a.rows + kWaves - 1) / kWaves;
+     PartialSharedKernel<true>
+         <<<row_groups * a.kv_heads * segments, kThreads, 0, stream>>>(a, first,
+@@ -615,7 +640,10 @@
+   if (a.out_act.codes != nullptr && a.kv_heads == 2) {
+     MergeQuantizeKernel<<<a.rows, kThreads, 0, stream>>>(a, segments);
+   } else {
+-    if (a.window == 0 && !a.cache.packed && a.first_position >= 32768)
++    if (transpose)
++      MergeKernel<true, true>
++          <<<a.rows * a.kv_heads, kThreads, 0, stream>>>(a, segments);
++    else if (a.window == 0 && !a.cache.packed && a.first_position >= 32768)
+       MergeKernel<true>
+           <<<a.rows * a.kv_heads, kThreads, 0, stream>>>(a, segments);
+     else
+--- a/tests/attention_test.cpp
++++ b/tests/attention_test.cpp
+@@ -319,7 +319,8 @@
+   const Device<float> partials(std::vector<float>(
+       rocm::AttentionPartialFloats(kKvHeads, kPositions, rocm::kGlobalSegments),
+       0.0F));
+-  const auto run = [&](std::uint32_t rows, std::uint32_t window) {
++  const auto run = [&](std::uint32_t rows, std::uint32_t window,
++                       rocm::VerifyTree tree = {}) {
+     const Device<float> out(std::vector<float>(rows * kRow, 0.0F));
+     rocm::Attention({.q = q.data,
+                      .gate = gate.data,
+@@ -332,12 +333,20 @@
+                      .kv_heads = kKvHeads,
+                      .first_position = kFirst,
+                      .window = window,
+-                     .segments = rocm::kGlobalSegments},
++                     .segments = rocm::kGlobalSegments,
++                     .tree = tree},
+                     nullptr);
+     return out.Read();
+   };
+   for (unsigned rows : {1U, 2U, 4U, 5U, 8U, 9U, 15U, 16U}) {
+     const auto reference = run(rows, kPositions);
++    if (rows > 2) {
++      std::vector<std::uint8_t> parents(rows);
++      for (unsigned j = 1; j < rows; j++)
++        parents[j] = (j - 1) / 2;
++      rocm::VerifyTree tree(parents, rows);
++      CHECK(run(rows, 0, tree) == run(rows, kPositions, tree));
++    }
+     const auto got = run(rows, 0);
+     CHECK(std::memcmp(reference.data(), got.data(),
+                       got.size() * sizeof(float)) == 0);

@@ -1,0 +1,108 @@
+--- a/engine.cpp
++++ b/engine.cpp
+@@ -141,7 +141,8 @@
+ }
+
+ void Engine::Draft(std::span<const DraftRequest> requests,
+-                   std::span<const std::int32_t> history) {
++                   std::span<const std::int32_t> history,
++                   std::span<const std::int32_t> extra) {
+   if (!drafter_)
+     throw std::logic_error("muse_glimmer: no drafter is loaded");
+   std::vector<rocm::Drafter::Request> blocks;
+@@ -152,7 +153,7 @@
+   // A block's keys and values take the slots after the context.
+   for (const auto& request : requests)
+     Announce(*request.session, rocm::kDraftBlock);
+-  drafter_->Draft(blocks, history);
++  drafter_->Draft(blocks, history, extra);
+ }
+
+ }  // namespace gufo::models::muse_glimmer
+--- a/engine.hpp
++++ b/engine.hpp
+@@ -110,7 +110,8 @@
+   };
+   /// Drafts after each session's anchor; see Lattice.
+   void Draft(std::span<const DraftRequest> requests,
+-             std::span<const std::int32_t> history = {});
++             std::span<const std::int32_t> history = {},
++             std::span<const std::int32_t> extra = {});
+   [[nodiscard]] rocm::DraftLattice Lattice(std::size_t request) const {
+     return drafter_->Lattice(request);
+   }
+--- a/hip/drafter.cpp
++++ b/hip/drafter.cpp
+@@ -84,7 +84,8 @@
+ }
+
+ void Drafter::Draft(std::span<const Request> requests,
+-                    std::span<const std::int32_t> history) {
++                    std::span<const std::int32_t> history,
++                    std::span<const std::int32_t> extra) {
+   const DraftConfig& c = draft_.config;
+   if (requests.empty() || requests.size() > max_blocks_)
+     throw std::invalid_argument("muse_glimmer: draft out of range");
+@@ -201,6 +202,9 @@
+     constexpr unsigned total = 202048 / 128;
+     constexpr unsigned prefix = 65536 / 128;
+     std::array<bool, total> seen{};
++    for (auto id : extra)
++      if (static_cast<unsigned>(id) < c.vocab_size)
++        seen[unsigned(id) / 128] = true;
+     for (auto id : history)
+       if (static_cast<unsigned>(id) < c.vocab_size)
+         seen[unsigned(id) / 128] = true;
+--- a/hip/drafter.hpp
++++ b/hip/drafter.hpp
+@@ -39,7 +39,8 @@
+   /// context slots of positions [position, position + kDraftBlock), which the
+   /// target's next forwards write again.
+   void Draft(std::span<const Request> requests,
+-             std::span<const std::int32_t> history = {});
++             std::span<const std::int32_t> history = {},
++             std::span<const std::int32_t> extra = {});
+   /// Valid until the next Draft.
+   [[nodiscard]] DraftLattice Lattice(std::size_t request) const;
+
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -110,6 +110,8 @@
+   OutputStream stream;
+   ThoughtBudget budget;
+   DraftBackoff backoff;
++  unsigned draft_step{0};
++  std::vector<std::int32_t> extra_candidates;
+   std::vector<std::int32_t> history;
+   speculative::PromptLookup<std::int32_t> lookup;
+
+@@ -318,6 +320,8 @@
+                        : OutputStream();
+     s.budget = {};
+     s.backoff = {};
++    s.draft_step = 0;
++    s.extra_candidates.clear();
+     s.lookup.BeginRequest();
+   }
+
+@@ -801,9 +805,17 @@
+                         !engine_->config().qat_rounding &&
+                         drafting.front()->state->session().position >= 32768;
+       std::span<const std::int32_t> history;
+-      if (tree && drafting.front()->decode->max_tokens > 8)
+-        history = drafting.front()->state->history;
+-      engine_->Draft(requests, history);
++      auto& state = *drafting.front()->state;
++      const bool refresh = tree && drafting.front()->decode->max_tokens > 8 &&
++                           state.draft_step++ % 4 == 0;
++      if (tree && drafting.front()->decode->max_tokens > 8 && !refresh)
++        history = state.history;
++      engine_->Draft(requests, history, state.extra_candidates);
++      if (refresh) {
++        const auto* first = engine_->Lattice(0).candidates;
++        state.extra_candidates.assign(
++            first, first + Engine::kMaxDrafts * rocm::kCandidates);
++      }
+       std::vector<DraftChain> chains;
+       for (std::size_t i = 0; i < drafting.size(); ++i) {
+         Lane& lane = *drafting[i];

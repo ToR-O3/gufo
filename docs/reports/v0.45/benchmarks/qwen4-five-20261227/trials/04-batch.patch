@@ -1,0 +1,67 @@
+diff --git a/src/families/qwen/qwen4exp_engine/mtp_policy.hpp b/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
+index d13bbf22..7dd88a1b 100644
+--- a/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
++++ b/src/families/qwen/qwen4exp_engine/mtp_policy.hpp
+@@ -295,7 +295,12 @@ public:
+     for (unsigned width = 0; width <= cap; ++width)
+       costs[width] =
+           cell.samples[width] >= 2 ? cell.ms[width] : costs[width] * scale;
++    // A width transition replays the preceding chain. Require some
++    // headroom over AR at high occupancy until the proposals pay for it.
++    const bool crowded = rows.size() >= 6 && stable && cell.samples[0] != 0;
+     float best_score = rows.size() / costs[0];
++    if (crowded)
++      best_score *= 1.12F;
+     unsigned best = 0;
+     for (unsigned width = 1; width <= cap; ++width) {
+       float expected = 0;
+@@ -309,11 +314,12 @@ public:
+     }
+     // Bounded exploration learns wider costs and conditional acceptance;
+     // it also lets an AR-only batch detect a change in the workload.
+-    if (cell.cycles % 16 == 2)
++    const auto period = crowded && best == 0 ? 32U : 16U;
++    if (cell.cycles % period == 2)
+       return std::min(cap, std::max(1U, best + 1));
+     // The transition's catch-up is excluded by Observe. Hold a new probe
+     // for two usable samples so its measured cost can inform the next choice.
+-    const auto probe_phase = cell.cycles % 16;
++    const auto probe_phase = cell.cycles % period;
+     if (stable && (probe_phase == 3 || probe_phase == 4) &&
+         cell.last_drafts != 0 && cell.samples[cell.last_drafts] < 2)
+       return std::min(cap, cell.last_drafts);
+diff --git a/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp b/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
+index cc79c9db..cedb2ed4 100644
+--- a/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
++++ b/src/models/qwen4_35b_a3b/tests/mtp_sampling_test.cpp
+@@ -428,6 +428,22 @@ void CheckSampledSubsetCosts() {
+   }
+ }
+
++void CheckCrowdedBatch() {
++  qfn::MtpLengthController a(kCosts, 7);
++  a.Observe(1, 1);
++  std::array<qfn::MtpBatchController::Row, 8> rows;
++  rows.fill({&a, 1});
++  qfn::MtpBatchController policy{kCosts};
++  for (int i = 0; i < 3; ++i)
++    policy.Observe(8, 0, 0, 10.0F);
++  for (int i = 0; i < 3; ++i)
++    policy.Observe(8, 0, 1, 19.0F);
++  Require(policy.Choose(rows, 0) == 0, "marginal draft won at C8");
++  for (int i = 0; i < 20; ++i)
++    policy.Observe(8, 0, 1, 12.0F);
++  Require(policy.Choose(rows, 0) == 1, "profitable C8 draft did not resume");
++}
++
+ void CheckBatchProfitability() {
+   qfn::MtpLengthController a(kCosts, 7), b(kCosts, 7);
+   for (unsigned i = 0; i < 12; ++i) {
+@@ -712,6 +728,7 @@ int main() {
+     CheckCalibratedCosts();
+     CheckSampledSubsetCosts();
+     CheckBatchProfitability();
++    CheckCrowdedBatch();
+     CheckCompactProposals();
+     CheckSampledOutputFrequencies();
+     CheckPointMassFrequencies();

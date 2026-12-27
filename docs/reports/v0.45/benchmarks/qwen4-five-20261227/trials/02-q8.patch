@@ -1,0 +1,108 @@
+--- a/src/families/qwen/qwen4exp_model/ngram.cpp
++++ b/src/families/qwen/qwen4exp_model/ngram.cpp
+@@ -54,6 +54,21 @@
+ constexpr std::size_t kResidentChunk = 8 * 1024 * 1024;
+
+ #if defined(__GNUC__) && defined(__x86_64__)
++__attribute__((target("avx512f"))) void DecodeQ8Avx512(
++    const std::uint8_t* src, float* dst, std::uint32_t dim) noexcept {
++  for (std::uint32_t i = 0; i < dim; i += 32, src += 34) {
++    std::int16_t bits;
++    std::memcpy(&bits, src, sizeof(bits));
++    const auto scale = _mm512_cvtph_ps(_mm256_set1_epi16(bits));
++    for (int j = 0; j < 32; j += 16) {
++      const auto bytes =
++          _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + 2 + j));
++      const auto x = _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(bytes));
++      _mm512_storeu_ps(dst + i + j, _mm512_mul_ps(x, scale));
++    }
++  }
++}
++
+ // bf16 -> f32 is a 16-bit shift of the raw bits, so the widening needs no
+ // float conversions: zero-extend, shift, reinterpret each 16-lane group.
+ __attribute__((target("avx512f"))) void DecodeBf16Avx512(
+@@ -476,6 +491,13 @@
+   if (type_ == core::GgmlType::kIQ4_NL) {
+     gufo::quant::DequantizeIQ4_NL(src, dst, row_dim_);
+   } else if (type_ == core::GgmlType::kQ8_0) {
++#if defined(__GNUC__) && defined(__x86_64__)
++    static const bool has_avx512f = __builtin_cpu_supports("avx512f");
++    if (has_avx512f) {
++      DecodeQ8Avx512(src, dst, row_dim_);
++      return;
++    }
++#endif
+     gufo::quant::DequantizeQ8_0(src, dst, row_dim_);
+   } else {
+ #if defined(__GNUC__) && defined(__x86_64__)
+@@ -590,17 +612,30 @@
+     std::copy_n(jobs_.data() + next_job_, count, batch.data());
+     next_job_ += count;
+     lock.unlock();
++    std::size_t remaining = count;
+     // Queue independent file reads before blocking on the first random row.
+     // Decode, resident tables and custom encodings keep their existing path.
+     if (platform::kAdviseReachesOs && count > 1 && !resident_ && !read_row_ &&
+         !decode_ && row_dim_ == kQwen4_35B_A3BGeometry.ple_head_dim) {
+-      for (std::size_t i = 1; i < count; ++i) {
++      // Avoid issuing OS readahead for Q8_0 cache hits. Complete the
++      // original job count even if every row was decoded from cache.
++      if (type_ == core::GgmlType::kQ8_0) {
++        remaining = 0;
++        for (std::size_t i = 0; i < count; ++i) {
++          const auto& job = batch[i];
++          if (!ReadCached(job.row, job.dst))
++            batch[remaining++] = job;
++          else if (job.owner != nullptr)
++            job.owner->cache_hits_.fetch_add(1, std::memory_order_relaxed);
++        }
++      }
++      for (std::size_t i = 1; i < remaining; ++i) {
+         platform::Advise(file_, platform::AdviseHint::kWillNeed,
+                          base_offset_ + batch[i].row * row_bytes_, row_bytes_);
+       }
+     }
+     bool ok = true;
+-    for (std::size_t i = 0; i < count; ++i) {
++    for (std::size_t i = 0; i < remaining; ++i) {
+       ok = ReadOne(batch[i].row, batch[i].dst, buf, batch[i].owner) && ok;
+     }
+     lock.lock();
+--- a/tests/families/qwen/qwen4exp/ngram_test.cpp
++++ b/tests/families/qwen/qwen4exp/ngram_test.cpp
+@@ -417,11 +417,9 @@
+
+ // A Q8_0 table (the source converter's format) decodes exactly through the
+ // same cold, cached and mixed gathers.
+-void TestQ8Rows() {
++void TestQ8Rows(std::uint32_t dim, std::uint32_t rows) {
+   const auto path =
+       std::filesystem::temp_directory_path() / "qwen4_35b_a3b_ngram_q8.bin";
+-  constexpr std::uint32_t dim = 160;
+-  constexpr std::uint32_t rows = 129;
+   constexpr std::uint64_t offset = 4096 + 90;
+   const auto quant = [](std::uint32_t row, std::uint32_t col) {
+     return static_cast<int>((row * 7 + col * 3) % 255) - 127;
+@@ -464,6 +462,11 @@
+     gather(warm);
+     const std::array<std::uint32_t, 7> mixed{128, 3, 7, 64, 3, 32, 1};
+     gather(mixed);
++    std::vector<std::uint32_t> wide(rows);
++    for (std::uint32_t i = 0; i < rows; ++i)
++      wide[i] = i;
++    gather(wide);
++    gather(wide);
+   }
+   table.reset();
+   std::filesystem::remove(path);
+@@ -1122,7 +1125,8 @@
+   TestBf16Bits();
+   TestTable();
+   TestQuantizedRows();
+-  TestQ8Rows();
++  TestQ8Rows(160, 129);
++  TestQ8Rows(128, 4096);
+   TestQ8Cache();
+   TestDistantRows();
+   TestCounters();

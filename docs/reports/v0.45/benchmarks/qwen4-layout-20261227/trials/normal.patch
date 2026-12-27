@@ -1,0 +1,47 @@
+--- a/src/families/qwen/qwen4exp_model/ngram.cpp
++++ b/src/families/qwen/qwen4exp_model/ngram.cpp
+@@ -10,6 +10,7 @@
+ #include <bit>
+ #include <cerrno>
+ #include <chrono>
++#include <cstdio>
+ #include <cstring>
+ #include <gufo/ext/experimental/ggml_dequant.hpp>
+ #include <gufo/ext/platform/fs.hpp>
+@@ -664,9 +665,14 @@
+   copies_.clear();
+ }
+
++static thread_local size_t qwait_rows;
++static thread_local std::chrono::steady_clock::time_point qwait_start;
++
+ bool NgramTable::StartRead(std::span<const std::uint32_t> rows,
+                            std::span<float> out,
+                            std::span<const NgramGatherOwner> owners) {
++  qwait_start = std::chrono::steady_clock::now();
++  qwait_rows = rows.size();
+   std::lock_guard<std::mutex> lock(mutex_);
+   std::size_t owned = 0;
+   for (const auto& owner : owners)
+@@ -757,6 +763,7 @@
+ }
+
+ bool NgramTable::WaitRead() {
++  const auto enter = std::chrono::steady_clock::now();
+   std::unique_lock<std::mutex> lock(mutex_);
+   if (!active_) {
+     return false;
+@@ -770,7 +777,13 @@
+   jobs_.clear();
+   copies_.clear();
+   active_ = false;
++  const auto done = std::chrono::steady_clock::now();
++  if (qwait_rows <= 128)
++    std::fprintf(stderr, "QWAIT %.9f %zu %.3f %.3f\n",
++        std::chrono::duration<double>(done.time_since_epoch()).count(), qwait_rows,
++        std::chrono::duration<double, std::micro>(enter - qwait_start).count(),
++        std::chrono::duration<double, std::micro>(done - enter).count());
+   return !failed_;
+ }
+
+ }  // namespace gufo::models::qwen4exp

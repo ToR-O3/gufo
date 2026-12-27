@@ -1,0 +1,57 @@
+--- a/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
++++ b/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
+@@ -11,7 +11,7 @@
+ // each (same bits as reducing each sum on every lane and storing from lane 0).
+ // `planar` weights are a planar Q8_0 head (q8_planar.hpp).
+ template<int ncols_dst, bool has_gate, int token_waves = 1, bool ragged = false,
+-         bool scatter = false, bool planar = false>
++         bool scatter = false, bool planar = false, bool paired = false>
+ __launch_bounds__(32 * token_waves, 1) static __global__
+     void mul_mat_vec_q8(const void* __restrict__ weights,
+                         const void* __restrict__ gate,
+@@ -41,12 +41,20 @@
+         planar_row, min(lane / (qi / vdr), blocks_per_row - 1));
+   }
+   // A planar head's loads leave room for several blocks in flight.
+-#pragma unroll(planar ? (ncols_dst == 2 ? 4 : ncols_dst <= 4 ? 8 : ncols_dst <= 6 ? 4 : 2) : 1)
++#pragma unroll(planar ? (ncols_dst == 2 ? 4 : ncols_dst <= 4 ? 8 : ncols_dst <= 6 ? 4 : 2) : paired ? 4 : 1)
+   for (int kbx = lane / (qi / vdr); kbx < blocks_per_row;
+        kbx += blocks_per_iter) {
+     // A planar block's codes and scale, once for every input.
+     int planar_v[vdr];
++    if constexpr (paired) {
++      const auto& block=static_cast<const block_q8_0*>(weights)[row_offset+kbx];
++#pragma unroll
++      for (int i=0; i<vdr; i++)
++        planar_v[i]=get_int_b2(block.qs, kqs+i);
++    }
+     half planar_d;
++    if constexpr (paired)
++      planar_d=static_cast<const block_q8_0*>(weights)[row_offset+kbx].d;
+     if constexpr (planar) {
+       qwen4exp_q8p::CodePair(planar_row, kbx, kqs, planar_v);
+       planar_d = qwen4exp_q8p::Scale(planar_next);
+@@ -59,7 +67,7 @@
+       // columns reuse a valid row; their results are never stored.
+       const int token =
+           ragged ? min(first_token + j, int(valid_tokens) - 1) : first_token + j;
+-      if constexpr (planar) {
++      if constexpr (planar || paired) {
+         static_assert(!has_gate);
+         const block_q8_1* y = input + token * stride_col_y + kbx;
+         int u[vdr];
+@@ -1598,6 +1606,14 @@
+                                       input_stride);
+       }
+       return;
++    }
++    if constexpr (tokens >= 2 && tokens <= 4) {
++      if (!gate && ((k == 2048 && (rows == 11264 || rows == 12288)) ||
++                    (k == 4096 && rows == 2048))) {
++        mul_mat_vec_q8<tokens, false, 1, false, true, false, true>
++            <<<rows, 32, 0, stream>>>(weights, nullptr, input, output, k, rows, input_stride);
++        return;
++      }
+     }
+     if constexpr (tokens == 2 || tokens == 3) {
+         if (gate && k == 2048 && rows == 512 && input_stride == 64 &&

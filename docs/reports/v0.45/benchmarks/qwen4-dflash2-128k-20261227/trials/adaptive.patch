@@ -1,0 +1,57 @@
+diff --git a/src/families/qwen/qwen4exp_engine/engine.cpp b/src/families/qwen/qwen4exp_engine/engine.cpp
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2088,6 +2088,10 @@
+     if (defer_head)
+       return true;
+     Dflash2::Request rq = D2Request(*pending, sampler, anchor);
++    if (pending->alone && !request.drafts && !rq.constrained &&
++        sampler.config().can_use_unmodified_argmax() &&
++        model_->traits().geometry() == kQwen4_35B_A3BGeometry)
++      rq.n = D2Rate().GreedyHeadRows(rq.n, base);
+     // The verification that follows starts with the first layer.
+     model_->dflash_->Propose(exec.stream(), std::span(&rq, 1),
+                              exec.uses_graphs(),
+diff --git a/src/families/qwen/qwen4exp_engine/dflash2_policy.hpp b/src/families/qwen/qwen4exp_engine/dflash2_policy.hpp
+--- a/src/families/qwen/qwen4exp_engine/dflash2_policy.hpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2_policy.hpp
+@@ -180,6 +180,15 @@
+   explicit Dflash2Rate(const Dflash2Costs& costs)
+       : costs_(costs), rate_(2.0 / (costs.Draft(1) + costs.Verify(2))) {}
+   [[nodiscard]] double rate() const { return rate_; }
++  // Qwen4, one unconstrained greedy request. Only trim the output head:
++  // all eight rows still interact in the drafter. Restore the full head
++  // when a four-row cycle would typically emit at least three tokens.
++  [[nodiscard]] int GreedyHeadRows(int n, std::uint32_t context) const {
++    if (n <= 3 || context < 131072)
++      return n;
++    const double ms = costs_.Draft(1) + costs_.Verify(4, context);
++    return rate_ * ms < 3.0 ? 3 : n;
++  }
+   void Observe(std::uint32_t emitted, std::uint32_t verified,
+                std::uint32_t context) {
+     const double ms = costs_.Draft(1) +
+diff --git a/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp b/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp
+--- a/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp
++++ b/tests/families/qwen/qwen4exp/dflash2_policy_test.cpp
+@@ -154,6 +154,20 @@
+
+   // the long-run-rate rule (one session's widths): the same choices at the
+   // initial rate; a faster long-run rate verifies no more drafts
++  // Weak long-context runs trim only unused trailing head rows. A string
++  // of full four-row cycles can recover the full proposal budget.
++  {
++    qfn::Dflash2Rate weak(costs);
++    for (int i = 0; i < 200; ++i)
++      weak.Observe(1, 0, 131072);
++    REQUIRE(weak.GreedyHeadRows(7, 131071) == 7);
++    REQUIRE(weak.GreedyHeadRows(7, 131072) == 3);
++    for (int n = 0; n <= 3; ++n)
++      REQUIRE(weak.GreedyHeadRows(n, 131072) == n);
++    for (int i = 0; i < 200; ++i)
++      weak.Observe(4, 3, 131072);
++    REQUIRE(weak.GreedyHeadRows(7, 131072) == 7);
++  }
+   qfn::Dflash2Rate rate(costs);
+   const double r0 = rate.rate();
+   REQUIRE(r0 > 0.0);

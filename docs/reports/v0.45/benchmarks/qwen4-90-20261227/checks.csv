@@ -1,0 +1,10 @@
+phase,job,rc,seconds,log_sha256,last_line
+again,00-check-pad-test,0,19.122,b298bd9410dcf600148357e046568a7935a3560b2ced01ec41f5a108c3689c69,ALL PASS
+again,04-check-mtp-test,0,1.621,507cf95cf0b2d5ef856b575335d27be5550b6242984d63951981c674f85f6253,"draft candidates, 248320 rows: order, ties, tokens, guards and graph replay passed"
+again,05-check-last-test,0,1.62,507cf95cf0b2d5ef856b575335d27be5550b6242984d63951981c674f85f6253,"draft candidates, 248320 rows: order, ties, tokens, guards and graph replay passed"
+again,10-check-guard-test,0,19.033,b298bd9410dcf600148357e046568a7935a3560b2ced01ec41f5a108c3689c69,ALL PASS
+q8,00-check-selected-test,0,19.38,b298bd9410dcf600148357e046568a7935a3560b2ced01ec41f5a108c3689c69,ALL PASS
+steps,3-check-qsa-test,0,5.184,352b18f7b0a3964eff8d70ea3aa60a92998c26d2db7fbdf4301e6bdc615a8bd8,"block selection n=3 start=409533: worst score error 6.29574e-07, mask mismatches 0"
+steps,4-check-moe-test,0,1.269,be514a5268d2124fbf6f3e77e92ea50ff6d8d61f7170b5425c225ee059d317f7,"down maps, 2048 tokens: identical (20480 routed rows)"
+steps,5-check-gdn-test,0,10.653,bb526f6d8429bec6cd2532081963f475ab01d1ddb0c764525b992e71ff4a5715,GDN prefill splits of 1031 rows (F16): exact
+steps,7-check-four-test,134,17.83,ab546f64507942646999a5d7524aec11f30540dac59e0d2fccfc0e0e568b4f2b,what():  causal prefix mismatch

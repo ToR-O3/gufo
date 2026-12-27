@@ -1,0 +1,3379 @@
+{
+  "revision": "c395defa7593c793809e47faa0f499cb35659ef4",
+  "models": {
+    "custom": {
+      "model": "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+      "mode": "mtp",
+      "file_count": 2,
+      "ple": "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+      "family": "qwen4-35b-a3b"
+    },
+    "unsloth": {
+      "model": "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+      "mode": "mtp",
+      "file_count": 2,
+      "family": "qwen4-35b-a3b"
+    }
+  },
+  "stages": {
+    "one": {
+      "runs": [
+        {
+          "name": "00-base-custom-solo-mtp",
+          "tag": "base",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "1ad85381a82565d7868665a66b4853bc849d63d9cc46d7a65883c04c774d0044",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9201719296,
+          "backing_capacity": 8150384640,
+          "prepared_ms": 3119,
+          "load_ms": 21015,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 64.332,
+              "prefill": 1333.739,
+              "wall": 10644.21,
+              "ttft": 1543.27,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 119.12,
+              "hits": 19927,
+              "reads": 73393
+            },
+            "l": {
+              "n": 3,
+              "decode": 78.723,
+              "prefill": 2239.801,
+              "wall": 7725.0,
+              "ttft": 926.44,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 155.45,
+              "hits": 42631,
+              "reads": 50297
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30896.3,
+              39261.24,
+              36118.02
+            ],
+            "VmRSS": [
+              2913.23,
+              4784.19,
+              4786.02
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "01-q1-custom-solo-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9146015744,
+          "backing_capacity": 8101036032,
+          "prepared_ms": 1916,
+          "load_ms": 22136,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.846,
+              "prefill": 2917.8,
+              "wall": 6499.73,
+              "ttft": 710.87,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 118.72,
+              "hits": 20640,
+              "reads": 72680
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.102,
+              "prefill": 2348.791,
+              "wall": 7336.94,
+              "ttft": 883.22,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 159.84,
+              "hits": 49168,
+              "reads": 43760
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30859.05,
+              39237.24,
+              36090.27
+            ],
+            "VmRSS": [
+              2965.13,
+              4829.47,
+              4831.18
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "02-q1-custom-solo-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9041813504,
+          "backing_capacity": 8008695808,
+          "prepared_ms": 1987,
+          "load_ms": 25932,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.447,
+              "prefill": 2946.198,
+              "wall": 6510.86,
+              "ttft": 706.17,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 124.14,
+              "hits": 20639,
+              "reads": 72681
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.25,
+              "prefill": 2394.491,
+              "wall": 7276.38,
+              "ttft": 865.56,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 154.22,
+              "hits": 49172,
+              "reads": 43756
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30888.93,
+              39252.87,
+              36109.02
+            ],
+            "VmRSS": [
+              2975.71,
+              4845.01,
+              4846.84
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "03-base-custom-solo-mtp",
+          "tag": "base",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "1ad85381a82565d7868665a66b4853bc849d63d9cc46d7a65883c04c774d0044",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9169913856,
+          "backing_capacity": 8122204160,
+          "prepared_ms": 1686,
+          "load_ms": 17631,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.873,
+              "prefill": 2919.048,
+              "wall": 6505.13,
+              "ttft": 712.17,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 123.15,
+              "hits": 19930,
+              "reads": 73390
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.609,
+              "prefill": 2365.039,
+              "wall": 7289.4,
+              "ttft": 877.9,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 155.58,
+              "hits": 42615,
+              "reads": 50313
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30864.37,
+              39227.33,
+              36080.4
+            ],
+            "VmRSS": [
+              2905.35,
+              4770.04,
+              4771.85
+            ]
+          },
+          "ngram_table_resident": "false"
+        }
+      ],
+      "normal_service": {
+        "build": "0.45.0 (628af1d7a753)",
+        "restored_same_config": true,
+        "reply": "OK",
+        "seconds_after_stop": 381.6
+      }
+    },
+    "two": {
+      "runs": [
+        {
+          "name": "00-p1-custom-solo-mtp",
+          "tag": "p1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "1069373669c0b2990aa6e5c881c8cfd4fe2eda2229515c8c8ad4745159ec7cfd",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9043939328,
+          "backing_capacity": 8010596352,
+          "prepared_ms": 1572,
+          "load_ms": 11472,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.779,
+              "prefill": 2914.327,
+              "wall": 6500.39,
+              "ttft": 711.73,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 117.79,
+              "hits": 20639,
+              "reads": 72681
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.582,
+              "prefill": 2394.353,
+              "wall": 7259.49,
+              "ttft": 867.09,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 155.81,
+              "hits": 49169,
+              "reads": 43759
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 194,
+              "tokens": 384,
+              "prepare": 417.987,
+              "forward": 3868.2791,
+              "finish": 26.672,
+              "ple_prompt": 12.2519,
+              "ple_decode": 20.0137,
+              "depths": [
+                [
+                  194,
+                  194,
+                  145,
+                  0.65
+                ],
+                [
+                  72,
+                  68,
+                  38,
+                  0.447
+                ],
+                [
+                  10,
+                  10,
+                  6,
+                  0.387
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.308
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 200,
+              "tokens": 382,
+              "prepare": 440.149,
+              "forward": 4073.4757,
+              "finish": 28.5021,
+              "ple_prompt": 14.0164,
+              "ple_decode": 9.0141,
+              "depths": [
+                [
+                  200,
+                  200,
+                  139,
+                  0.616
+                ],
+                [
+                  70,
+                  63,
+                  42,
+                  0.426
+                ],
+                [
+                  2,
+                  2,
+                  1,
+                  0.354
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 4,
+              "tokens": 7,
+              "prepare": 14.9829,
+              "forward": 81.9494,
+              "finish": 0.4644,
+              "ple_prompt": 108.4976,
+              "ple_decode": 0.1447,
+              "depths": [
+                [
+                  4,
+                  4,
+                  3,
+                  0.43
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30889.99,
+              39254.43,
+              36110.9
+            ],
+            "VmRSS": [
+              2976.87,
+              4847.79,
+              4850.11
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "01-p12-custom-solo-mtp",
+          "tag": "p12",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "6a1e88ed7be7aa4770b75c14d203f2bfb6152c2702868d21867278819c734bd9",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9197031424,
+          "backing_capacity": 8146255872,
+          "prepared_ms": 1410,
+          "load_ms": 12303,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.069,
+              "prefill": 2928.143,
+              "wall": 6538.11,
+              "ttft": 709.92,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 120.07,
+              "hits": 20640,
+              "reads": 72680
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.17,
+              "prefill": 2384.437,
+              "wall": 7294.14,
+              "ttft": 870.64,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 157.27,
+              "hits": 49174,
+              "reads": 43754
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 194,
+              "tokens": 384,
+              "prepare": 420.4367,
+              "forward": 3898.3044,
+              "finish": 27.9199,
+              "ple_prompt": 16.7978,
+              "ple_decode": 20.7225,
+              "depths": [
+                [
+                  194,
+                  194,
+                  145,
+                  0.65
+                ],
+                [
+                  72,
+                  68,
+                  38,
+                  0.447
+                ],
+                [
+                  10,
+                  10,
+                  6,
+                  0.387
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.308
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 200,
+              "tokens": 382,
+              "prepare": 449.967,
+              "forward": 4086.4653,
+              "finish": 29.4108,
+              "ple_prompt": 9.2696,
+              "ple_decode": 10.4795,
+              "depths": [
+                [
+                  200,
+                  200,
+                  139,
+                  0.616
+                ],
+                [
+                  70,
+                  63,
+                  42,
+                  0.426
+                ],
+                [
+                  2,
+                  2,
+                  1,
+                  0.354
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 4,
+              "tokens": 7,
+              "prepare": 15.8201,
+              "forward": 79.0156,
+              "finish": 0.2703,
+              "ple_prompt": 93.8584,
+              "ple_decode": 0.2699,
+              "depths": [
+                [
+                  4,
+                  4,
+                  3,
+                  0.43
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30890.0,
+              39254.43,
+              36110.9
+            ],
+            "VmRSS": [
+              2976.47,
+              4846.05,
+              4848.27
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "02-p12-custom-solo-mtp",
+          "tag": "p12",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "6a1e88ed7be7aa4770b75c14d203f2bfb6152c2702868d21867278819c734bd9",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9182158848,
+          "backing_capacity": 8133083136,
+          "prepared_ms": 1352,
+          "load_ms": 11672,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 89.087,
+              "prefill": 2896.516,
+              "wall": 6508.48,
+              "ttft": 716.92,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 127.3,
+              "hits": 20640,
+              "reads": 72680
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.128,
+              "prefill": 2383.188,
+              "wall": 7299.85,
+              "ttft": 871.85,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 157.53,
+              "hits": 49174,
+              "reads": 43754
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 194,
+              "tokens": 384,
+              "prepare": 414.2875,
+              "forward": 3857.791,
+              "finish": 25.4815,
+              "ple_prompt": 16.5082,
+              "ple_decode": 13.7128,
+              "depths": [
+                [
+                  194,
+                  194,
+                  145,
+                  0.65
+                ],
+                [
+                  72,
+                  68,
+                  38,
+                  0.447
+                ],
+                [
+                  10,
+                  10,
+                  6,
+                  0.387
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.308
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 200,
+              "tokens": 382,
+              "prepare": 453.5188,
+              "forward": 4085.3584,
+              "finish": 29.2269,
+              "ple_prompt": 17.5777,
+              "ple_decode": 7.5996,
+              "depths": [
+                [
+                  200,
+                  200,
+                  139,
+                  0.616
+                ],
+                [
+                  70,
+                  63,
+                  42,
+                  0.426
+                ],
+                [
+                  2,
+                  2,
+                  1,
+                  0.354
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 4,
+              "tokens": 7,
+              "prepare": 15.5813,
+              "forward": 78.2245,
+              "finish": 0.4226,
+              "ple_prompt": 101.0805,
+              "ple_decode": 0.1352,
+              "depths": [
+                [
+                  4,
+                  4,
+                  3,
+                  0.43
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30886.8,
+              39250.8,
+              36105.27
+            ],
+            "VmRSS": [
+              2973.71,
+              4842.78,
+              4844.61
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "03-p1-custom-solo-mtp",
+          "tag": "p1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "1069373669c0b2990aa6e5c881c8cfd4fe2eda2229515c8c8ad4745159ec7cfd",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9104058368,
+          "backing_capacity": 8063811584,
+          "prepared_ms": 1379,
+          "load_ms": 11433,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.437,
+              "prefill": 2874.494,
+              "wall": 6555.49,
+              "ttft": 722.79,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 122.97,
+              "hits": 20640,
+              "reads": 72680
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.475,
+              "prefill": 2385.943,
+              "wall": 7277.01,
+              "ttft": 869.95,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 155.29,
+              "hits": 49172,
+              "reads": 43756
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 194,
+              "tokens": 384,
+              "prepare": 417.246,
+              "forward": 3885.9012,
+              "finish": 25.4029,
+              "ple_prompt": 17.0933,
+              "ple_decode": 12.1633,
+              "depths": [
+                [
+                  194,
+                  194,
+                  145,
+                  0.65
+                ],
+                [
+                  72,
+                  68,
+                  38,
+                  0.447
+                ],
+                [
+                  10,
+                  10,
+                  6,
+                  0.387
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.308
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 200,
+              "tokens": 382,
+              "prepare": 444.0878,
+              "forward": 4075.6459,
+              "finish": 29.7317,
+              "ple_prompt": 11.6739,
+              "ple_decode": 12.4418,
+              "depths": [
+                [
+                  200,
+                  200,
+                  139,
+                  0.616
+                ],
+                [
+                  70,
+                  63,
+                  42,
+                  0.426
+                ],
+                [
+                  2,
+                  2,
+                  1,
+                  0.354
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 4,
+              "tokens": 7,
+              "prepare": 16.8186,
+              "forward": 79.8057,
+              "finish": 0.3647,
+              "ple_prompt": 102.1966,
+              "ple_decode": 0.0471,
+              "depths": [
+                [
+                  4,
+                  4,
+                  3,
+                  0.43
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30868.74,
+              39224.11,
+              36073.4
+            ],
+            "VmRSS": [
+              2955.77,
+              4813.29,
+              4813.29
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "04-wide-custom-solo-mtp",
+          "tag": "wide",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "9746d76b21c03d59076f0d5a084855e6fb123afe0e5757289b0dfa34dd5e349d",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9145176064,
+          "backing_capacity": 8100249600,
+          "prepared_ms": 1953,
+          "load_ms": 30561,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 48.889,
+              "prefill": 2863.018,
+              "wall": 10076.58,
+              "ttft": 724.16,
+              "draft": 1143,
+              "accepted": 217,
+              "rounds": 167,
+              "snapshot": 123.42,
+              "hits": 26868,
+              "reads": 79748
+            },
+            "l": {
+              "n": 3,
+              "decode": 56.311,
+              "prefill": 1947.916,
+              "wall": 10080.27,
+              "ttft": 1063.9,
+              "draft": 1134,
+              "accepted": 217,
+              "rounds": 165,
+              "snapshot": 151.13,
+              "hits": 57923,
+              "reads": 48117
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 167,
+              "tokens": 384,
+              "prepare": 1298.4348,
+              "forward": 6484.6761,
+              "finish": 56.926,
+              "ple_prompt": 16.6405,
+              "ple_decode": 1487.797,
+              "depths": [
+                [
+                  167,
+                  167,
+                  120,
+                  0.675
+                ],
+                [
+                  165,
+                  118,
+                  56,
+                  0.288
+                ],
+                [
+                  164,
+                  55,
+                  28,
+                  0.113
+                ],
+                [
+                  164,
+                  28,
+                  12,
+                  0.044
+                ],
+                [
+                  162,
+                  12,
+                  1,
+                  0.015
+                ],
+                [
+                  161,
+                  1,
+                  0,
+                  0.006
+                ],
+                [
+                  160,
+                  0,
+                  0,
+                  0.002
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 165,
+              "tokens": 382,
+              "prepare": 1477.318,
+              "forward": 5203.037,
+              "finish": 74.1971,
+              "ple_prompt": 7.8468,
+              "ple_decode": 206.8037,
+              "depths": [
+                [
+                  165,
+                  165,
+                  119,
+                  0.631
+                ],
+                [
+                  165,
+                  119,
+                  58,
+                  0.265
+                ],
+                [
+                  164,
+                  58,
+                  24,
+                  0.092
+                ],
+                [
+                  163,
+                  23,
+                  13,
+                  0.041
+                ],
+                [
+                  161,
+                  13,
+                  3,
+                  0.017
+                ],
+                [
+                  158,
+                  3,
+                  0,
+                  0.007
+                ],
+                [
+                  158,
+                  0,
+                  0,
+                  0.003
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 3,
+              "tokens": 8,
+              "prepare": 24.8091,
+              "forward": 82.2314,
+              "finish": 0.9267,
+              "ple_prompt": 96.5806,
+              "ple_decode": 3.3677,
+              "depths": [
+                [
+                  3,
+                  3,
+                  3,
+                  0.515
+                ],
+                [
+                  3,
+                  3,
+                  2,
+                  0.178
+                ],
+                [
+                  2,
+                  1,
+                  0,
+                  0.048
+                ],
+                [
+                  2,
+                  0,
+                  0,
+                  0.014
+                ],
+                [
+                  1,
+                  0,
+                  0,
+                  0.003
+                ],
+                [
+                  1,
+                  0,
+                  0,
+                  0.002
+                ],
+                [
+                  1,
+                  0,
+                  0,
+                  0.001
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30878.3,
+              39250.49,
+              36126.18
+            ],
+            "VmRSS": [
+              2964.88,
+              4827.71,
+              4829.93
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "05-p1-unsloth-solo-mtp",
+          "tag": "p1",
+          "model": "unsloth",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "1069373669c0b2990aa6e5c881c8cfd4fe2eda2229515c8c8ad4745159ec7cfd",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9185970176,
+          "backing_capacity": 8136425472,
+          "prepared_ms": 1609,
+          "load_ms": 12181,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 84.995,
+              "prefill": 2347.367,
+              "wall": 7209.49,
+              "ttft": 881.52,
+              "draft": 291,
+              "accepted": 193,
+              "rounds": 188,
+              "snapshot": 123.86,
+              "hits": 20736,
+              "reads": 72760
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.669,
+              "prefill": 1443.208,
+              "wall": 8940.2,
+              "ttft": 1427.84,
+              "draft": 310,
+              "accepted": 201,
+              "rounds": 181,
+              "snapshot": 157.83,
+              "hits": 47675,
+              "reads": 45557
+            }
+          },
+          "diagnostic": {
+            "s": {
+              "cycles": 188,
+              "tokens": 381,
+              "prepare": 442.2939,
+              "forward": 3975.4057,
+              "finish": 31.303,
+              "ple_prompt": 566.1718,
+              "ple_decode": 218.8526,
+              "depths": [
+                [
+                  188,
+                  188,
+                  139,
+                  0.726
+                ],
+                [
+                  88,
+                  83,
+                  46,
+                  0.465
+                ],
+                [
+                  15,
+                  14,
+                  8,
+                  0.368
+                ]
+              ]
+            },
+            "l": {
+              "cycles": 181,
+              "tokens": 382,
+              "prepare": 477.453,
+              "forward": 4032.0188,
+              "finish": 29.0823,
+              "ple_prompt": 232.4882,
+              "ple_decode": 219.3357,
+              "depths": [
+                [
+                  181,
+                  181,
+                  127,
+                  0.694
+                ],
+                [
+                  101,
+                  83,
+                  57,
+                  0.485
+                ],
+                [
+                  22,
+                  19,
+                  14,
+                  0.506
+                ],
+                [
+                  6,
+                  4,
+                  3,
+                  0.431
+                ]
+              ]
+            },
+            "w1": {
+              "cycles": 4,
+              "tokens": 8,
+              "prepare": 20.2392,
+              "forward": 88.7424,
+              "finish": 0.6803,
+              "ple_prompt": 1633.62,
+              "ple_decode": 6.7819,
+              "depths": [
+                [
+                  4,
+                  4,
+                  2,
+                  0.725
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.943
+                ],
+                [
+                  1,
+                  1,
+                  1,
+                  0.473
+                ]
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30911.12,
+              39271.32,
+              36130.92
+            ],
+            "VmRSS": [
+              2920.01,
+              4792.19,
+              4793.97
+            ]
+          },
+          "ngram_table_resident": "false"
+        }
+      ],
+      "normal_service": {
+        "build": "0.45.0 (628af1d7a753)",
+        "restored_same_config": true,
+        "reply": "OK",
+        "seconds_after_stop": 507.51
+      }
+    },
+    "three": {
+      "runs": [
+        {
+          "name": "00-q1-custom-solo-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 8727212032,
+          "backing_capacity": 7729905664,
+          "prepared_ms": 1560,
+          "load_ms": 12221,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.931,
+              "prefill": 2911.478,
+              "wall": 6502.25,
+              "ttft": 713.23,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 119.72,
+              "hits": 20638,
+              "reads": 72682
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.406,
+              "prefill": 2360.844,
+              "wall": 7309.43,
+              "ttft": 878.98,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 159.26,
+              "hits": 49177,
+              "reads": 43751
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30890.99,
+              39253.43,
+              36108.65
+            ],
+            "VmRSS": [
+              2972.46,
+              4840.36,
+              4842.19
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "01-q3-custom-solo-mtp",
+          "tag": "q3",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "cc49c016b558ec41df47379e48adbc0443162bfaa688d0d1a39bb7f1d7b1cb3f",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 8910848000,
+          "backing_capacity": 7892631552,
+          "prepared_ms": 1479,
+          "load_ms": 12308,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.337,
+              "prefill": 2910.823,
+              "wall": 6535.18,
+              "ttft": 713.74,
+              "draft": 280,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 122.45,
+              "hits": 20636,
+              "reads": 72732
+            },
+            "l": {
+              "n": 3,
+              "decode": 82.274,
+              "prefill": 2390.278,
+              "wall": 7340.47,
+              "ttft": 868.01,
+              "draft": 278,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 151.17,
+              "hits": 49235,
+              "reads": 43789
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30899.49,
+              39286.2,
+              36142.4
+            ],
+            "VmRSS": [
+              2981.03,
+              4858.04,
+              4859.87
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "02-q3-custom-solo-mtp",
+          "tag": "q3",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "cc49c016b558ec41df47379e48adbc0443162bfaa688d0d1a39bb7f1d7b1cb3f",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 8970625024,
+          "backing_capacity": 7945584640,
+          "prepared_ms": 1376,
+          "load_ms": 11853,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.278,
+              "prefill": 2885.501,
+              "wall": 6555.87,
+              "ttft": 719.77,
+              "draft": 280,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 126.99,
+              "hits": 20635,
+              "reads": 72733
+            },
+            "l": {
+              "n": 3,
+              "decode": 82.772,
+              "prefill": 2400.62,
+              "wall": 7294.43,
+              "ttft": 863.87,
+              "draft": 278,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 149.25,
+              "hits": 49239,
+              "reads": 43785
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30895.93,
+              39252.99,
+              36103.02
+            ],
+            "VmRSS": [
+              2958.86,
+              4813.3,
+              4815.62
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "03-q1-custom-solo-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 8985626624,
+          "backing_capacity": 7958888448,
+          "prepared_ms": 1372,
+          "load_ms": 11615,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.903,
+              "prefill": 2912.265,
+              "wall": 6506.81,
+              "ttft": 713.39,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 120.32,
+              "hits": 20638,
+              "reads": 72682
+            },
+            "l": {
+              "n": 3,
+              "decode": 83.224,
+              "prefill": 2386.403,
+              "wall": 7290.09,
+              "ttft": 870.12,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 161.3,
+              "hits": 49175,
+              "reads": 43753
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30900.18,
+              39215.99,
+              36067.27
+            ],
+            "VmRSS": [
+              2963.09,
+              4824.12,
+              4825.91
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "04-q1-unsloth-solo-mtp",
+          "tag": "q1",
+          "model": "unsloth",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9095520256,
+          "backing_capacity": 8056274944,
+          "prepared_ms": 1516,
+          "load_ms": 13798,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 89.078,
+              "prefill": 2900.66,
+              "wall": 6501.98,
+              "ttft": 715.28,
+              "draft": 291,
+              "accepted": 193,
+              "rounds": 188,
+              "snapshot": 118.39,
+              "hits": 20734,
+              "reads": 72762
+            },
+            "l": {
+              "n": 3,
+              "decode": 81.558,
+              "prefill": 1899.218,
+              "wall": 8044.83,
+              "ttft": 1088.85,
+              "draft": 310,
+              "accepted": 201,
+              "rounds": 181,
+              "snapshot": 167.37,
+              "hits": 47661,
+              "reads": 45571
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30847.3,
+              39197.51,
+              36050.79
+            ],
+            "VmRSS": [
+              2898.31,
+              4755.5,
+              4757.33
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "05-q3-unsloth-solo-mtp",
+          "tag": "q3",
+          "model": "unsloth",
+          "suite": "solo",
+          "mode": "mtp",
+          "binary": "cc49c016b558ec41df47379e48adbc0443162bfaa688d0d1a39bb7f1d7b1cb3f",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 8960946176,
+          "backing_capacity": 7936999424,
+          "prepared_ms": 1461,
+          "load_ms": 13543,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.607,
+              "prefill": 2881.234,
+              "wall": 6540.0,
+              "ttft": 720.35,
+              "draft": 302,
+              "accepted": 196,
+              "rounds": 186,
+              "snapshot": 119.95,
+              "hits": 20834,
+              "reads": 72790
+            },
+            "l": {
+              "n": 3,
+              "decode": 80.805,
+              "prefill": 1822.054,
+              "wall": 8233.84,
+              "ttft": 1137.03,
+              "draft": 319,
+              "accepted": 205,
+              "rounds": 177,
+              "snapshot": 163.42,
+              "hits": 47690,
+              "reads": 45622
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30850.56,
+              39226.84,
+              36081.18
+            ],
+            "VmRSS": [
+              2901.46,
+              4760.74,
+              4762.71
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "06-q1-custom-solo-ar",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "solo",
+          "mode": "ar",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf"
+          ],
+          "cache_bytes": 9170137088,
+          "backing_capacity": 8122400768,
+          "prepared_ms": 1326,
+          "load_ms": 10649,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 58.248,
+              "prefill": 3028.22,
+              "wall": 8702.44,
+              "ttft": 686.33,
+              "draft": 0,
+              "accepted": 0,
+              "rounds": 0,
+              "snapshot": 117.23,
+              "hits": 20199,
+              "reads": 71729
+            },
+            "l": {
+              "n": 3,
+              "decode": 55.693,
+              "prefill": 2378.022,
+              "wall": 10241.52,
+              "ttft": 1092.67,
+              "draft": 0,
+              "accepted": 0,
+              "rounds": 0,
+              "snapshot": 150.38,
+              "hits": 48420,
+              "reads": 43068
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              29392.66,
+              37388.62,
+              34230.57
+            ],
+            "VmRSS": [
+              2948.55,
+              4805.26,
+              4807.57
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "07-q1-unsloth-solo-ar",
+          "tag": "q1",
+          "model": "unsloth",
+          "suite": "solo",
+          "mode": "ar",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8"
+          ],
+          "cache_bytes": 9155893248,
+          "backing_capacity": 8109752320,
+          "prepared_ms": 1705,
+          "load_ms": 21006,
+          "growth": [],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 58.64,
+              "prefill": 3036.369,
+              "wall": 8653.0,
+              "ttft": 685.23,
+              "draft": 0,
+              "accepted": 0,
+              "rounds": 0,
+              "snapshot": 112.1,
+              "hits": 20310,
+              "reads": 71618
+            },
+            "l": {
+              "n": 3,
+              "decode": 55.43,
+              "prefill": 2423.71,
+              "wall": 10192.6,
+              "ttft": 1064.87,
+              "draft": 0,
+              "accepted": 0,
+              "rounds": 0,
+              "snapshot": 156.48,
+              "hits": 47244,
+              "reads": 44244
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              29408.23,
+              37402.68,
+              34243.7
+            ],
+            "VmRSS": [
+              2890.02,
+              4746.38,
+              4748.2
+            ]
+          },
+          "ngram_table_resident": "false"
+        }
+      ],
+      "normal_service": {
+        "build": "0.45.0 (628af1d7a753)",
+        "restored_same_config": true,
+        "reply": "OK",
+        "seconds_after_stop": 646.71
+      }
+    },
+    "four": {
+      "runs": [
+        {
+          "name": "00-q1-custom-c4p-ar",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c4p",
+          "mode": "ar",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "4",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf"
+          ],
+          "cache_bytes": 10288730112,
+          "backing_capacity": 9113632768,
+          "prepared_ms": 1178,
+          "load_ms": 10276,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 4,
+              "batch_ms": 3370.353,
+              "batch_tps": 151.913,
+              "total_draft": 0,
+              "total_accepted": 0,
+              "cache": [
+                2039
+              ],
+              "width": [
+                4
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              29459.98,
+              30030.07,
+              30030.41
+            ],
+            "VmRSS": [
+              2898.64,
+              2936.12,
+              2936.29
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "01-q1-custom-c4p-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c4p",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "4",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10172012544,
+          "backing_capacity": 9010216960,
+          "prepared_ms": 1129,
+          "load_ms": 11480,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 4,
+              "batch_ms": 2678.233,
+              "batch_tps": 191.171,
+              "total_draft": 224,
+              "total_accepted": 196,
+              "cache": [
+                2039
+              ],
+              "width": [
+                4
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30939.18,
+              31932.12,
+              31932.52
+            ],
+            "VmRSS": [
+              2888.37,
+              2926.11,
+              2926.27
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "02-q4-custom-c4p-mtp",
+          "tag": "q4",
+          "model": "custom",
+          "suite": "c4p",
+          "mode": "mtp",
+          "binary": "6d7bedbd7061a901b2fed063874e06803a7159180b539817badd4d2d1f10f098",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "4",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10175606784,
+          "backing_capacity": 9013428224,
+          "prepared_ms": 1094,
+          "load_ms": 11242,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 4,
+              "batch_ms": 2695.12,
+              "batch_tps": 189.973,
+              "total_draft": 224,
+              "total_accepted": 196,
+              "cache": [
+                2039
+              ],
+              "width": [
+                4
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30940.24,
+              31933.19,
+              31933.59
+            ],
+            "VmRSS": [
+              2887.57,
+              2925.85,
+              2925.91
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "03-q1-custom-c6p-ar",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c6p",
+          "mode": "ar",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "6",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf"
+          ],
+          "cache_bytes": 10104123392,
+          "backing_capacity": 8950054912,
+          "prepared_ms": 1078,
+          "load_ms": 10519,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 6,
+              "batch_ms": 4011.216,
+              "batch_tps": 191.463,
+              "total_draft": 0,
+              "total_accepted": 0,
+              "cache": [
+                2039
+              ],
+              "width": [
+                6
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              29669.61,
+              30399.7,
+              30400.3
+            ],
+            "VmRSS": [
+              2909.75,
+              2948.17,
+              2948.29
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "04-q1-custom-c6p-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c6p",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "6",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10147516416,
+          "backing_capacity": 8988524544,
+          "prepared_ms": 1060,
+          "load_ms": 11354,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 6,
+              "batch_ms": 4681.123,
+              "batch_tps": 164.063,
+              "total_draft": 318,
+              "total_accepted": 270,
+              "cache": [
+                2039
+              ],
+              "width": [
+                6
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31075.73,
+              32416.95,
+              32417.61
+            ],
+            "VmRSS": [
+              2806.43,
+              2845.21,
+              2845.54
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "05-q4-custom-c6p-mtp",
+          "tag": "q4",
+          "model": "custom",
+          "suite": "c6p",
+          "mode": "mtp",
+          "binary": "6d7bedbd7061a901b2fed063874e06803a7159180b539817badd4d2d1f10f098",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "6",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10185287680,
+          "backing_capacity": 9021947904,
+          "prepared_ms": 1127,
+          "load_ms": 11380,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 6,
+              "batch_ms": 4383.908,
+              "batch_tps": 175.186,
+              "total_draft": 198,
+              "total_accepted": 174,
+              "cache": [
+                2039
+              ],
+              "width": [
+                6
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31160.31,
+              32501.46,
+              32502.12
+            ],
+            "VmRSS": [
+              2909.57,
+              2948.69,
+              2948.85
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "06-q4-custom-c6p-mtp",
+          "tag": "q4",
+          "model": "custom",
+          "suite": "c6p",
+          "mode": "mtp",
+          "binary": "6d7bedbd7061a901b2fed063874e06803a7159180b539817badd4d2d1f10f098",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "6",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10246569984,
+          "backing_capacity": 9076277248,
+          "prepared_ms": 1135,
+          "load_ms": 13767,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 6,
+              "batch_ms": 4427.512,
+              "batch_tps": 173.461,
+              "total_draft": 210,
+              "total_accepted": 180,
+              "cache": [
+                2039
+              ],
+              "width": [
+                6
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31173.06,
+              32514.21,
+              32514.87
+            ],
+            "VmRSS": [
+              2922.45,
+              2961.62,
+              2961.82
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "07-q1-custom-c6p-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c6p",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "6",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10276935680,
+          "backing_capacity": 9103212544,
+          "prepared_ms": 1286,
+          "load_ms": 20605,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 6,
+              "batch_ms": 4412.659,
+              "batch_tps": 174.045,
+              "total_draft": 216,
+              "total_accepted": 180,
+              "cache": [
+                2039
+              ],
+              "width": [
+                6
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31179.44,
+              32520.65,
+              32521.31
+            ],
+            "VmRSS": [
+              2929.52,
+              2968.39,
+              2968.58
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "08-q1-custom-c8p-ar",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c8p",
+          "mode": "ar",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "8",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf"
+          ],
+          "cache_bytes": 10256838656,
+          "backing_capacity": 9085386752,
+          "prepared_ms": 1073,
+          "load_ms": 10374,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 8,
+              "batch_ms": 4709.371,
+              "batch_tps": 217.439,
+              "total_draft": 0,
+              "total_accepted": 0,
+              "cache": [
+                2039
+              ],
+              "width": [
+                8
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              29867.36,
+              30757.45,
+              30758.31
+            ],
+            "VmRSS": [
+              2928.32,
+              2967.19,
+              2967.6
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "09-q1-custom-c8pr-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c8pr",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "8",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10370533376,
+          "backing_capacity": 9186115584,
+          "prepared_ms": 1302,
+          "load_ms": 11857,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 8,
+              "batch_ms": 5018.658,
+              "batch_tps": 204.039,
+              "total_draft": 424,
+              "total_accepted": 360,
+              "cache": [
+                2039
+              ],
+              "width": [
+                8
+              ]
+            },
+            "r": {
+              "n": 8,
+              "batch_ms": 2789.299,
+              "batch_tps": 367.117,
+              "total_draft": 880,
+              "total_accepted": 880,
+              "cache": [
+                2034
+              ],
+              "width": [
+                8
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31404.81,
+              33641.62,
+              33642.55
+            ],
+            "VmRSS": [
+              2936.12,
+              3233.61,
+              3233.63
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "10-q4-custom-c8pr-mtp",
+          "tag": "q4",
+          "model": "custom",
+          "suite": "c8pr",
+          "mode": "mtp",
+          "binary": "6d7bedbd7061a901b2fed063874e06803a7159180b539817badd4d2d1f10f098",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "8",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10264375296,
+          "backing_capacity": 9092071424,
+          "prepared_ms": 1184,
+          "load_ms": 11543,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 8,
+              "batch_ms": 4988.22,
+              "batch_tps": 205.284,
+              "total_draft": 280,
+              "total_accepted": 240,
+              "cache": [
+                2039
+              ],
+              "width": [
+                8
+              ]
+            },
+            "r": {
+              "n": 8,
+              "batch_ms": 2655.676,
+              "batch_tps": 385.589,
+              "total_draft": 880,
+              "total_accepted": 880,
+              "cache": [
+                2034
+              ],
+              "width": [
+                8
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31414.38,
+              33652.3,
+              33653.23
+            ],
+            "VmRSS": [
+              2945.56,
+              3244.16,
+              3244.3
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "11-q4-custom-c8p-mtp",
+          "tag": "q4",
+          "model": "custom",
+          "suite": "c8p",
+          "mode": "mtp",
+          "binary": "6d7bedbd7061a901b2fed063874e06803a7159180b539817badd4d2d1f10f098",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "8",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10298155008,
+          "backing_capacity": 9122021376,
+          "prepared_ms": 1176,
+          "load_ms": 11572,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 8,
+              "batch_ms": 4937.584,
+              "batch_tps": 207.389,
+              "total_draft": 272,
+              "total_accepted": 240,
+              "cache": [
+                2039
+              ],
+              "width": [
+                8
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31420.75,
+              33110.56,
+              33111.36
+            ],
+            "VmRSS": [
+              2951.63,
+              2991.8,
+              2992.09
+            ]
+          },
+          "ngram_table_resident": "false"
+        },
+        {
+          "name": "12-q1-custom-c8p-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "c8p",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "8",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "4096",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 10293053440,
+          "backing_capacity": 9117499392,
+          "prepared_ms": 1165,
+          "load_ms": 11955,
+          "growth": [],
+          "performance": {
+            "p": {
+              "n": 8,
+              "batch_ms": 5091.374,
+              "batch_tps": 201.124,
+              "total_draft": 384,
+              "total_accepted": 328,
+              "cache": [
+                2039
+              ],
+              "width": [
+                8
+              ]
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              31419.69,
+              33109.3,
+              33110.29
+            ],
+            "VmRSS": [
+              2951.83,
+              2991.57,
+              2992.26
+            ]
+          },
+          "ngram_table_resident": "false"
+        }
+      ],
+      "normal_service": {
+        "build": "0.45.0 (628af1d7a753)",
+        "restored_same_config": true,
+        "reply": "OK",
+        "seconds_after_stop": 286.39
+      }
+    },
+    "history": {
+      "runs": [
+        {
+          "name": "00-q1-custom-history-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "history",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--cache-ram-bytes",
+            "9561894912",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9561894912,
+          "backing_capacity": 8469544960,
+          "prepared_ms": 1370,
+          "load_ms": 12327,
+          "growth": [
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7281049600",
+              "segments": "55",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "1017.725287"
+            }
+          ],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 88.522,
+              "prefill": 2952.523,
+              "wall": 6496.15,
+              "ttft": 704.25,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 117.39,
+              "hits": 20641,
+              "reads": 72679
+            },
+            "l": {
+              "n": 3,
+              "decode": 78.03,
+              "prefill": 1703.116,
+              "wall": 16443.51,
+              "ttft": 3454.51,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 1490.51,
+              "hits": 51925,
+              "reads": 41003
+            },
+            "d": {
+              "n": 18,
+              "decode": 93.114,
+              "prefill": 1713.198,
+              "wall": 50715.63,
+              "ttft": 1409.74,
+              "draft": 1700,
+              "accepted": 1234,
+              "rounds": 1066,
+              "snapshot": 1057.34,
+              "hits": 270214,
+              "reads": 284690
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30897.12,
+              43869.55,
+              39637.09
+            ],
+            "VmRSS": [
+              2957.45,
+              8031.63,
+              8031.79
+            ]
+          },
+          "ngram_table_resident": "false",
+          "history": {
+            "growth": [
+              [
+                "l2",
+                1017.725
+              ]
+            ],
+            "preparation": 1370,
+            "wall": 174300.24982290342,
+            "snap": 4067.6768469999997,
+            "queue": 14189.401565,
+            "long_wall": 16443.511817022227,
+            "long_queue": 6736.076951,
+            "l2": 3684.7272209997755,
+            "l2_snap": 1138.008157
+          }
+        },
+        {
+          "name": "01-q5-custom-history-mtp",
+          "tag": "q5",
+          "model": "custom",
+          "suite": "history",
+          "mode": "mtp",
+          "binary": "d82f7e1fed7f1f5ba42e407d38d230c3c21c897a078684e65cac93e437667669",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--cache-ram-bytes",
+            "9561894912",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9561894912,
+          "backing_capacity": 8469544960,
+          "prepared_ms": 8934,
+          "load_ms": 26757,
+          "growth": [
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7138574336",
+              "segments": "107",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "223.480846"
+            },
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7205289984",
+              "segments": "108",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "501.557104"
+            },
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7272005632",
+              "segments": "109",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "362.433289"
+            }
+          ],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 87.08,
+              "prefill": 2602.183,
+              "wall": 6850.02,
+              "ttft": 796.71,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 125.34,
+              "hits": 20641,
+              "reads": 72679
+            },
+            "l": {
+              "n": 3,
+              "decode": 84.091,
+              "prefill": 2097.114,
+              "wall": 10187.57,
+              "ttft": 1771.46,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 438.88,
+              "hits": 51905,
+              "reads": 41023
+            },
+            "d": {
+              "n": 18,
+              "decode": 92.021,
+              "prefill": 2205.407,
+              "wall": 45926.31,
+              "ttft": 1131.9,
+              "draft": 1700,
+              "accepted": 1234,
+              "rounds": 1066,
+              "snapshot": 995.26,
+              "hits": 270215,
+              "reads": 284689
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30824.11,
+              43876.17,
+              39720.47
+            ],
+            "VmRSS": [
+              2911.5,
+              8024.59,
+              8025.39
+            ]
+          },
+          "ngram_table_resident": "false",
+          "history": {
+            "growth": [
+              [
+                "l2",
+                223.481
+              ],
+              [
+                "w3",
+                501.557
+              ],
+              [
+                "w3",
+                362.433
+              ]
+            ],
+            "preparation": 8934,
+            "wall": 164184.61011783802,
+            "snap": 3520.728651,
+            "queue": 10236.228336,
+            "long_wall": 10187.571575981565,
+            "long_queue": 2368.824959,
+            "l2": 2671.613737998996,
+            "l2_snap": 301.800611
+          }
+        },
+        {
+          "name": "02-q5-custom-history-mtp",
+          "tag": "q5",
+          "model": "custom",
+          "suite": "history",
+          "mode": "mtp",
+          "binary": "d82f7e1fed7f1f5ba42e407d38d230c3c21c897a078684e65cac93e437667669",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--cache-ram-bytes",
+            "9561894912",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9561894912,
+          "backing_capacity": 8469544960,
+          "prepared_ms": 1246,
+          "load_ms": 12468,
+          "growth": [
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7138574336",
+              "segments": "107",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "113.312389"
+            },
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7205289984",
+              "segments": "108",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "420.624819"
+            },
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7272005632",
+              "segments": "109",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "485.504193"
+            }
+          ],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 87.284,
+              "prefill": 2851.3,
+              "wall": 6631.33,
+              "ttft": 728.12,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 122.57,
+              "hits": 20638,
+              "reads": 72682
+            },
+            "l": {
+              "n": 3,
+              "decode": 80.899,
+              "prefill": 2059.306,
+              "wall": 8755.73,
+              "ttft": 1268.17,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 340.83,
+              "hits": 51901,
+              "reads": 41027
+            },
+            "d": {
+              "n": 18,
+              "decode": 92.418,
+              "prefill": 2391.645,
+              "wall": 41733.44,
+              "ttft": 914.52,
+              "draft": 1700,
+              "accepted": 1234,
+              "rounds": 1066,
+              "snapshot": 807.86,
+              "hits": 270211,
+              "reads": 284693
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30824.11,
+              43876.16,
+              39720.47
+            ],
+            "VmRSS": [
+              2911.0,
+              8022.88,
+              8023.37
+            ]
+          },
+          "ngram_table_resident": "false",
+          "history": {
+            "growth": [
+              [
+                "l2",
+                113.312
+              ],
+              [
+                "w3",
+                420.625
+              ],
+              [
+                "w3",
+                485.504
+              ]
+            ],
+            "preparation": 1246,
+            "wall": 159496.87674402958,
+            "snap": 3215.959299,
+            "queue": 7528.473423,
+            "long_wall": 8755.726120987674,
+            "long_queue": 805.200423,
+            "l2": 2629.1550369933248,
+            "l2_snap": 193.765783
+          }
+        },
+        {
+          "name": "03-q1-custom-history-mtp",
+          "tag": "q1",
+          "model": "custom",
+          "suite": "history",
+          "mode": "mtp",
+          "binary": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+          "server_args": [
+            "serve",
+            "--port",
+            "55931",
+            "--sessions",
+            "1",
+            "llm",
+            "--model",
+            "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+            "--context",
+            "133760",
+            "--served-model-name",
+            "bench",
+            "--think",
+            "off",
+            "--max-pending-per-client",
+            "8",
+            "--cache-ram-bytes",
+            "9561894912",
+            "--ple-model",
+            "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+            "--speculative",
+            "mtp"
+          ],
+          "cache_bytes": 9561894912,
+          "backing_capacity": 8469544960,
+          "prepared_ms": 1175,
+          "load_ms": 15675,
+          "growth": [
+            {
+              "schema": "component-cache-v1",
+              "event": "backing_grown",
+              "committed_bytes": "7281049600",
+              "segments": "55",
+              "long_term_pinned_bytes": "0",
+              "acquire_ms": "209.289676"
+            }
+          ],
+          "performance": {
+            "s": {
+              "n": 3,
+              "decode": 86.607,
+              "prefill": 2755.063,
+              "wall": 6746.26,
+              "ttft": 754.33,
+              "draft": 277,
+              "accepted": 190,
+              "rounds": 194,
+              "snapshot": 127.79,
+              "hits": 20639,
+              "reads": 72681
+            },
+            "l": {
+              "n": 3,
+              "decode": 81.88,
+              "prefill": 1975.972,
+              "wall": 8936.14,
+              "ttft": 1320.09,
+              "draft": 272,
+              "accepted": 182,
+              "rounds": 200,
+              "snapshot": 422.72,
+              "hits": 51901,
+              "reads": 41027
+            },
+            "d": {
+              "n": 18,
+              "decode": 90.787,
+              "prefill": 2429.792,
+              "wall": 41915.52,
+              "ttft": 898.73,
+              "draft": 1700,
+              "accepted": 1234,
+              "rounds": 1066,
+              "snapshot": 829.81,
+              "hits": 270192,
+              "reads": 284712
+            }
+          },
+          "observed_mib": {
+            "hipUsed": [
+              30870.87,
+              43857.54,
+              39642.34
+            ],
+            "VmRSS": [
+              2956.79,
+              8029.02,
+              8029.86
+            ]
+          },
+          "ngram_table_resident": "false",
+          "history": {
+            "growth": [
+              [
+                "l2",
+                209.29
+              ]
+            ],
+            "preparation": 1175,
+            "wall": 161208.3853109798,
+            "snap": 2817.98454,
+            "queue": 7471.960104,
+            "long_wall": 8936.139165976783,
+            "long_queue": 833.432711,
+            "l2": 2797.4045739974827,
+            "l2_snap": 284.63559499999997
+          }
+        }
+      ],
+      "normal_service": {
+        "build": "0.45.0 (628af1d7a753)",
+        "restored_same_config": true,
+        "reply": "OK",
+        "seconds_after_stop": 794.34
+      }
+    }
+  },
+  "interrupted": {
+    "completed_128": 8,
+    "id": 66,
+    "reason": "reference finished with stop at 68",
+    "normal_reply": "OK",
+    "backing_test": "PASS: precommitted and on-demand blocks, accounting, racing borrowers, pinned lifetime, bounded copies, leases and failure drains, configured transfer streams\nPASS: restricted io_uring retains registered cache backing"
+  },
+  "counts": {
+    "main_128": 302,
+    "all_128": 310,
+    "natural_68": 5,
+    "setup": 186,
+    "mismatches": 0
+  }
+}
