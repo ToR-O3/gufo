@@ -64,7 +64,7 @@ struct Settings {
              std::to_string(std::bit_cast<std::uint32_t>(s.tau));
     };
     std::string key =
-        "nemosand:v2:8daeed473b134b5d449faa974084494052331878:slot0:w8:stream2:"
+        "nemosand:v3:7a3903452055d2e687830d4bf6d5c79ad57c23a6:slot0:w8:stream2:"
         "q8:control1:";
     key += prefill_only ? "prefill" : "all";
     if (shuffle_seed)

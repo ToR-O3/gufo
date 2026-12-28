@@ -28,6 +28,13 @@ public:
     }
   }
 
+  gufo::models::nemochonk::ExpertStreaming Streaming(
+      gufo::models::nemochonk::ExpertStreaming options = {}) const {
+    if (!path_.empty())
+      options.engram_bytes = Projection::DeviceBytes();
+    return options;
+  }
+
   void Install(gufo::models::nemochonk::Engine& engine) {
     if (path_.empty())
       return;

@@ -65,9 +65,9 @@ ToR-O3/main の `7f0edcfe` から分岐し、公式 `v0.45.0`（`3b440f24`）の
 |Flash-NextのPR検査|調整|廃止された `cmake/Checks.cmake` の独自リストを除去。公式のモデル別宣言に起動、継続、DFlash2、RoPEを追加。共通テストを参照し、混在形式、GDN、外部PLE、MTPの追加検査を残す。|
 |従来のDFlash|廃止|Qwen 27B用の独自共通ライブラリと未使用の候補打ち切りを廃止。利用者は27Bだけで、公式の `src/models/qwen/hip/dflash` で足りる。27Bの機能は維持。Flash-NextとQwen4は別の `qwen4exp_engine` を使う。|
 
-## 凍結中の外部拡張の点検
+## 別ブランチで検証する外部拡張
 
-[NemoSand の保存ブランチ](https://github.com/ToR-O3/gufo/tree/codex/nemosand-v0440-main/docs/internal/models/nemochonk-nano/nemosand)は通常構成と分けて管理します。Gufoの更新時には次の差分と影響を版別の検証記録に残し、移植と実機試験は再開時に行います。[v0.45での5項目の点検結果](internal/reviews/v0450/README.ja.md#nemosand)を参照してください。
+[NemoSand](internal/models/nemochonk-nano/nemosand/README.md)は通常構成と分けて管理します。[v0.45への統合時点の点検](internal/reviews/v0450/README.ja.md#nemosand)の後、専用ブランチで外部モジュールを拡張API 0.3.146へ移植しました。[NemoSand v0.2.1の反映内容と検査結果](internal/models/nemochonk-nano/nemosand/V045.ja.md)を参照してください。Gufo更新時は次の5項目を確認します。
 
 |確認対象|更新時に見る差分|
 |---|---|

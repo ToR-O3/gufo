@@ -5,8 +5,10 @@ from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-gpu = (root / "build/module/hip/nemochonk_kernels.hip").read_text()
-base = (root / "build/base/hip/nemochonk_kernels.hip").read_text()
+gpu = (root / "build/module/hip/nemochonk_kernels_common.hpp").read_text()
+gpu += (root / "build/module/hip/nemochonk_kernels.hip").read_text()
+base = (root / "build/base/hip/nemochonk_kernels_common.hpp").read_text()
+base += (root / "build/base/hip/nemochonk_kernels.hip").read_text()
 
 
 def function(source, name):

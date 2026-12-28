@@ -17,6 +17,10 @@ src += """
 #define __device__
 using __half = _Float16;
 struct uint2 { unsigned x,y; };
+struct uint4 { unsigned x,y,z,w; };
+struct float2 { float x,y; };
+struct float4 { float x,y,z,w; };
+inline constexpr unsigned hipHostMallocNonCoherent = 4;
 using hipMemGenericAllocationHandle_t = void*;
 struct hipMemAccessDesc {};
 struct hipMemAllocationProp {};
@@ -28,6 +32,9 @@ struct hipDeviceProp_t {
 enum { hipMemAttachGlobal, hipMemAdviseSetCoarseGrain, hipDeviceAttributeIntegrated };
 template<class T> hipError_t hipMalloc(T**, std::size_t);
 template<class T> hipError_t hipHostMalloc(T**, std::size_t, unsigned);
+hipError_t hipHostGetDevicePointer(void**, void*, unsigned);
+hipError_t hipMemset(void*, int, std::size_t);
+hipError_t hipStreamWaitEvent(hipStream_t, hipEvent_t, unsigned);
 hipError_t hipFree(void*);
 hipError_t hipGetLastError();
 hipError_t hipDeviceSynchronize();

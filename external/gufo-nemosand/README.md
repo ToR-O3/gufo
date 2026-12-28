@@ -1,11 +1,11 @@
-# NemoSand 外部版（Gufo v0.44、Linux / gfx1151）
+# NemoSand 外部版（Gufo v0.45、Linux / gfx1151）
 
-ToR-O3/gufo v0.44（`7f0edcfe`）を基準とする凍結中の実験用モジュール。
+ToR-O3/gufo v0.45（`f45028fe`）とNemoSand v0.2.1を組み合わせた実験用モジュール。
 [標準の NemoChonk](../../docs/models/nemochonk-nano.md) と同名の `nemochonk_nano` を専用ストアで使う。
 通常イメージ、標準ソース、共通API、Qwen、Orca、拡張ロックは変更しない。
 
-**Engramを無効にした状態でSDKビルド、登録、生成、温度切り替え、復元まで実機で確認した。** 実際の表を用いた注入と品質・速度の評価は保留中。MTPの再思考で終了記号が本文に残る例がある。
-[凍結記録・設計・再開手順](../../docs/internal/models/nemochonk-nano/nemosand/README.md) と [NemoSandの原ライセンス](LICENSE.NemoSand) を参照。
+[v0.45の動作検証](../../docs/internal/models/nemochonk-nano/nemosand/V045.ja.md) と [v0.44の記録・設計](../../docs/internal/models/nemochonk-nano/nemosand/README.md) を参照。
+[NemoSandの原ライセンス](LICENSE.NemoSand) とモデル・アダプタの配布条件は個別に確認する。
 データを取得したり、サーバーを起動したりする処理は組み立て・CPU試験に含まれない。
 
 ## 実装の所在
@@ -19,16 +19,16 @@ ToR-O3/gufo v0.44（`7f0edcfe`）を基準とする凍結中の実験用モジ�
 | [残差への加算](nemosand/engram.hpp) | ブロック1直前で M4-Sparse の slot 0 を適用。24行×256値を射影し、ゲートを通った分をストリーム2に加える。既存のQ8演算でK2とVだけを求める。発火した行だけを、直前のブロックと同じ `HcReadRegs` に通す。 |
 | [設定と履歴](nemosand/settings.hpp) | 入力行の直前の確定履歴から強さ `alpha` と閾値 `tau` を選択。通常入力は親の値。制御行には注入しない。分割、並列レーン、木の別枝、復元を区別。資産と有効な注入条件をキャッシュ識別に含める。 |
 
-[NemoSandの参照版](https://github.com/RNA4219/NemoSand/tree/8daeed473b134b5d449faa974084494052331878) を基にした移植。
+[NemoSandの参照版](https://github.com/RNA4219/NemoSand/tree/7a3903452055d2e687830d4bf6d5c79ad57c23a6) を基にした移植。
 温度切り替えとEngramは独立で、どちらも指定を省けば無効。
 `alpha=0` はその区間の行参照・演算を省く。表自体を開かない試験では設定ファイルを外す。
-[NemoSand PR #2](https://github.com/RNA4219/NemoSand/pull/2) の `59860888` に合わせ、UTF-8の末尾が文字の途中なら、その位置の参照だけを見送る。元のバイトを保持し、次の位置でも現在位置を含む直近8トークン以内から組み立てる。KVの処理版は `nemosand:v2`。学習用の抽出器や公開重みは変更しない。
+[NemoSand v0.2.1](https://github.com/RNA4219/NemoSand/blob/7a3903452055d2e687830d4bf6d5c79ad57c23a6/CHANGELOG.md) に合わせ、8トークンの窓がUTF-8の途中から始まったら先頭の継続バイトを除く。末尾が未完成またはRFC 3629の範囲外なら、その位置の参照を見送る。次の位置は元のバイトから組み直す。KV識別子は `nemosand:v3`。制御トークンで窓を区切る方式（上流のmode 0）を使う。
 
 アダプタは全体のハッシュ、長さ、有限値を検査し、後半6,144行だけを同じ順序で量子化・転送する。256位置ごとの作業領域を含む追加GPU領域は、構造体の寸法で97.54 MiBから51.79 MiBへ減る。45.75 MiBは計算値で、実メモリ量や速度は未測定。
 
 ## 起動を伴わない再確認
 
-このディレクトリで実行する。固定したGitオブジェクト、Python 3.11以降、Bash、flock、G++（C++20とサンプラー試験用C++23）、CMake 3.27以上、ICU開発用ヘッダーとライブラリ、Rust（確認版1.92.0）が必要。Rustのパスは `RUSTC` で指定できる。
+このディレクトリで実行する。固定したGitオブジェクト、Python 3.11以降、Bash、flock、G++（C++20とサンプラー試験用C++23）、CMake 3.27以上、ICU開発用ヘッダーとライブラリ、RustとCargo（確認版1.92.0）が必要。サンプラー試験はGufoの `Cargo.lock` に従う。初回はCargoの依存取得が必要。
 
 ```sh
 python3 tools/assemble.py --base
@@ -65,4 +65,4 @@ python3 tools/prepare_assets.py "$CONFIG/phase.json" --models "$MODELS" \
 
 `all` は全区間、`shuffled` は同じバケット内でのシャッフル対照（整数の `shuffle_seed` が必要）。
 `prefill` は入力処理に限る評価用で、接頭辞再利用を無効にし、ディスクキャッシュ指定を拒否する。
-試験値は常用値に未採用。
+WSLで設定ファイルを指定したときの自動判定には、本体・MTP・画像用モデルに加えて射影の容量を含める。ゲストの空きだけでは不足するときは、GPUの空きからゲストRAM総量を差し引いた値も調べる。[実機での起動例と結果](../../docs/internal/models/nemochonk-nano/nemosand/V045.ja.md)を参照。試験値は常用値に未採用。

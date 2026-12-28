@@ -142,6 +142,6 @@ int main() {
   assert(target.position().temperature() == 0.6f);
   target.Accept(42, "{}");
   std::cout << "PASS split grammar close / speculative isolation\n";
-  std::cout << "PASS v0.44 JSON uint64 / sampler 8 rows x 64 logits / RNG / "
+  std::cout << "PASS JSON uint64 / sampler 8 rows x 64 logits / RNG / "
                "penalty / residual\n";
 }

@@ -72,11 +72,16 @@ std::string Window(std::span<const std::int32_t> ids, std::size_t prefix,
   for (auto i = begin; i < prefix; ++i)
     text.append(tok.TokenBytes(static_cast<std::uint32_t>(ids[i])));
   text.append(tok.TokenBytes(static_cast<std::uint32_t>(current)));
+  // A fixed window can start inside a byte-fallback character.
+  std::size_t skip = 0;
+  while (skip < text.size() && (text[skip] & 0xc0) == 0x80)
+    ++skip;
+  if (skip)
+    text.erase(0, skip);
   return text;
 }
 
-// The eight-token window may *begin* in a UTF-8 continuation. Inspect only
-// the final code point (NemoSand #2), without repairing or reading ahead.
+// Inspect the final code point only, without repairing or reading ahead.
 inline bool CompleteEnd(std::string_view text) {
   if (text.empty())
     return false;
@@ -88,7 +93,12 @@ inline bool CompleteEnd(std::string_view text) {
     return i + 1 == text.size();
   if (lead < 0xc2 || lead > 0xf4)
     return false;
-  return text.size() - i == (lead < 0xe0 ? 2u : lead < 0xf0 ? 3u : 4u);
+  if (text.size() - i != (lead < 0xe0 ? 2u : lead < 0xf0 ? 3u : 4u))
+    return false;
+  // RFC 3629 excludes overlongs, surrogates and values above U+10FFFF.
+  const auto second = static_cast<unsigned char>(text[i + 1]);
+  return !(lead == 0xe0 && second < 0xa0) && !(lead == 0xed && second >= 0xa0) &&
+         !(lead == 0xf0 && second < 0x90) && !(lead == 0xf4 && second > 0x8f);
 }
 
 using Ids = std::array<std::uint64_t, 4>;

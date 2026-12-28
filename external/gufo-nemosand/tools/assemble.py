@@ -49,7 +49,7 @@ def standard(out):
                                            b"    $<$<COMPILE_LANGUAGE:HIP>:-Wno-unused-command-line-argument>")
             dest.write_bytes(data)
             dest.chmod(member.mode & 0o755)
-    if digest(out)[0] != 72 or not changed:
+    if digest(out)[0] != 100 or not changed:
         raise ValueError("incomplete pinned tree")
     print("relocated includes in", changed, "files; CMake root adjusted")
 

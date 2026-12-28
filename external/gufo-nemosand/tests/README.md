@@ -1,8 +1,9 @@
 # NemoSand の検証記録
 
-[実機検証と再開条件](../../../docs/internal/models/nemochonk-nano/nemosand/README.md)にEngram無効時の結果と未解決の事例を記録した。
+[v0.45の移植と検査結果](../../../docs/internal/models/nemochonk-nano/nemosand/V045.ja.md)に最新の条件を記録した。
+[v0.44の実機検証と再開条件](../../../docs/internal/models/nemochonk-nano/nemosand/README.md)にEngram無効時の結果と未解決の事例を記録した。
 
-## CPUで確認した範囲
+## v0.44でのCPU試験
 
 基準は ToR-O3 Gufo `02c3c7e9`。Linux x86-64で、検査にはモデルの重みを使用していない。
 
@@ -32,7 +33,7 @@
 | ①〜④を反映した全幅版 | `build/verify-steps/full-width` | `5aa1161a7dfbe2cfe6342a3aaa6ba85fd803b33bab0e84dda192640725991f2a` |
 | ①〜⑤を反映したK2・V版 | `build/module` | `75e6df27513f5c4f3c6d02ea219c2d694eb9ca21de63c0146a6eab3ff967b25c` |
 
-## UMA復帰後の実機試験票
+## 実機試験票
 
 [6条件の試験票](acceptance.csv) は次の版でも使える空のひな型。凍結時のT0E0とT1E0の結果は[実機記録](../../../docs/internal/models/nemochonk-nano/nemosand/RESULTS.ja.md)を参照。以下は検証用の手順。標準環境のストア、キャッシュ、ポートは使わない。
 
@@ -60,9 +61,9 @@ gufo diagnose --section extensions --json
 `T0` は `--temperature 1.00` のみ、`T1` は下記の切り替え。 `E0` は設定省略、`E1` は共通、`E2` は区間別。
 
 ```sh
-gufo serve --host 0.0.0.0 --port 18085 llm \
+gufo serve --host 0.0.0.0 --port 18085 --sessions 1 llm \
   --model /models/NemoChonk/UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf \
-  --context 32768 --sessions 1 --speculative off \
+  --context 32768 --speculative off \
   --temperature 0.60 --thinking-temperature 0.93 \
   --nemosand-config /config/phase.json
 ```

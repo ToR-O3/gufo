@@ -96,7 +96,7 @@ int main() {
   RowCache cache(table, 12);
   Settings settings;
   settings.common = {0.8f, 0.05f};
-  assert(settings.Key().starts_with("nemosand:v2:"));
+  assert(settings.Key().starts_with("nemosand:v3:"));
   for (std::string_view text : {"é", "車", "🍵", "あ"}) {
     Bytes tok{text};
     Regions regions;
@@ -126,6 +126,17 @@ int main() {
                      "a") &&
          CompleteEnd(std::string_view("a\0", 2)));
   assert(!CompleteEnd("\x81\x82") && !CompleteEnd("a\xf5\x80\x80\x80"));
+  const Bytes edge{"車abcdef"};
+  const std::array<std::int32_t, 8> history{
+      1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007};
+  assert(Window(history, 8, 1008, edge) == "abcdef");
+  assert(Window({}, 0, 1001, edge).empty());
+  for (auto s : {"\xe0\x9f\xbf", "\xed\xa0\x80", "\xf0\x8f\xbf\xbf",
+                 "\xf4\x90\x80\x80"})
+    assert(!CompleteEnd(s));
+  for (auto s : {"\xe0\xa0\x80", "\xed\x9f\xbf", "\xf0\x90\x80\x80",
+                 "\xf4\x8f\xbf\xbf"})
+    assert(CompleteEnd(s));
   std::cout << "PASS UTF-8: 8 incomplete positions skipped, 4 complete x 24 "
                "rows, split = whole\n";
   const auto rejects = [&] {
