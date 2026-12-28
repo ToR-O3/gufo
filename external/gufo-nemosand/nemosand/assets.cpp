@@ -1,6 +1,9 @@
 #include "nemosand/assets.hpp"
 
+#include <sys/mman.h>
+
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <gufo/ext/gguf_reader.hpp>
@@ -114,6 +117,10 @@ Assets::Assets(const std::string& path) {
                              why);
   if (mapping.size != kOffset + kStride * kRows)
     throw std::invalid_argument("NemoSand: wrong Engram table length");
+  // Hashed 272-byte rows are scattered across the table. Avoid fetching a
+  // sequential window on every fault, without changing other model mappings.
+  if (::madvise(mapping.data, mapping.size, MADV_RANDOM) != 0)
+    std::perror("NemoSand: cannot disable Engram readahead");
   auto header =
       gufo::core::GgufReader::OpenMemory(mapping.data, mapping.size, &why);
   if (!header)
