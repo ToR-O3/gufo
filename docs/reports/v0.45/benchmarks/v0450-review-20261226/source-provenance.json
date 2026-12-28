@@ -171,5 +171,26 @@
         }
       }
     ]
+  },
+  "nemosand_readahead": {
+    "head": "40858159e23ade02aad935ebcefdbb7212296a32",
+    "base": "5e99869d3c57945014f4fea4d9a4f096e1652006",
+    "files": {
+      "run.py": "963ff8b75785afd8009b1e82b43b21804ee1221862a1da8dc773a04d20cf828a",
+      "control.py": "e75dd601945228be77c4f6cc991c8b2615e65f37f648b61ea17ebe6b58afed36",
+      "reverse.py": "b10a8b03ed7b2653d807f7b1b9b608f43d8d554dae3897ecdf8ab3ba683e0e10",
+      "reverse-control.py": "7c2461131aebad713d6450a9db641dabfacd00cc83fb9f1ac0649ebc3b5652a4"
+    },
+    "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+    "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+    "modules": {
+      "old": "ddc9de569d366f73068e1f2612f68ec6c8b56d75865c0e8f92cb6c95f89b3065",
+      "new": "986bfa93268c0de00d6f43b3ac03261d59f325d6d0d8e5a579c669750ca8c9e9",
+      "host": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+      "assets": "3be870e6c08b6b6777c400b46d7116db05a4a68d0006a16766ba2154e66c06c1",
+      "build_id": "c432075ff06a3973021c4878ceee7fbaf76ddf05e3df122335af6b812ce1d289"
+    },
+    "build": "Same host and SDK as nemosand. Only nemosand/assets.cpp differs in the 117 source files.",
+    "models": "model-files.json#nemosand"
   }
 }
