@@ -9,6 +9,7 @@
 
 - [NemoSandの定例ベンチ](benchmarks/v0450-review-20261226/report.ja.html#nemosand) · [動作検証](../../internal/models/nemochonk-nano/nemosand/V045.ja.md)（12月28日、変更前は216件と冷間起動3回）
 - [NemoSandのEngram先読み抑制](benchmarks/nemosand-readahead-20261228/README.md) · [実測と照合結果](benchmarks/nemosand-readahead-20261228/results.json)（4K〜128Kを含む単独・固定負荷と温度1並列、短文・逆順比較）
+- [NemoSandのEngram並列読み込み](benchmarks/nemosand-gather-20261229/README.md)（12月29日、直列・並列初版・採用版の比較とQ8_0キャッシュ、重複除去の検証）
 - [3回の測定値と出力照合](benchmarks/v0450-review-20261226/summary.json)
 - [ビルドと比較元](benchmarks/v0450-review-20261226/source-provenance.json)
 - [モデルの版とファイル情報](benchmarks/v0450-review-20261226/model-files.json)

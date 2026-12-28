@@ -64,6 +64,7 @@ details pre{max-height:32em;overflow:auto}
 <p>同じ通常文を先に処理した側のPrefillはAR 140.32、MTP 145.96 tok/sでした。表のMTP 2,026.03 tok/sは、ARの後にOSのキャッシュが効いた値です。逆順でも後のARは2,099.41 tok/sでした。</p>
 <p>先読み抑制後、128Kの通常文の履歴作成はAR 723.7秒、MTP 596.9秒。追加入力のPrefillはAR 203.56、MTP 39.53 tok/s、DecodeはAR 20.69、MTP 34.32 tok/sでした。単独72件の出力は思考127トークンで回答本文は空です。思考中はEngramを参照しません。思考予算24の温度試験では変更前後で本文が3/3件一致しました。</p>
 <p>変更前は216 / 282件と冷間起動3回を測定し、4K履歴の準備中に中断しました。先読み抑制後の実測は単独・固定負荷・温度1並列と追加診断です。並列生成と冷間起動は変更前の値のみです。<a href="../nemosand-readahead-20261228/README.md">変更前後・測定順・各回の結果</a> · <a href="README.md">変更前の条件</a></p>
+<p><b>NemoSandの追加測定（12月29日）</b>　<a href="../nemosand-gather-20261229/README.md">Engramの並列読み込み</a>で、128Kの履歴作成はARが748秒から117秒、MTPが709秒から113秒に短縮しました。下の定例表は12月28日までの結果です。</p>
 <h2>単独利用</h2><p>指定した履歴に約2,048トークンを追加し、128トークン生成します。TTFTはHTTP要求開始から最初のトークンまでの時間です。</p>
 <h3>AR</h3>
 <div class="scroll" tabindex="0"><table class="perf" data-mode="ar"><thead><tr>

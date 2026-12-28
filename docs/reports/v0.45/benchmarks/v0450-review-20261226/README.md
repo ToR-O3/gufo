@@ -58,6 +58,10 @@ AMD Strix Halo（Radeon 8060S、gfx1151）、WSL AlmaLinux 10、Docker、ROCm 10
 
 固定負荷のメモリは投機生成128トークンでのHIP使用量のピーク。冷間起動も含めて全3回の値と外れ値の除外理由はHTMLの各セルで確認できる。
 
+## NemoSandのEngram並列読み込み（12月29日）
+
+[先読み抑制後の直列版と並列版の比較](../nemosand-gather-20261229/README.md)では、128Kの履歴作成がARで748秒から117秒、MTPで709秒から113秒に短縮した。定例表には12月28日時点の値を残した。
+
 ## NemoSandの先読み抑制（12月28日）
 
 [変更前後と実行順の比較](../nemosand-readahead-20261228/README.md) · [各回の測定値](../nemosand-readahead-20261228/results.json)
