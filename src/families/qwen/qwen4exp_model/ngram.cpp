@@ -31,6 +31,14 @@ constexpr std::size_t kWorkers = 128;
 constexpr std::size_t kReadBatch = 8;
 constexpr std::size_t kBatchJobs = 1024;
 constexpr std::size_t kCacheBytes = 128 * 1024 * 1024;
+
+std::size_t CacheSlot(std::uint32_t row, std::size_t count) {
+  const std::uint32_t hash = row * 2654435761U;
+  if (std::has_single_bit(count))
+    return hash & (count - 1);
+  return (static_cast<std::uint64_t>(hash) * count) >> 32;
+}
+
 // An idle SSD leaves its active power state: on a WD SN7100 a 4 KiB direct
 // read took 0.15 ms up to 24 ms after the previous one and 0.95 ms from
 // 33 ms on. A decode step is longer than that, so every token's gather paid
@@ -148,38 +156,61 @@ std::unique_ptr<NgramTable> NgramTable::Open(const core::GgufReader& reader,
     return std::unique_ptr<NgramTable>{};
   };
   if (model.GetMetadataString("general.architecture") != "qwen4exp") {
-    return fail("expected Qwen3.8-Flash-Next");
+    return fail("expected a qwen4exp model");
   }
   if (reader.GetMetadataString("general.architecture") != "qwen4exp")
     return fail("missing or mismatched general.architecture");
-  for (const auto* key :
-       {"qwen4exp.ple.ngram_size", "qwen4exp.ple.heads_per_ngram",
-        "qwen4exp.ple.conv_kernel", "qwen4exp.ple.eos_token_id",
-        "qwen4exp.embedding_length_per_layer_input",
-        "qwen4exp.ple.image_token_id"}) {
-    const auto value = reader.GetMetadataUint32(key);
-    if (!value || value != model.GetMetadataUint32(key))
-      return fail(std::string("missing or mismatched ") + key);
-  }
-  for (const auto* key :
-       {"qwen4exp.ple.layers", "qwen4exp.ple.layer_multipliers",
-        "qwen4exp.ple.head_offsets", "qwen4exp.ple.head_vocab_sizes"}) {
-    const auto* source = reader.FindMetadata(key);
-    const auto* target = model.FindMetadata(key);
-    if (source == nullptr || target == nullptr)
-      return fail(std::string("missing or mismatched ") + key);
-    const auto values = ReadUnsignedArray(*source);
-    if (!values || values != ReadUnsignedArray(*target))
-      return fail(std::string("missing or mismatched ") + key);
-  }
   const auto* source = reader.FindTensor("per_layer_token_embd.weight");
   const auto* target = model.FindTensor("per_layer_token_embd.weight");
-  if (source == nullptr || target == nullptr ||
-      source->dimensions.size() != 2 ||
-      source->dimensions != target->dimensions || source->dimensions[0] == 0 ||
+  if (!source || source->dimensions.size() != 2 || !source->dimensions[0] ||
       source->dimensions[0] > std::numeric_limits<std::uint32_t>::max() ||
-      source->dimensions[1] == 0) {
-    return fail("missing or mismatched per_layer_token_embd.weight shape");
+      !source->dimensions[1])
+    return fail("missing or invalid per_layer_token_embd.weight shape");
+
+  // A split Qwen4 GGUF keeps the hash recipe in the trunk. The exported
+  // table can have padding after the last head, just like an embedded one.
+  if (!target) {
+    const auto config = Config::FromGguf(model, true, error_msg);
+    if (!config)
+      return nullptr;
+    if (config->MatchGeometry() != kQwen4_35B_A3BGeometry ||
+        config->ple_layer < 0 || reader.GetTensors().size() != 1 ||
+        source->dimensions[0] != config->ple_head_dim ||
+        source->dimensions[1] < config->ple_rows)
+      return fail("external table does not cover the model's PLE heads");
+  } else if (source->dimensions != target->dimensions) {
+    return fail("mismatched per_layer_token_embd.weight shape");
+  }
+
+  constexpr const char* scalars[] = {
+      "qwen4exp.ple.ngram_size",
+      "qwen4exp.ple.heads_per_ngram",
+      "qwen4exp.ple.conv_kernel",
+      "qwen4exp.ple.eos_token_id",
+      "qwen4exp.embedding_length_per_layer_input",
+      "qwen4exp.ple.image_token_id"};
+  constexpr const char* arrays[] = {
+      "qwen4exp.ple.layers", "qwen4exp.ple.layer_multipliers",
+      "qwen4exp.ple.head_offsets", "qwen4exp.ple.head_vocab_sizes"};
+  const auto present = [&](const char* key) {
+    return reader.FindMetadata(key) != nullptr;
+  };
+  if (target || std::ranges::any_of(scalars, present) ||
+      std::ranges::any_of(arrays, present)) {
+    for (const auto* key : scalars) {
+      const auto value = reader.GetMetadataUint32(key);
+      if (!value || value != model.GetMetadataUint32(key))
+        return fail(std::string("missing or mismatched ") + key);
+    }
+    for (const auto* key : arrays) {
+      const auto* field = reader.FindMetadata(key);
+      const auto* expected = model.FindMetadata(key);
+      if (!field || !expected)
+        return fail(std::string("missing or mismatched ") + key);
+      const auto values = ReadUnsignedArray(*field);
+      if (!values || values != ReadUnsignedArray(*expected))
+        return fail(std::string("missing or mismatched ") + key);
+    }
   }
   const auto address = reinterpret_cast<std::uintptr_t>(source->data);
   for (const auto& region : reader.GetMappedRegions()) {
@@ -245,7 +276,12 @@ std::unique_ptr<NgramTable> NgramTable::OpenRows(
   t->decode_ = std::move(decode);
   t->read_row_ = std::move(read_row);
   if (!resident) {
-    t->cache_count_ = std::bit_floor(kCacheBytes / t->row_bytes_);
+    // Rounding 136-byte Q8_0 rows down to a power of two wastes 60 MiB.
+    const auto capacity = kCacheBytes / t->row_bytes_;
+    t->cache_count_ = type == core::GgmlType::kQ8_0 && row_dim == 128 &&
+                              !t->decode_ && !t->read_row_
+                          ? std::min<std::uint64_t>(capacity, rows)
+                          : std::bit_floor(capacity);
     t->cache_entries_ = std::make_unique<CacheEntry[]>(t->cache_count_);
     t->cache_rows_.resize(t->cache_count_ * t->row_bytes_);
   }
@@ -471,7 +507,7 @@ bool NgramTable::ReadCached(std::uint32_t row, float* dst) {
   if (cache_count_ == 0) {
     return false;
   }
-  const std::size_t slot = (row * 2654435761U) & (cache_count_ - 1);
+  const std::size_t slot = CacheSlot(row, cache_count_);
   CacheEntry& entry = cache_entries_[slot];
   if (entry.busy.test_and_set(std::memory_order_acquire)) {
     return false;
@@ -498,8 +534,7 @@ bool NgramTable::ReadOne(std::uint32_t row, float* dst,
     buf.resize(row_bytes_);
   }
   auto* base = buf.data();
-  const std::size_t slot =
-      cache_count_ != 0 ? (row * 2654435761U) & (cache_count_ - 1) : 0;
+  const std::size_t slot = cache_count_ != 0 ? CacheSlot(row, cache_count_) : 0;
   CacheEntry* entry = cache_count_ != 0 ? &cache_entries_[slot] : nullptr;
   std::uint8_t* cached =
       entry != nullptr ? cache_rows_.data() + slot * row_bytes_ : nullptr;
@@ -555,6 +590,15 @@ void NgramTable::Worker() {
     std::copy_n(jobs_.data() + next_job_, count, batch.data());
     next_job_ += count;
     lock.unlock();
+    // Queue independent file reads before blocking on the first random row.
+    // Decode, resident tables and custom encodings keep their existing path.
+    if (platform::kAdviseReachesOs && count > 1 && !resident_ && !read_row_ &&
+        !decode_ && row_dim_ == kQwen4_35B_A3BGeometry.ple_head_dim) {
+      for (std::size_t i = 1; i < count; ++i) {
+        platform::Advise(file_, platform::AdviseHint::kWillNeed,
+                         base_offset_ + batch[i].row * row_bytes_, row_bytes_);
+      }
+    }
     bool ok = true;
     for (std::size_t i = 0; i < count; ++i) {
       ok = ReadOne(batch[i].row, batch[i].dst, buf, batch[i].owner) && ok;

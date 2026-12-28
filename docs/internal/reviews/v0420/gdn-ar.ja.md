@@ -1,6 +1,6 @@
 # Qwen4の並列ARでGDNの状態をセッション別に更新する
 
-2026年12月17日、AMD Strix Halo（gfx1151）、WSL2、ROCm 10.1。対象はQwen4-35B-A3BのOrca Mix-33GとUnsloth UD-Q4_K_XL。これは[定例ベンチ](../../../benchmark/reports/v042/README.md)の後に行った切り分けと対策の記録です。このページの診断結果と、対策を組み込んだ後の[定例条件での再計測](gdn-verification.ja.md)は別の試験です。
+2026年12月17日、AMD Strix Halo（gfx1151）、WSL2、ROCm 10.1。対象はQwen4-35B-A3BのOrca Mix-33GとUnsloth UD-Q4_K_XL。これは[定例ベンチ](../../../reports/v0.42/benchmarks/v0420-review-20261217/README.md)の後に行った切り分けと対策の記録です。このページの診断結果と、対策を組み込んだ後の[定例条件での再計測](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/gdn-verification.ja.md)は別の試験です。
 
 ## 起きたこと
 

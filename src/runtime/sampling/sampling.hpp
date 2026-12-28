@@ -153,6 +153,14 @@ public:
 
   /// Effective config for the next token, including its active temperature.
   [[nodiscard]] const SamplingConfig& config() const noexcept;
+  /// For runners tracking their own reasoning boundaries. Call before each
+  /// target selection. Accept returns to the request temperature. A budget
+  /// managed by this sampler always takes precedence.
+  void SetRunnerThinking(bool thinking) noexcept {
+    if (config_.thinking_temperature && !config_.reasoning_budget)
+      config_.temperature =
+          thinking ? *config_.thinking_temperature : answer_temperature_;
+  }
   /// True if a speculative block may need sampled verification, including
   /// after a reasoning boundary changes its temperature.
   [[nodiscard]] bool may_use_random_sampling() const noexcept;

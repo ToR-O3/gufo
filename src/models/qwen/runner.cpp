@@ -36,7 +36,7 @@
 #include "src/families/qwen/hip_common/execution_policy.hpp"
 #include "src/models/qwen/continuation_adapter.hpp"
 #include "src/models/qwen/continuation_identity.hpp"
-#include "src/models/qwen/hip/dflash_target.hpp"
+#include "src/models/qwen/hip/dflash.hpp"
 #include "src/models/qwen/hip/executor.hpp"
 #include "src/models/qwen/hip/qwen_speculative_verifier.hpp"
 #include "src/models/qwen/prefill_groups.hpp"
@@ -1166,7 +1166,7 @@ public:
     std::vector<std::size_t> ends(boundaries.begin(), boundaries.end());
     ends.push_back(*end);
     // Groups of about equal time: a short pass costs more per row than a
-    // long one, which shares its weight reads and may take the FP16 route.
+    // long one, which shares its weight reads.
     // DFlash2 then injects the pass's rows into its draft, about 0.12 ms per
     // row on gfx1151, before the next pass can yield.
     std::vector<PrefillPassTime> times;
@@ -1639,8 +1639,8 @@ std::shared_ptr<ext::TextModelRunner> CreateQwenTextRunner(
         return nullptr;
       }
     }
-    dflash_model = hip::QwenDFlashGpuModel::Create(
-        std::move(dflash_reader), hip::MakeDFlashTarget(model), &dflash_error);
+    dflash_model = hip::QwenDFlashGpuModel::Create(std::move(dflash_reader),
+                                                   model, &dflash_error);
     if (!dflash_model) {
       if (error)
         *error = "Failed to create DFlash model: " + dflash_error;

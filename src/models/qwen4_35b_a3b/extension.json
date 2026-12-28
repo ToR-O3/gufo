@@ -164,6 +164,17 @@
         "qwen4-35b-a3b-q4"
       ],
       "help": "MTP draft model path for speculative decoding"
+    },
+    {
+      "name": "--ple-model",
+      "type": "path",
+      "commands": [
+        "serve"
+      ],
+      "providers": [
+        "qwen4-35b-a3b-q4"
+      ],
+      "help": "External PLE n-gram GGUF; empty uses the embedded table"
     }
   ],
   "targets": {
@@ -207,13 +218,11 @@
   "tests": [
     {
       "target": "qwen4_35b_a3b_probe_test",
-      "ctest": "qwen4_35b_a3b\\.probe",
-      "check_pr": true,
-      "windows_build": true
+      "ctest": "qwen4_35b_a3b\\.probe"
     }
   ],
   "test_labels": [
-    "qwen4_35b_a3b"
+    "qwen4-35b-a3b"
   ],
   "functional": "functional/"
 }

@@ -564,6 +564,46 @@ void TestReplacedPath() {
 
 // Gathers attribute every row to the sequence that requested it: copied from
 // a duplicate in the same gather, a row-cache hit or a disk read.
+void TestQ8Cache() {
+  const auto path =
+      std::filesystem::temp_directory_path() / "qwen4_ngram_q8_cache.bin";
+  constexpr std::uint32_t dim = 128, stride = 1U << 19;
+  // The old 19-bit mask aliases 0 and stride. Masking by the new size
+  // instead of scaling would give these three rows only two slots.
+  const std::array<std::uint32_t, 3> ids{0, 1, stride};
+  {
+    std::ofstream out(path, std::ios::binary);
+    out.seekp((stride + 1) * 136 - 1);
+    out.put(0);
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      out.seekp(ids[i] * 136);
+      const std::uint16_t scale = 0x3c00;  // 1 in FP16.
+      out.write(reinterpret_cast<const char*>(&scale), sizeof(scale));
+      out.put(static_cast<char>(i + 1));
+    }
+    Check(out.good(), "sparse Q8_0 cache fixture");
+  }
+  std::string error;
+  auto table =
+      OpenTable(path, 0, stride + 1, dim, gufo::core::GgmlType::kQ8_0, &error);
+  Check(table != nullptr, error.c_str());
+  if (table) {
+    std::array<float, ids.size() * dim> out{};
+    q::NgramCounters counts;
+    const std::array owners{q::NgramGatherOwner{ids.size(), &counts}};
+    Check(table->Read(ids, out) && table->StartRead(ids, out, owners) &&
+              table->WaitRead(),
+          "repeat Q8_0 cache read");
+    const auto totals = counts.Load();
+    Check(totals.cache_hits == ids.size() && totals.disk_reads == 0,
+          "all Q8_0 rows survive");
+    for (std::size_t i = 0; i < ids.size(); ++i)
+      Check(out[i * dim] == static_cast<float>(i + 1), "cached Q8_0 value");
+  }
+  table.reset();
+  std::filesystem::remove(path);
+}
+
 void TestCounters() {
   const std::filesystem::path path = std::filesystem::temp_directory_path() /
                                      "qwen4_35b_a3b_ngram_counters.bin";
@@ -1093,6 +1133,7 @@ int main() {
   TestTable();
   TestQuantizedRows();
   TestQ8Rows();
+  TestQ8Cache();
   TestDistantRows();
   TestCounters();
   TestResidentTable();

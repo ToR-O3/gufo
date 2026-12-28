@@ -1,0 +1,13 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
+@@ -867,7 +867,9 @@
+       float t = 0.f;
+       for (int x = 0; x < 8; ++x)
+         t += red[x][c];
+-      const float z = q.vals[j * kTopK + c] + t;
++      // Isolate the first proposal; the remaining chain uses its chosen predecessor.
++      const float z = q.vals[j * kTopK + c] +
++                      ((j == 0 && q.temperature <= 0.f) ? 0.f : t);
+       const float sc = cap > 0.f ? cap * tanhf(z / cap) : z;
+       float mx = sc;
+ #pragma unroll

@@ -20,14 +20,6 @@
         "src/runtime/diagnostics/bandwidth.cpp",
         "src/runtime/hip/bandwidth.cpp"
       ],
-      "batch.cpp": [
-        "src/families/qwen/dflash/batch.cpp",
-        "src/families/qwen/qwen4exp_engine/rocm/batch.cpp"
-      ],
-      "executor.cpp": [
-        "src/families/qwen/dflash/executor.cpp",
-        "src/families/qwen/qwen4exp_engine/rocm/executor.cpp"
-      ],
       "image.hpp": [
         "src/formats/image/image.hpp",
         "src/ext/image.hpp"
@@ -39,14 +31,6 @@
       "ledger.hpp": [
         "src/runtime/cache/ledger.hpp",
         "src/runtime/mem/ledger.hpp"
-      ],
-      "prompt.cpp": [
-        "src/cli/prompt/prompt.cpp",
-        "src/families/qwen/vision/prompt.cpp"
-      ],
-      "prompt.hpp": [
-        "src/cli/prompt/prompt.hpp",
-        "src/families/qwen/vision/prompt.hpp"
       ],
       "video.hpp": [
         "src/cli/video/video.hpp",
@@ -63,7 +47,8 @@
       "src/families/qwen/qwen4exp_mmq/mmq.hpp": 4335,
       "src/runtime/constraint/json_constraint.cpp": 3080,
       "src/serving/text/component_text_cache.cpp": 4541,
-      "src/serving/text/text_generation_scheduler.cpp": 3403
+      "src/serving/text/text_generation_scheduler.cpp": 3403,
+      "tests/families/qwen/qwen4exp/text_lora_test.cpp": 3340
     }
   }
 }

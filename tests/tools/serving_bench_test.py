@@ -824,7 +824,9 @@ check(server.failure_exit_code == -9, "an actual process failure remains disting
 with tempfile.TemporaryDirectory() as interrupted_dir:
     interrupted = Server(["sleep", "60"], "/health",
                          Path(interrupted_dir, "server.log"))
-    with patch("gufo.model_bench.servers.urllib.request.urlopen",
+    # The port probe comes first, and nothing listens there.
+    with patch("gufo.model_bench.servers.socket.create_connection"), \
+         patch("gufo.model_bench.servers.urllib.request.urlopen",
                side_effect=KeyboardInterrupt):
         try:
             interrupted.start()
@@ -868,7 +870,8 @@ with tempfile.TemporaryDirectory() as pair_dir:
     check(pair.peer_log_path.name == "pair-rank1.log", "rank 1 logs beside rank 0")
 
     pair = LocalPair(["sleep", "60"], ["sleep", "60"], "peer", "/ready", Path(pair_dir, "kill.log"))
-    with patch("gufo.model_bench.servers.urllib.request.urlopen", side_effect=ready):
+    with patch("gufo.model_bench.servers.socket.create_connection"), \
+         patch("gufo.model_bench.servers.urllib.request.urlopen", side_effect=ready):
         pair.start(timeout=30)
     started = time.perf_counter()
     pair.stop()
@@ -882,7 +885,8 @@ with tempfile.TemporaryDirectory() as pair_dir:
                   "time.sleep(60)\n")
     graceful = LocalPair([sys.executable, "-c", clean_exit], ["sleep", "1"], "peer",
                          "/ready", Path(pair_dir, "graceful.log"))
-    with patch("gufo.model_bench.servers.urllib.request.urlopen", side_effect=ready):
+    with patch("gufo.model_bench.servers.socket.create_connection"), \
+         patch("gufo.model_bench.servers.urllib.request.urlopen", side_effect=ready):
         graceful.start(timeout=30)
     while not armed.exists():
         time.sleep(0.01)
@@ -1386,8 +1390,9 @@ except ValueError:
 else:
     raise AssertionError("a negative warm-up count must be refused")
 
-# Concurrency honours the table's warm-up (or --warmup) on every level's own
-# server, prepared cohorts included, and records it in the run notes.
+# Concurrency honours the table's warm-up (or --warmup) on every level,
+# prepared cohorts included, and records it in the run notes. Gufo's AR levels
+# share one server.
 with tempfile.TemporaryDirectory() as directory:
     config = load_config(ROOT, "qwen3.8-flash-next")
     config.artifacts_override = Path(directory)
@@ -1412,10 +1417,11 @@ with tempfile.TemporaryDirectory() as directory:
                 "results": {f"c{kw['concurrency_levels'][0]}": {"samples": [],
                                                                 "completionExactness": {"exactRate": 1.0}}}}
             run_multi(session, table)
-        check(session.server.call_count == len(table.spec["concurrency"])
+        check(session.server.call_count == 1
+              and len(bench.call_args_list) == len(table.spec["concurrency"])
               and all(len(c.kwargs["concurrency_levels"]) == 1 and c.kwargs["warmup_rounds"] == expected
                       and c.kwargs["prefill_first"] for c in bench.call_args_list),
-              f"every concurrency level warms up {expected} round(s) on its own server")
+              f"every concurrency level warms up {expected} round(s) on the shared AR server")
         check(all(any(note.startswith(f"warm-up: {expected} discarded round") for note in c.kwargs["notes"])
                   for c in bench.call_args_list), "the run notes record the warm-up rounds")
 

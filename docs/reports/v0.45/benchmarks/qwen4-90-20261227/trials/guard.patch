@@ -1,0 +1,112 @@
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2092,9 +2092,14 @@
+     if (pending->alone && !request.drafts && !rq.constrained &&
+         sampler.config().can_use_unmodified_argmax() &&
+         model_->traits().geometry() == kQwen4_35B_A3BGeometry &&
+-        !model_->options_.ple_model_path.empty() && model_->ngram_)
+-      rq.n = Qwen4GreedyHeadRows(rq.n, base, model_->ngram_->RowBytes(),
+-                                 d2_costs_, D2Rate());
++        !model_->options_.ple_model_path.empty() && model_->ngram_) {
++      const int rows = Qwen4GreedyHeadRows(
++          rq.n, base, model_->ngram_->RowBytes(), d2_costs_, D2Rate());
++      // Only the shortened greedy path uses the exact head's first choice.
++      // Keep the selector for transitions between proposed tokens.
++      rq.head_first = rows < rq.n;
++      rq.n = rows;
++    }
+     // The verification that follows starts with the first layer.
+     model_->dflash_->Propose(exec.stream(), std::span(&rq, 1),
+                              exec.uses_graphs(),
+--- a/src/families/qwen/qwen4exp_engine/dflash2.hpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2.hpp
+@@ -158,6 +158,7 @@
+     int n = 0;
+     bool sampled = false;
+     bool subset = false;
++    bool head_first = false;  ///< Skip the anchor correction for greedy row 0.
+     /// A grammar constrains the request: `ids` and `mass` are read back for
+     /// greedy drafts too (Session::D2Constrain).
+     bool constrained = false;
+--- a/src/families/qwen/qwen4exp_engine/dflash2.cpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2.cpp
+@@ -789,7 +789,9 @@
+     q.hid = D.hid + o * d2::kRank;
+     q.sf = D.succ_f + o * d2::kTopK * d2::kRank;
+     q.pf = D.pred_f + o * d2::kTopK * d2::kRank;
+-    q.pa = D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
++    q.pa = req[g].head_first && !req[g].sampled && !req[g].constrained
++               ? nullptr
++               : D.panc_f + static_cast<std::size_t>(g) * d2::kRank;
+     q.tokens = out_tok + o;
+     q.conf = out_conf + o;
+     q.head = out_head + o;
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
+@@ -848,7 +848,7 @@
+   for (int j = 0; j < q.n; ++j) {
+     const float* pr =
+         j == 0 ? q.pa : q.pf + ((size_t)(j - 1) * kTopK + pred) * kRank;
+-    const float a = pr[r] * hid;
++    const float a = pr ? pr[r] * hid : 0.f;
+     float v[kTopK];
+ #pragma unroll
+     for (int c = 0; c < kTopK; ++c)
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
+@@ -170,7 +170,7 @@
+   const float* hid;   // [7][256] (rows 1..7 of the block)
+   const float* sf;    // [7][16][256] S[ids]
+   const float* pf;    // [7][16][256] P[ids]
+-  const float* pa;    // [256] P[anchor]
++  const float* pa;    // [256] P[anchor], null for a head-only first choice
+   // Results, in memory the host reads.
+   int* tokens;      // [7]
+   float* conf;      // [7]
+--- a/tests/families/qwen/qwen4exp/dflash2_ops_test.cpp
++++ b/tests/families/qwen/qwen4exp/dflash2_ops_test.cpp
+@@ -643,6 +643,44 @@
+       bad += conf[j] != static_cast<float>(mass[j * K + pick]) / 16777216.f;
+     }
+   }
++  // Make the anchor and first predecessor favor candidate 1. Omitting
++  // the anchor must change only the first decision, not the second.
++  std::fill(vals.begin(), vals.end(), 0.f);
++  vals[0] = vals[K] = 1.f;
++  std::fill(hid.begin(), hid.end(), 1.f);
++  std::fill(sf.begin(), sf.end(), 0.f);
++  sf[R] = sf[(K + 1) * R] = 2.f;
++  std::fill(pf.begin(), pf.end(), 1.f);
++  std::fill(pa.begin(), pa.end(), 1.f);
++  auto put = [](void* dst, const std::vector<float>& v) {
++    Hip(hipMemcpy(dst, v.data(), v.size() * sizeof(float), hipMemcpyHostToDevice));
++  };
++  put(dv, vals);
++  put(dh, hid);
++  put(ds, sf);
++  put(dp, pf);
++  put(da, pa);
++  for (bool first_only : {false, true}) {
++    d2::SelectBatch b{};
++    b.count = 1;
++    auto& q = b.seq[0];
++    q.vals = static_cast<const float*>(dv);
++    q.ids = static_cast<const int*>(di);
++    q.hid = static_cast<const float*>(dh);
++    q.sf = static_cast<const float*>(ds);
++    q.pf = static_cast<const float*>(dp);
++    q.pa = first_only ? nullptr : static_cast<const float*>(da);
++    q.tokens = out->tok;
++    q.conf = out->conf;
++    q.head = out->head;
++    q.candidates = out->candidates;
++    q.mass = out->mass;
++    q.n = 2;
++    d2::Select(nullptr, 0.f, b);
++    Hip(hipStreamSynchronize(nullptr));
++    bad += out->tok[0] != ids[first_only ? 0 : 1];
++    bad += out->tok[1] != ids[K + 1];
++  }
+   for (void* p : {dv, di, dh, ds, dp, da})
+     (void)hipFree(p);
+   (void)hipHostFree(out);

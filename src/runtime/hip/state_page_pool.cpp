@@ -1199,6 +1199,7 @@ PagePoolStats PagePool::Stats() const {
   std::lock_guard lock(mutex_);
   stats.free_pages = free_.size() + recycled_.size();
   stats.pages_in_use = in_use_;
+  stats.starved = starved_ && stats.free_pages < kLowPages;
   stats.created_on_demand = created_on_demand_;
   stats.created_ahead = created_ahead_;
   stats.skipped_below_floor = skipped_below_floor_;
@@ -1287,6 +1288,7 @@ void PagePool::Run() {
         // Writers take pooled or on-demand pages. Look again once memory
         // may have freed.
         ++skipped_below_floor_;
+        starved_ = free < kLowPages;
         warm_bytes_ = 0;
         // Nothing more this thread can do until memory frees: Drain() must
         // not wait for a refill that may never come.
@@ -1297,6 +1299,7 @@ void PagePool::Run() {
         });
         continue;
       }
+      starved_ = false;
       lock.unlock();
       hipMemGenericAllocationHandle_t handle{};
       const bool created = CreatePage(&handle);
@@ -1316,6 +1319,7 @@ void PagePool::Run() {
       warm_bytes_ = warm_bytes_ > kPageBytes ? warm_bytes_ - kPageBytes : 0;
       continue;
     }
+    starved_ = false;
     warm_bytes_ = 0;
     // Pages of released regions that no region promises any more go back to
     // the driver, on this thread only: a release may wait for the device.

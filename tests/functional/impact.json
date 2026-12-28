@@ -497,7 +497,7 @@
       "escalate": [
         "src/runtime/sampling/sampling.*",
         "src/runtime/speculative/**",
-        "src/serving/text/sampling_request.hpp",
+        "src/serving/text/sampling_request.*",
         "tests/functional/reasoning_budget.py"
       ]
     },
@@ -880,7 +880,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "src/models/qwen38_flash_next/**"
       ]
     },
@@ -1032,7 +1031,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_growth.py"
       ]
     },
@@ -1061,7 +1059,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "src/models/qwen38_flash_next/**",
         "tests/functional/cache_depth.py"
       ]
@@ -1092,7 +1089,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_stalls.py"
       ]
     },
@@ -1121,7 +1117,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_rotation.py"
       ]
     },
@@ -1151,7 +1146,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_concurrency.py"
       ]
     },
@@ -1181,7 +1175,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_shared_prefix.py"
       ]
     },
@@ -1210,7 +1203,6 @@
         "src/serving/text/component_cache_metrics.hpp",
         "src/serving/*/text_generation_scheduler.*",
         "src/serving/*/text_model_runner.*",
-        "src/models/qwen38_flash_next/continuation_*",
         "tests/functional/cache_bridge.py"
       ]
     },
@@ -1331,7 +1323,6 @@
       "paths": [
         "docs/**",
         "README.md",
-        "idea.md",
         "LICENSE",
         "NOTICE",
         "licenses/**",
@@ -1348,8 +1339,8 @@
     {
       "id": "qualification-metadata",
       "paths": [
-        "docs/FUNCTIONAL-IMPACT.md",
         "tests/functional/**",
+        "tools/ci/**",
         "tools/gufo/**"
       ],
       "priority": 20,
@@ -1408,10 +1399,44 @@
       "ignored": false
     },
     {
+      "id": "shared-serving",
+      "paths": [
+        "src/serving/**",
+        "src/ext/**",
+        "include/gufo/ext/**"
+      ],
+      "priority": 10,
+      "profiles": [
+        "qwen27-q4/off",
+        "qwen27-q4/dflash2",
+        "qwen27-q8/off",
+        "qwen27-q8/dflash2",
+        "flash-next-q4/off",
+        "flash-next-q4/dflash2",
+        "inkling-2-mini/off",
+        "inkling-2-mini/dflash2",
+        "nemochonk-nano/off",
+        "nemochonk-nano/mtp",
+        "qwen4-35b-a3b-q4/off",
+        "qwen4-35b-a3b-q4/dflash2",
+        "deepseek41/off",
+        "deepseek41/dspark"
+      ],
+      "affects": [
+        "*"
+      ],
+      "obligations": [],
+      "ignored": false
+    },
+    {
       "id": "build-and-toolchain",
       "paths": [
         "CMakeLists.txt",
         "CMakePresets.json",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "extensions.lock",
         "cmake/**",
         "flake.nix",
         "flake.lock",
@@ -1448,7 +1473,8 @@
       "id": "qwen27-runtime",
       "paths": [
         "src/models/qwen/**",
-        "src/families/qwen/**"
+        "src/families/qwen/**",
+        "tests/families/qwen/**"
       ],
       "priority": 10,
       "profiles": [
@@ -1467,7 +1493,8 @@
       "id": "flash-next-runtime",
       "paths": [
         "src/models/qwen38_flash_next/**",
-        "src/families/qwen/qwen4exp_*/**"
+        "src/families/qwen/**",
+        "tests/families/qwen/qwen4exp/**"
       ],
       "priority": 10,
       "profiles": [
@@ -1532,17 +1559,16 @@
     {
       "id": "dflash2",
       "paths": [
-        "src/families/qwen/dflash/**",
-        "src/families/qwen/kernels/dflash_kernels.*"
+        "src/models/qwen/hip/dflash/**",
+        "src/models/qwen/hip/dflash.hpp",
+        "src/models/qwen/dflash_*"
       ],
       "priority": 20,
       "profiles": [
         "qwen27-q4/off",
         "qwen27-q4/dflash2",
         "qwen27-q8/off",
-        "qwen27-q8/dflash2",
-        "flash-next-q4/off",
-        "flash-next-q4/dflash2"
+        "qwen27-q8/dflash2"
       ],
       "affects": [
         "*"
@@ -1638,7 +1664,7 @@
         "src/runtime/sampling/sampling.*",
         "src/runtime/sampling/text_sampling_defaults.hpp",
         "src/cli/dispatch/src/sampling.rs",
-        "src/serving/text/sampling_request.hpp"
+        "src/serving/text/sampling_request.*"
       ],
       "priority": 20,
       "profiles": [
@@ -1715,7 +1741,8 @@
     {
       "id": "deepseek41-runtime",
       "paths": [
-        "src/models/deepseek41flash/**"
+        "src/models/deepseek41flash/**",
+        "tools/models/deepseek41flash/**"
       ],
       "priority": 10,
       "profiles": [
@@ -1732,8 +1759,8 @@
       "id": "flash-private-quant",
       "paths": [
         "src/families/qwen/qwen4exp_engine/rocm/native_quant.*",
-        "tests/models/qwen38_flash_next/native_quant*_test.cpp",
-        "tests/models/qwen38_flash_next/fixtures/native_quant.*"
+        "src/models/qwen38_flash_next/tests/native_quant*_test.cpp",
+        "src/models/qwen38_flash_next/tests/fixtures/native_quant.*"
       ],
       "priority": 10,
       "profiles": [
@@ -1836,7 +1863,10 @@
       "id": "qwen4-35b-a3b-runtime",
       "paths": [
         "src/models/qwen4_35b_a3b/**",
-        "src/families/qwen/qwen4exp_*/**"
+        "include/gufo/ext/families/qwen/models/qwen4_35b_a3b/routed_iq4.hpp",
+        "external/qwen4-routed-iq4/**",
+        "src/families/qwen/**",
+        "tests/families/qwen/qwen4exp/**"
       ],
       "priority": 10,
       "profiles": [

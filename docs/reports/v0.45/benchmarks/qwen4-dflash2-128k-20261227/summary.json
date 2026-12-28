@@ -1,0 +1,1646 @@
+{
+  "base": "c395defa7593 + Q8_0 row cache (qwen4-five-20261227)",
+  "models": {
+    "custom": {
+      "model": "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+      "file_count": 2,
+      "ple": "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+      "family": "qwen4-35b-a3b",
+      "draft": "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+    },
+    "unsloth": {
+      "model": "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+      "file_count": 2,
+      "family": "qwen4-35b-a3b",
+      "draft": "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+    }
+  },
+  "binaries": {
+    "gufo-adaptive": "e9bd5c35003fcb4d3dcd7c450200d3a79588087b67300b5ede1169dccfe2b468",
+    "gufo-base": "d938c5fd1a885fc4e630ee72ee28759dff4837970ab2b530cd50a60e4822ea33",
+    "gufo-cap": "0553912015fdc80e2cde3ee595881b5fcdf2c69990af73f97c6c33886a18f1fd",
+    "gufo-final": "56826178b00c7fc4ea0d17d8f32569130ead2cba5d698009652f570dca780c33",
+    "gufo-first": "766cbbefa88753a4d9debfaaa4419f38593b43404036b1127d40a9ce3cea9255",
+    "gufo-guard": "048bb3edfe44455159711eee6e833750cf75ee4bf31227b4f52fd8bb3a20ca3f",
+    "gufo-trace": "ad15ad69024e5179ed1c9e7eb680d247a0408a98963aafb0f11f2a31bd79a45b",
+    "gufo-wide": "828d899aa33c1c235b7a2f18622bb0097ec03c4810eae2c3090768b2647d23a2"
+  },
+  "trials": [
+    {
+      "stage": "diagnose",
+      "id": "00-trace-custom-sl-dflash2",
+      "binary": "trace",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "sl",
+      "args": [
+        "/trial-build/gufo-trace",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 168,
+          "draft": 338,
+          "accepted": 187,
+          "median": 77.543,
+          "aggregate": 78.997,
+          "ms": 4860.941,
+          "prefill_tps": 2397.656,
+          "wall_ms": 7499.866,
+          "trace": {
+            "cycles": 195,
+            "screen": 195,
+            "subset": 195,
+            "copies": 0,
+            "wait": 324.53,
+            "prep": 411.14,
+            "draft_time": 408.88,
+            "forward": 4316.07,
+            "finish": 78.97,
+            "commit": 16.43,
+            "widths": {
+              "1": [
+                27,
+                17.569,
+                2.003
+              ],
+              "2": [
+                65,
+                20.102,
+                1.975
+              ],
+              "3": [
+                53,
+                22.617,
+                1.94
+              ],
+              "4": [
+                40,
+                24.131,
+                1.968
+              ],
+              "5": [
+                5,
+                26.449,
+                2.138
+              ],
+              "6": [
+                3,
+                26.902,
+                2.114
+              ],
+              "7": [
+                2,
+                30.054,
+                2.148
+              ]
+            },
+            "kept": [
+              118,
+              46,
+              19,
+              3,
+              1,
+              0,
+              0
+            ],
+            "verified": [
+              168,
+              103,
+              50,
+              10,
+              5,
+              2,
+              0
+            ],
+            "raw": 1343,
+            "possible": [
+              123,
+              54,
+              27,
+              7,
+              2,
+              1,
+              1
+            ],
+            "foregone": 28,
+            "bypassed_tokens": 2,
+            "by_request": [
+              {
+                "key": "s1",
+                "cycles": 65,
+                "engram_ms": 119.949,
+                "prep_ms": 141.733,
+                "body_ms": 1460.411,
+                "finish_ms": 24.505
+              },
+              {
+                "key": "s2",
+                "cycles": 61,
+                "engram_ms": 66.012,
+                "prep_ms": 124.664,
+                "body_ms": 1323.717,
+                "finish_ms": 24.982
+              },
+              {
+                "key": "s3",
+                "cycles": 69,
+                "engram_ms": 138.572,
+                "prep_ms": 144.741,
+                "body_ms": 1531.937,
+                "finish_ms": 29.483
+              }
+            ],
+            "no_verification": 27,
+            "no_verification_evaluable": 27,
+            "no_verification_matches": 5
+          }
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 179,
+          "draft": 347,
+          "accepted": 173,
+          "median": 75.975,
+          "aggregate": 74.787,
+          "ms": 5134.599,
+          "prefill_tps": 2288.965,
+          "wall_ms": 7920.041,
+          "trace": {
+            "cycles": 209,
+            "screen": 209,
+            "subset": 209,
+            "copies": 0,
+            "wait": 204.93,
+            "prep": 442.44,
+            "draft_time": 439.44,
+            "forward": 4546.19,
+            "finish": 87.5,
+            "commit": 18.42,
+            "widths": {
+              "1": [
+                30,
+                17.812,
+                2.051
+              ],
+              "2": [
+                68,
+                20.105,
+                2.001
+              ],
+              "3": [
+                60,
+                22.705,
+                2.035
+              ],
+              "4": [
+                45,
+                24.26,
+                2.069
+              ],
+              "5": [
+                6,
+                24.568,
+                2.013
+              ]
+            },
+            "kept": [
+              115,
+              43,
+              15,
+              0,
+              0,
+              0,
+              0
+            ],
+            "verified": [
+              179,
+              111,
+              51,
+              6,
+              0,
+              0,
+              0
+            ],
+            "raw": 1431,
+            "possible": [
+              121,
+              55,
+              23,
+              6,
+              1,
+              0,
+              0
+            ],
+            "foregone": 33,
+            "bypassed_tokens": 2,
+            "by_request": [
+              {
+                "key": "l1",
+                "cycles": 68,
+                "engram_ms": 80.522,
+                "prep_ms": 143.833,
+                "body_ms": 1506.005,
+                "finish_ms": 28.32
+              },
+              {
+                "key": "l2",
+                "cycles": 73,
+                "engram_ms": 87.164,
+                "prep_ms": 156.562,
+                "body_ms": 1600.202,
+                "finish_ms": 32.263
+              },
+              {
+                "key": "l3",
+                "cycles": 68,
+                "engram_ms": 37.248,
+                "prep_ms": 142.048,
+                "body_ms": 1439.985,
+                "finish_ms": 26.912
+              }
+            ],
+            "no_verification": 30,
+            "no_verification_evaluable": 29,
+            "no_verification_matches": 6
+          }
+        }
+      },
+      "elapsed_sec": 86.301
+    },
+    {
+      "stage": "diagnose",
+      "id": "01-trace-custom-sl-mtp",
+      "binary": "trace",
+      "model": "custom",
+      "mode": "mtp",
+      "suite": "sl",
+      "args": [
+        "/trial-build/gufo-trace",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "mtp"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 194,
+          "draft": 277,
+          "accepted": 190,
+          "median": 87.488,
+          "aggregate": 85.999,
+          "ms": 4465.191,
+          "prefill_tps": 2811.191,
+          "wall_ms": 6722.428,
+          "trace": {
+            "cycles": 194,
+            "screen": 194,
+            "subset": 0,
+            "copies": 0,
+            "wait": 97.64,
+            "prep": 447.84,
+            "draft_time": 0.0,
+            "forward": 3973.57,
+            "finish": 28.34,
+            "commit": 0.1,
+            "widths": {
+              "2": [
+                122,
+                19.253,
+                1.627
+              ],
+              "3": [
+                62,
+                21.626,
+                2.5
+              ],
+              "4": [
+                9,
+                22.819,
+                3.732
+              ],
+              "5": [
+                1,
+                27.369,
+                5.136
+              ]
+            },
+            "kept": [
+              145,
+              38,
+              6,
+              1,
+              0,
+              0,
+              0
+            ],
+            "verified": [
+              194,
+              72,
+              10,
+              1,
+              0,
+              0,
+              0
+            ],
+            "raw": 0,
+            "bypassed_tokens": 0,
+            "by_request": [
+              {
+                "key": "s1",
+                "cycles": 62,
+                "engram_ms": 22.492,
+                "prep_ms": 158.836,
+                "body_ms": 1289.024,
+                "finish_ms": 10.523
+              },
+              {
+                "key": "s2",
+                "cycles": 64,
+                "engram_ms": 44.844,
+                "prep_ms": 136.332,
+                "body_ms": 1311.636,
+                "finish_ms": 6.902
+              },
+              {
+                "key": "s3",
+                "cycles": 68,
+                "engram_ms": 30.304,
+                "prep_ms": 152.674,
+                "body_ms": 1372.914,
+                "finish_ms": 10.914
+              }
+            ]
+          }
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 200,
+          "draft": 272,
+          "accepted": 182,
+          "median": 78.021,
+          "aggregate": 78.23,
+          "ms": 4908.586,
+          "prefill_tps": 2375.193,
+          "wall_ms": 7590.916,
+          "trace": {
+            "cycles": 200,
+            "screen": 200,
+            "subset": 0,
+            "copies": 0,
+            "wait": 281.94,
+            "prep": 441.09,
+            "draft_time": 0.0,
+            "forward": 4382.86,
+            "finish": 30.45,
+            "commit": 0.13,
+            "widths": {
+              "2": [
+                130,
+                19.606,
+                1.492
+              ],
+              "3": [
+                68,
+                22.237,
+                2.609
+              ],
+              "4": [
+                2,
+                27.907,
+                3.643
+              ]
+            },
+            "kept": [
+              139,
+              42,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "verified": [
+              200,
+              70,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            "raw": 0,
+            "bypassed_tokens": 2,
+            "by_request": [
+              {
+                "key": "l1",
+                "cycles": 67,
+                "engram_ms": 88.486,
+                "prep_ms": 146.921,
+                "body_ms": 1477.343,
+                "finish_ms": 10.759
+              },
+              {
+                "key": "l2",
+                "cycles": 67,
+                "engram_ms": 96.073,
+                "prep_ms": 146.94,
+                "body_ms": 1470.168,
+                "finish_ms": 9.865
+              },
+              {
+                "key": "l3",
+                "cycles": 66,
+                "engram_ms": 97.376,
+                "prep_ms": 147.23,
+                "body_ms": 1435.348,
+                "finish_ms": 9.825
+              }
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 76.287
+    },
+    {
+      "stage": "diagnose",
+      "id": "02-trace-unsloth-sl-dflash2",
+      "binary": "trace",
+      "model": "unsloth",
+      "mode": "dflash2",
+      "suite": "sl",
+      "args": [
+        "/trial-build/gufo-trace",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 166,
+          "draft": 370,
+          "accepted": 201,
+          "median": 70.259,
+          "aggregate": 70.977,
+          "ms": 5410.203,
+          "prefill_tps": 2128.438,
+          "wall_ms": 8376.111,
+          "trace": {
+            "cycles": 183,
+            "screen": 183,
+            "subset": 183,
+            "copies": 0,
+            "wait": 948.34,
+            "prep": 403.74,
+            "draft_time": 401.27,
+            "forward": 4902.0,
+            "finish": 83.86,
+            "commit": 19.17,
+            "widths": {
+              "1": [
+                17,
+                22.974,
+                2.047
+              ],
+              "2": [
+                60,
+                22.97,
+                2.034
+              ],
+              "3": [
+                38,
+                23.848,
+                1.968
+              ],
+              "4": [
+                52,
+                26.828,
+                2.044
+              ],
+              "5": [
+                6,
+                27.809,
+                2.067
+              ],
+              "6": [
+                7,
+                28.079,
+                1.964
+              ],
+              "7": [
+                2,
+                29.748,
+                4.161
+              ],
+              "8": [
+                1,
+                32.799,
+                1.975
+              ]
+            },
+            "kept": [
+              135,
+              43,
+              21,
+              1,
+              1,
+              0,
+              0
+            ],
+            "verified": [
+              166,
+              106,
+              68,
+              16,
+              10,
+              3,
+              1
+            ],
+            "raw": 1251,
+            "possible": [
+              138,
+              50,
+              27,
+              2,
+              2,
+              0,
+              0
+            ],
+            "foregone": 18,
+            "bypassed_tokens": 0,
+            "by_request": [
+              {
+                "key": "s1",
+                "cycles": 58,
+                "engram_ms": 279.519,
+                "prep_ms": 133.42,
+                "body_ms": 1533.269,
+                "finish_ms": 22.452
+              },
+              {
+                "key": "s2",
+                "cycles": 66,
+                "engram_ms": 201.465,
+                "prep_ms": 142.049,
+                "body_ms": 1633.33,
+                "finish_ms": 39.241
+              },
+              {
+                "key": "s3",
+                "cycles": 59,
+                "engram_ms": 467.356,
+                "prep_ms": 128.267,
+                "body_ms": 1735.397,
+                "finish_ms": 22.168
+              }
+            ],
+            "no_verification": 17,
+            "no_verification_evaluable": 17,
+            "no_verification_matches": 3
+          }
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 164,
+          "draft": 319,
+          "accepted": 195,
+          "median": 82.464,
+          "aggregate": 71.452,
+          "ms": 5374.258,
+          "prefill_tps": 2188.072,
+          "wall_ms": 8273.626,
+          "trace": {
+            "cycles": 187,
+            "screen": 187,
+            "subset": 187,
+            "copies": 0,
+            "wait": 885.83,
+            "prep": 393.46,
+            "draft_time": 390.86,
+            "forward": 4859.67,
+            "finish": 63.81,
+            "commit": 16.15,
+            "widths": {
+              "1": [
+                23,
+                21.753,
+                2.037
+              ],
+              "2": [
+                75,
+                21.582,
+                2.059
+              ],
+              "3": [
+                44,
+                23.793,
+                1.948
+              ],
+              "4": [
+                33,
+                25.374,
+                1.992
+              ],
+              "5": [
+                5,
+                32.277,
+                1.97
+              ],
+              "6": [
+                6,
+                29.456,
+                2.197
+              ],
+              "8": [
+                1,
+                36.503,
+                1.978
+              ]
+            },
+            "kept": [
+              118,
+              46,
+              24,
+              3,
+              2,
+              1,
+              1
+            ],
+            "verified": [
+              164,
+              89,
+              45,
+              12,
+              7,
+              1,
+              1
+            ],
+            "raw": 1286,
+            "possible": [
+              126,
+              58,
+              37,
+              11,
+              6,
+              3,
+              2
+            ],
+            "foregone": 48,
+            "bypassed_tokens": 2,
+            "by_request": [
+              {
+                "key": "l1",
+                "cycles": 72,
+                "engram_ms": 582.872,
+                "prep_ms": 146.969,
+                "body_ms": 2098.611,
+                "finish_ms": 27.883
+              },
+              {
+                "key": "l2",
+                "cycles": 57,
+                "engram_ms": 139.067,
+                "prep_ms": 124.678,
+                "body_ms": 1373.77,
+                "finish_ms": 19.717
+              },
+              {
+                "key": "l3",
+                "cycles": 58,
+                "engram_ms": 163.891,
+                "prep_ms": 121.813,
+                "body_ms": 1387.29,
+                "finish_ms": 16.213
+              }
+            ],
+            "no_verification": 23,
+            "no_verification_evaluable": 23,
+            "no_verification_matches": 8
+          }
+        }
+      },
+      "elapsed_sec": 82.295
+    },
+    {
+      "stage": "study",
+      "id": "00-base-custom-l-dflash2",
+      "binary": "base",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 184,
+          "draft": 335,
+          "accepted": 167,
+          "median": 75.732,
+          "aggregate": 74.762,
+          "ms": 5136.314,
+          "prefill_tps": 2434.606,
+          "wall_ms": 7757.834
+        }
+      },
+      "elapsed_sec": 67.15
+    },
+    {
+      "stage": "study",
+      "id": "01-cap-custom-l-dflash2",
+      "binary": "cap",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-cap",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 180,
+          "draft": 326,
+          "accepted": 170,
+          "median": 76.301,
+          "aggregate": 75.607,
+          "ms": 5078.877,
+          "prefill_tps": 2446.353,
+          "wall_ms": 7680.416
+        }
+      },
+      "elapsed_sec": 78.667
+    },
+    {
+      "stage": "study",
+      "id": "02-wide-custom-l-dflash2",
+      "binary": "wide",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-wide",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 195,
+          "draft": 407,
+          "accepted": 181,
+          "median": 67.575,
+          "aggregate": 67.328,
+          "ms": 5703.463,
+          "prefill_tps": 2241.465,
+          "wall_ms": 8558.714
+        }
+      },
+      "elapsed_sec": 78.825
+    },
+    {
+      "stage": "study",
+      "id": "03-first-custom-l-dflash2",
+      "binary": "first",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-first",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 209,
+          "draft": 354,
+          "accepted": 174,
+          "median": 71.759,
+          "aggregate": 73.736,
+          "ms": 5207.793,
+          "prefill_tps": 2397.316,
+          "wall_ms": 7872.483
+        }
+      },
+      "elapsed_sec": 77.021
+    },
+    {
+      "stage": "study",
+      "id": "04-base-custom-l-dflash2",
+      "binary": "base",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 184,
+          "draft": 335,
+          "accepted": 167,
+          "median": 72.66,
+          "aggregate": 72.285,
+          "ms": 5312.3,
+          "prefill_tps": 2359.26,
+          "wall_ms": 8019.864
+        }
+      },
+      "elapsed_sec": 79.165
+    },
+    {
+      "stage": "study",
+      "id": "05-base-custom-l-mtp",
+      "binary": "base",
+      "model": "custom",
+      "mode": "mtp",
+      "suite": "l",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "mtp"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 200,
+          "draft": 272,
+          "accepted": 182,
+          "median": 81.251,
+          "aggregate": 82.607,
+          "ms": 4648.542,
+          "prefill_tps": 2383.57,
+          "wall_ms": 7316.666
+        }
+      },
+      "elapsed_sec": 67.556
+    },
+    {
+      "stage": "validate",
+      "id": "00-base-custom-lr-dflash2",
+      "binary": "base",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "lr",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 184,
+          "draft": 335,
+          "accepted": 167,
+          "median": 73.543,
+          "aggregate": 73.122,
+          "ms": 5251.516,
+          "prefill_tps": 2422.418,
+          "wall_ms": 7888.07
+        },
+        "r": {
+          "tokens": 384,
+          "rounds": 30,
+          "draft": 361,
+          "accepted": 353,
+          "median": 234.177,
+          "aggregate": 215.052,
+          "ms": 1785.618,
+          "prefill_tps": 2381.985,
+          "wall_ms": 4627.369
+        }
+      },
+      "elapsed_sec": 84.601
+    },
+    {
+      "stage": "validate",
+      "id": "01-adaptive-custom-lr-dflash2",
+      "binary": "adaptive",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "lr",
+      "args": [
+        "/trial-build/gufo-adaptive",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 180,
+          "draft": 326,
+          "accepted": 170,
+          "median": 77.165,
+          "aggregate": 75.903,
+          "ms": 5059.107,
+          "prefill_tps": 2414.146,
+          "wall_ms": 7693.662
+        },
+        "r": {
+          "tokens": 384,
+          "rounds": 31,
+          "draft": 359,
+          "accepted": 353,
+          "median": 235.274,
+          "aggregate": 232.619,
+          "ms": 1650.771,
+          "prefill_tps": 2428.115,
+          "wall_ms": 4285.085
+        }
+      },
+      "elapsed_sec": 84.282
+    },
+    {
+      "stage": "validate",
+      "id": "02-adaptive-custom-slr-dflash2",
+      "binary": "adaptive",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "slr",
+      "args": [
+        "/trial-build/gufo-adaptive",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 168,
+          "draft": 338,
+          "accepted": 187,
+          "median": 81.863,
+          "aggregate": 82.784,
+          "ms": 4638.579,
+          "prefill_tps": 2951.22,
+          "wall_ms": 6789.027
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 179,
+          "draft": 341,
+          "accepted": 173,
+          "median": 76.726,
+          "aggregate": 76.03,
+          "ms": 5050.615,
+          "prefill_tps": 2395.771,
+          "wall_ms": 7711.241
+        },
+        "r": {
+          "tokens": 384,
+          "rounds": 31,
+          "draft": 359,
+          "accepted": 353,
+          "median": 219.606,
+          "aggregate": 229.373,
+          "ms": 1674.131,
+          "prefill_tps": 2458.136,
+          "wall_ms": 4304.51
+        }
+      },
+      "elapsed_sec": 90.812
+    },
+    {
+      "stage": "validate",
+      "id": "03-base-custom-slr-dflash2",
+      "binary": "base",
+      "model": "custom",
+      "mode": "dflash2",
+      "suite": "slr",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 168,
+          "draft": 338,
+          "accepted": 187,
+          "median": 81.33,
+          "aggregate": 82.438,
+          "ms": 4658.054,
+          "prefill_tps": 2998.431,
+          "wall_ms": 6785.181
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 179,
+          "draft": 347,
+          "accepted": 173,
+          "median": 73.836,
+          "aggregate": 73.226,
+          "ms": 5244.018,
+          "prefill_tps": 2299.002,
+          "wall_ms": 8021.52
+        },
+        "r": {
+          "tokens": 384,
+          "rounds": 30,
+          "draft": 361,
+          "accepted": 353,
+          "median": 229.066,
+          "aggregate": 218.158,
+          "ms": 1760.191,
+          "prefill_tps": 2420.478,
+          "wall_ms": 4432.741
+        }
+      },
+      "elapsed_sec": 92.151
+    },
+    {
+      "stage": "validate",
+      "id": "04-base-custom-sl-mtp",
+      "binary": "base",
+      "model": "custom",
+      "mode": "mtp",
+      "suite": "sl",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf",
+        "--speculative",
+        "mtp"
+      ],
+      "measurements": {
+        "s": {
+          "tokens": 384,
+          "rounds": 194,
+          "draft": 277,
+          "accepted": 190,
+          "median": 88.172,
+          "aggregate": 87.315,
+          "ms": 4397.893,
+          "prefill_tps": 2823.292,
+          "wall_ms": 6647.661
+        },
+        "l": {
+          "tokens": 384,
+          "rounds": 200,
+          "draft": 272,
+          "accepted": 182,
+          "median": 78.297,
+          "aggregate": 78.757,
+          "ms": 4875.776,
+          "prefill_tps": 2241.708,
+          "wall_ms": 7719.485
+        }
+      },
+      "elapsed_sec": 76.605
+    },
+    {
+      "stage": "validate",
+      "id": "05-base-custom-xl-ar",
+      "binary": "base",
+      "model": "custom",
+      "mode": "ar",
+      "suite": "xl",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-GGUF/Qwen4-35B-A3B-Uncensored-LangFix-Agentic-Q4_K_XL.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--ple-model",
+        "/models/engram/Qwen4-35B-A3B-engram-Q8_0.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 0,
+          "draft": 0,
+          "accepted": 0,
+          "median": 56.085,
+          "aggregate": 55.681,
+          "ms": 6896.446,
+          "prefill_tps": 2384.4,
+          "wall_ms": 10071.322
+        }
+      },
+      "elapsed_sec": 67.653
+    },
+    {
+      "stage": "validate",
+      "id": "06-base-unsloth-xl-ar",
+      "binary": "base",
+      "model": "unsloth",
+      "mode": "ar",
+      "suite": "xl",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 0,
+          "draft": 0,
+          "accepted": 0,
+          "median": 53.964,
+          "aggregate": 53.724,
+          "ms": 7147.629,
+          "prefill_tps": 2320.978,
+          "wall_ms": 10567.369
+        }
+      },
+      "elapsed_sec": 70.713
+    },
+    {
+      "stage": "validate",
+      "id": "07-base-unsloth-xl-dflash2",
+      "binary": "base",
+      "model": "unsloth",
+      "mode": "dflash2",
+      "suite": "xl",
+      "args": [
+        "/trial-build/gufo-base",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 162,
+          "draft": 337,
+          "accepted": 201,
+          "median": 78.74,
+          "aggregate": 78.6,
+          "ms": 4885.495,
+          "prefill_tps": 2357.476,
+          "wall_ms": 7805.88
+        }
+      },
+      "elapsed_sec": 68.256
+    },
+    {
+      "stage": "validate",
+      "id": "08-adaptive-unsloth-xl-dflash2",
+      "binary": "adaptive",
+      "model": "unsloth",
+      "mode": "dflash2",
+      "suite": "xl",
+      "args": [
+        "/trial-build/gufo-adaptive",
+        "serve",
+        "--port",
+        "55931",
+        "--sessions",
+        "1",
+        "llm",
+        "--model",
+        "/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--context",
+        "133760",
+        "--served-model-name",
+        "bench",
+        "--think",
+        "off",
+        "--max-pending-per-client",
+        "8",
+        "--speculative",
+        "dflash2",
+        "--dflash-model",
+        "/models/DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+      ],
+      "measurements": {
+        "l": {
+          "tokens": 384,
+          "rounds": 166,
+          "draft": 326,
+          "accepted": 197,
+          "median": 76.951,
+          "aggregate": 77.984,
+          "ms": 4924.071,
+          "prefill_tps": 2201.067,
+          "wall_ms": 8062.955
+        }
+      },
+      "elapsed_sec": 69.296
+    }
+  ],
+  "restored": {
+    "diagnose": {
+      "elapsed_sec": 284.11,
+      "settings_equal": true,
+      "ready": true,
+      "reply": "OK"
+    },
+    "study": {
+      "elapsed_sec": 501.68,
+      "settings_equal": true,
+      "ready": true,
+      "reply": "OK"
+    },
+    "validate": {
+      "elapsed_sec": 739.46,
+      "settings_equal": true,
+      "ready": true,
+      "reply": "OK"
+    },
+    "proof": {
+      "elapsed_sec": 158.21,
+      "settings_equal": true,
+      "ready": true,
+      "reply": "OK"
+    },
+    "confirm": {
+      "elapsed_sec": 159.94,
+      "settings_equal": true,
+      "ready": true,
+      "reply": "OK"
+    }
+  },
+  "answers": 84,
+  "warmups": 84,
+  "applicability_checks": [
+    {
+      "stage": "proof",
+      "id": "00-final-custom-xl-dflash2",
+      "expected_run": "01-adaptive-custom-lr-dflash2",
+      "request": "l1",
+      "input": "d946be5d93ac58526d3d7fae0ef2d76021dde50e6771fe14fc3d9b44290be4ef",
+      "response": "0df0dd42a89243a49675a4cb1ae7dc58401d337a0a7e9dc8291b66df04eaf3db",
+      "tokens": 128,
+      "draft": 104,
+      "accepted": 59,
+      "rounds": 61,
+      "expected_draft": 102,
+      "expected_accepted": 59,
+      "expected_rounds": 60,
+      "match": false
+    },
+    {
+      "stage": "proof",
+      "id": "01-final-unsloth-xl-dflash2",
+      "expected_run": "07-base-unsloth-xl-dflash2",
+      "request": "l1",
+      "input": "d946be5d93ac58526d3d7fae0ef2d76021dde50e6771fe14fc3d9b44290be4ef",
+      "response": "8738579c2b5134c9a765fcdfea107690e5224a37de5ea281a11911566b952ebf",
+      "tokens": 128,
+      "draft": 116,
+      "accepted": 62,
+      "rounds": 61,
+      "expected_draft": 116,
+      "expected_accepted": 62,
+      "expected_rounds": 61,
+      "match": true
+    },
+    {
+      "stage": "confirm",
+      "id": "00-guard-custom-xl-dflash2",
+      "expected_run": "01-adaptive-custom-lr-dflash2",
+      "request": "l1",
+      "input": "d946be5d93ac58526d3d7fae0ef2d76021dde50e6771fe14fc3d9b44290be4ef",
+      "response": "0df0dd42a89243a49675a4cb1ae7dc58401d337a0a7e9dc8291b66df04eaf3db",
+      "tokens": 128,
+      "draft": 102,
+      "accepted": 59,
+      "rounds": 60,
+      "expected_draft": 102,
+      "expected_accepted": 59,
+      "expected_rounds": 60,
+      "match": true
+    },
+    {
+      "stage": "confirm",
+      "id": "01-guard-unsloth-xl-dflash2",
+      "expected_run": "07-base-unsloth-xl-dflash2",
+      "request": "l1",
+      "input": "d946be5d93ac58526d3d7fae0ef2d76021dde50e6771fe14fc3d9b44290be4ef",
+      "response": "8738579c2b5134c9a765fcdfea107690e5224a37de5ea281a11911566b952ebf",
+      "tokens": 128,
+      "draft": 116,
+      "accepted": 62,
+      "rounds": 61,
+      "expected_draft": 116,
+      "expected_accepted": 62,
+      "expected_rounds": 61,
+      "match": true
+    }
+  ]
+}

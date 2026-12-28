@@ -1,0 +1,210 @@
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -634,5 +634,5 @@
+ /// by tid < 128) and 128- or 160-byte payloads (`data`, software-pipelined into
+ /// VGPRs).
+-template<GgmlKind K, std::uint32_t kTiles>
++template<GgmlKind K, std::uint32_t kTiles, bool kFfn = false>
+ __global__ void __launch_bounds__(kThreads)
+     __attribute__((amdgpu_num_vgpr(192)))
+@@ -648,5 +648,5 @@
+   __shared__ float s_xs[2][kTiles * kTile][8];
+   __shared__ float s_xsum[2][kTiles * kTile][8];
+-  // Scales and minimums of the current group.
++  // With one weight row per lane the FFN keeps its scales in registers.
+   __shared__ float2 s_sm[kWaves][kTile][kUniform ? 1 : 8];
+   const auto bank = [](std::uint32_t row, std::uint32_t chunk) {
+@@ -726,10 +726,15 @@
+
+   uint4 blk_next[kBlockVecs];
+-  const auto fetch_blk = [&](std::uint32_t g) {
++  const auto fetch_blk = [&](std::uint32_t g, bool initial) {
+     const std::size_t base = std::size_t{g} * grp.tall * kBlockVecs;
+-#pragma unroll
+-    for (std::uint32_t v = 0; v < kBlockVecs; ++v)
+-      blk_next[v] = live ? w_vecs[base + v] : make_uint4(0, 0, 0, 0);
+-    if (live && half == 0) {
++    if (!kFfn || initial) {
++#pragma unroll
++      for (std::uint32_t v = 0; v < kBlockVecs; ++v)
++        blk_next[v] = live ? w_vecs[base + v] : make_uint4(0, 0, 0, 0);
++    } else if constexpr (kQ5K) {
++      blk_next[0] = w_vecs[base];
++      blk_next[1] = w_vecs[base + 1];
++    }
++    if (live && (kFfn || half == 0)) {
+       const std::size_t at = std::size_t{g} * grp.tall + w_local;
+       if constexpr (kUniform)
+@@ -742,5 +747,5 @@
+   float total[kTiles][8] = {};
+   fetch_stage(0);
+-  fetch_blk(0);
++  fetch_blk(0, true);
+   commit_stage(0);
+   if (groups > 1)
+@@ -755,5 +760,5 @@
+     const float2 sm_now = sm_next;
+     if (g + 1 < groups)
+-      fetch_blk(g + 1);
++      fetch_blk(g + 1, false);
+     __syncthreads();
+     if (g + 1 < groups)
+@@ -761,20 +766,22 @@
+     if (g + 2 < groups)
+       fetch_stage(g + 2);
+-    if (kUniform && half == 0) {
+-      s_sm[wave][sub][0] = sm_now;
+-    } else if (half == 0) {
+-      std::uint8_t hdr[16];
+-      __builtin_memcpy(hdr, &hdr_now, 16);
+-      const float d = Half(Load16(hdr));
+-      const float dmin = Half(Load16(hdr + 2));
+-#pragma unroll
+-      for (std::uint32_t sb = 0; sb < 8; ++sb) {
+-        float sc, m;
+-        ScaleMin(hdr + 4, sb, &sc, &m);
+-        s_sm[wave][sub][sb] = make_float2(d * sc, -dmin * m);
+-      }
+-    }
+-    __builtin_amdgcn_wave_barrier();
+-    __builtin_amdgcn_sched_barrier(0);
++    if constexpr (!kFfn) {
++      if (kUniform && half == 0) {
++        s_sm[wave][sub][0] = sm_now;
++      } else if (half == 0) {
++        std::uint8_t hdr[16];
++        __builtin_memcpy(hdr, &hdr_now, 16);
++        const float d = Half(Load16(hdr));
++        const float dmin = Half(Load16(hdr + 2));
++#pragma unroll
++        for (std::uint32_t sb = 0; sb < 8; ++sb) {
++          float sc, m;
++          ScaleMin(hdr + 4, sb, &sc, &m);
++          s_sm[wave][sub][sb] = make_float2(d * sc, -dmin * m);
++        }
++      }
++      __builtin_amdgcn_wave_barrier();
++      __builtin_amdgcn_sched_barrier(0);
++    }
+
+     const std::uint32_t st = g & 1U;
+@@ -787,4 +794,13 @@
+       const uint4 qw0 = now[kQsVec + grp64 * 2];
+       const uint4 qw1 = now[kQsVec + grp64 * 2 + 1];
++      if constexpr (kFfn) {
++        // Prefetch the next pair as each pair is consumed. Clamp the last
++        // unused read to the current block to keep the loop branch free.
++        const auto next = min(g + 1, groups - 1);
++        const std::size_t base = std::size_t{next} * grp.tall * kBlockVecs;
++        const auto v = kQsVec + grp64 * 2;
++        blk_next[v] = w_vecs[base + v];
++        blk_next[v + 1] = w_vecs[base + v + 1];
++      }
+ #pragma unroll
+       for (std::uint32_t qh_half = 0; qh_half < 2; ++qh_half) {
+@@ -822,13 +838,33 @@
+           const v4i b1{int(xb1.x), int(xb1.y), int(xb1.z), int(xb1.w)};
+           v8i sum{0, 0, 0, 0, 0, 0, 0, 0};
+-          sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(false, w0, true, b0,
+-                                                           sum, false);
+-          sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(false, w1, true, b1,
+-                                                           sum, false);
+-          const float xs = s_xs[st][row][sb];
+-          const float xsum = s_xsum[st][row][sb];
++          // Swapping operands also transposes the 16x16 output. Each FFN
++          // lane uses one weight scale for eight different activation rows.
++          float2 own = sm_now;
++          if constexpr (kFfn) {
++            sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, b0, false,
++                                                             w0, sum, false);
++            sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(true, b1, false,
++                                                             w1, sum, false);
++            if constexpr (!kUniform) {
++              std::uint8_t hdr[16];
++              __builtin_memcpy(hdr, &hdr_now, 16);
++              float sc, m;
++              ScaleMin(hdr + 4, sb, &sc, &m);
++              own = make_float2(Half(Load16(hdr)) * sc,
++                                -Half(Load16(hdr + 2)) * m);
++            }
++          } else {
++            sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(false, w0, true,
++                                                             b0, sum, false);
++            sum = __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32(false, w1, true,
++                                                             b1, sum, false);
++          }
+ #pragma unroll
+           for (int i = 0; i < 8; ++i) {
+-            const float2 sm = s_sm[wave][2 * i + half][kUniform ? 0 : sb];
++            const auto r = kFfn ? 2 * i + half : row;
++            const float xs = s_xs[st][r][sb];
++            const float xsum = s_xsum[st][r][sb];
++            const float2 sm =
++                kFfn ? own : s_sm[wave][2 * i + half][kUniform ? 0 : sb];
+             total[t][i] = fmaf(static_cast<float>(sum[i]) * xs, sm.x,
+                                fmaf(xsum, sm.y, total[t][i]));
+@@ -842,12 +878,10 @@
+ #pragma unroll
+   for (std::uint32_t t = 0; t < kTiles; ++t) {
+-    const std::uint32_t row = t * kTile + sub;
+-    if (row < rows) {
+-#pragma unroll
+-      for (int i = 0; i < 8; ++i) {
+-        const std::uint32_t r = w_base + 2 * i + half;
+-        if (r < grp.tall)
+-          grp.y[std::size_t{row} * grp.m + grp.first_row + r] = total[t][i];
+-      }
++#pragma unroll
++    for (int i = 0; i < 8; ++i) {
++      const auto row = t * kTile + (kFfn ? 2 * i + half : sub);
++      const auto r = kFfn ? w_local : w_base + 2 * i + half;
++      if (row < rows && r < grp.tall)
++        grp.y[std::size_t{row} * grp.m + grp.first_row + r] = total[t][i];
+     }
+   }
+@@ -1803,4 +1837,14 @@
+       if (rows <= 2 * kMaxGemvRows) {
+         LaunchTiles(rows, [&]<std::uint32_t kTiles>() {
++          if constexpr (kTiles == 1) {
++            // Glimmer's gate/up and down projections expand or contract by 3.
++            const auto out = parts.at[0].rows;
++            if (out == 3 * cols || cols == 3 * out) {
++              GemvQ45KInt8Kernel<K, 1, true>
++                  <<<total_blocks, kThreads, 0, stream>>>(parts, xq, cols,
++                                                          rows);
++              return;
++            }
++          }
+           GemvQ45KInt8Kernel<K, kTiles>
+               <<<total_blocks, kThreads, 0, stream>>>(parts, xq, cols, rows);
+--- a/tests/gguf_gpu_test.cpp
++++ b/tests/gguf_gpu_test.cpp
+@@ -116,7 +116,6 @@
+ }
+
++template<std::uint32_t kRows, std::uint32_t kCols>
+ void TestProjections() {
+-  constexpr std::uint32_t kRows = 19;
+-  constexpr std::uint32_t kCols = 512;
+   constexpr std::uint32_t kPrefill = 150;
+   std::mt19937 random(42);
+@@ -140,4 +139,8 @@
+     const bool uniform = test == kTypes.size();
+     const GgmlType type = uniform ? GgmlType::kQ4_K : kTypes[test];
++    if constexpr (kRows == 3 * kCols || kCols == 3 * kRows) {
++      if (type != GgmlType::kQ4_K && type != GgmlType::kQ5_K)
++        continue;
++    }
+     auto w_host = RandomMatrix(type, kRows, kCols, random);
+     if (type == GgmlType::kQ4_K) {
+@@ -350,5 +353,9 @@
+
+ int main() {
+-  TestProjections();
++  TestProjections<19, 512>();
++  // FFN expansion and contraction. Multiple input groups exercise the
++  // pipelined Q5_K high bits against the prefill and CPU references.
++  TestProjections<1536, 512>();
++  TestProjections<256, 768>();
+   TestExecutor();
+   return 0;

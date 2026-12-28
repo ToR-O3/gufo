@@ -12,7 +12,7 @@
 
 ### 計測したコードとPRの対応
 
-[定例ベンチ](../../../benchmark/reports/v044/README.md)と[実行ファイルの識別情報](../../../benchmark/reports/v044/source-provenance.json)のコミット番号は、計測時の作業ブランチのもの。PR用の `codex/v0440-qwen-release` には、別作業のNemoSand外部拡張を含めずに次の3件を移した。
+[定例ベンチ](../../../reports/v0.44/benchmarks/v0440-review-20261225/README.md)と[実行ファイルの識別情報](../../../reports/v0.44/benchmarks/v0440-review-20261225/source-provenance.json)のコミット番号は、計測時の作業ブランチのもの。PR用の `codex/v0440-qwen-release` には、別作業のNemoSand外部拡張を含めずに次の3件を移した。
 
 |変更|計測時の履歴|PRの履歴|
 |---|---|---|
@@ -66,4 +66,4 @@ GPUでは、共通の `blaslt`、`hc_mix`、`hc_route`、`routed_wmma`、`select
 
 2026年12月25日にOrca、Unsloth、Flash-Nextの実GGUFで生成、8並列、キャッシュ復元、温度切り替え、画像入力を検査した。Flash-Nextの外部Q8_0 PLE＋8並列MTP、内蔵PLEの8並列ARとDFlash2の再現性、温度の内部ログも確認した。[実機検査と旧版比較](validation.ja.md)に出力の照合結果、時間差、通常起動案の制約を記録した。
 
-[v0.43のUnslothで生成継続と全文再計算が分岐した件](../v0430/README.ja.md#unslothで残る差)はv0.44でも42トークン目に再現した。2台でのTP実通信、Windows CI、音声の文字起こし、NPUは未実施。[工程7の定例ベンチ](../../../benchmark/reports/v044/README.md)では4構成の並列・温度切り替え・冷間起動を各3回測定した。並列は単独ARと756/756件一致。Flash-Nextの単独は履歴128Kまで測定し、v0.42とHTTP要求・再利用数・新規入力数・出力が144/144件一致した。固定負荷メモリは履歴なしと16Kを各3回測定した。Unslothの単独MTP・反復文12Kは再試行でも128トークンに届かず、速度を掲載していない。
+[v0.43のUnslothで生成継続と全文再計算が分岐した件](../v0430/README.ja.md#unslothで残る差)はv0.44でも42トークン目に再現した。2台でのTP実通信、Windows CI、音声の文字起こし、NPUは未実施。[工程7の定例ベンチ](../../../reports/v0.44/benchmarks/v0440-review-20261225/README.md)では4構成の並列・温度切り替え・冷間起動を各3回測定した。並列は単独ARと756/756件一致。Flash-Nextの単独は履歴128Kまで測定し、v0.42とHTTP要求・再利用数・新規入力数・出力が144/144件一致した。固定負荷メモリは履歴なしと16Kを各3回測定した。Unslothの単独MTP・反復文12Kは再試行でも128トークンに届かず、速度を掲載していない。

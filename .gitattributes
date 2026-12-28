@@ -2,7 +2,13 @@
 # re-mangle them.
 *.jinja text eol=lf
 tests/fixtures/** text eol=lf
-tests/models/*/fixtures/continuation_identity/** text eol=lf
+# Recordings are compared byte by byte; one holds CR bytes on purpose.
+tests/**/*.golden -text
+src/models/*/tests/**/fixtures/** text eol=lf
+# The server sends this page as it is in the source.
+src/serving/audio/src/voice.html text eol=lf
+# Rust tests compare this recording with its line ends.
+src/serving/vision/image_service/src/recorded.txt text eol=lf
 # Compressed fixtures are binary (zip CRLF bytes must survive).
 *.npz binary
 *.mp4 binary
@@ -18,6 +24,7 @@ tests/fixtures/multipart/*.form binary
 *.cmd text eol=crlf
 # Numeric and image model fixtures are binary payloads.
 *.f32 binary
+src/models/qwen38_flash_next/tests/fixtures/*.bin binary
 *.png binary
 *.jpg binary
 # Model source manifests are hashed against a compiled SHA-256 at runtime.

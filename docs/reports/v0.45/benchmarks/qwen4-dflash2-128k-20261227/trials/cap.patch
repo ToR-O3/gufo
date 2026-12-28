@@ -1,0 +1,14 @@
+diff --git a/src/families/qwen/qwen4exp_engine/engine.cpp b/src/families/qwen/qwen4exp_engine/engine.cpp
+--- a/src/families/qwen/qwen4exp_engine/engine.cpp
++++ b/src/families/qwen/qwen4exp_engine/engine.cpp
+@@ -2088,6 +2088,10 @@
+     if (defer_head)
+       return true;
+     Dflash2::Request rq = D2Request(*pending, sampler, anchor);
++    const bool tune = pending->alone && !rq.constrained && !request.drafts &&
++                      sampler.config().can_use_unmodified_argmax() &&
++                      d2_costs_.long_run_rate() && base >= 65536;
++    if (tune) rq.n = std::min(rq.n, 3);
+     // The verification that follows starts with the first layer.
+     model_->dflash_->Propose(exec.stream(), std::span(&rq, 1),
+                              exec.uses_graphs(),

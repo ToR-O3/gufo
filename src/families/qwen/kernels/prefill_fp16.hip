@@ -2,8 +2,8 @@
 #include <stdexcept>
 
 #include "src/families/qwen/kernels/iq4_half.hpp"
-#include "src/families/qwen/kernels/prefill_quant_gemm.hpp"
 #include "src/families/qwen/kernels/ops/prefill_fp16.hpp"
+#include "src/families/qwen/kernels/prefill_quant_gemm.hpp"
 namespace gufo::hip {
 namespace {
 __device__ __forceinline__ __half
@@ -41,8 +41,8 @@ __device__ __forceinline__ void StoreSwizzled(short* p, uint4 lo, uint4 hi,
 }
 
 template<gufo::core::GgmlType Type>
-__device__ __forceinline__ RawIqWeights LoadIqRaw(
-    const void* row, unsigned sub, const uint2* header = nullptr) {
+__device__ __forceinline__ RawIqWeights
+LoadIqRaw(const void* row, unsigned sub, const uint2* header = nullptr) {
   static_assert(Type == gufo::core::GgmlType::kIQ4_XS ||
                 Type == gufo::core::GgmlType::kIQ4_NL);
   RawIqWeights weights;
@@ -55,9 +55,8 @@ __device__ __forceinline__ RawIqWeights LoadIqRaw(
         header ? header->y >> (8 * (sb / 2)) : block.scales_l[sb / 2];
     const unsigned high = header ? header->x >> 16 : block.scales_h;
     const __half d = header ? __ushort_as_half(header->x & 65535) : block.d;
-    const int code = static_cast<int>(
-                         ((low >> (4 * (sb & 1))) & 15) |
-                         (((high >> (2 * sb)) & 3) << 4)) -
+    const int code = static_cast<int>(((low >> (4 * (sb & 1))) & 15) |
+                                      (((high >> (2 * sb)) & 3) << 4)) -
                      32;
     weights.scale = __half2float(d) * static_cast<float>(code);
   } else {
@@ -89,9 +88,8 @@ struct RawWeights {
   int signed_scale;
 };
 template<gufo::core::GgmlType Type>
-__device__ __forceinline__ RawWeights<Type> LoadRaw(const void* row,
-                                                    unsigned sub,
-                                                    const uint4* header = nullptr) {
+__device__ __forceinline__ RawWeights<Type> LoadRaw(
+    const void* row, unsigned sub, const uint4* header = nullptr) {
   using namespace gufo::hip;
   using gufo::core::GgmlType;
   RawWeights<Type> r{};
@@ -187,11 +185,10 @@ __launch_bounds__(WM * WN * 32) __global__
   constexpr int BK = 4, WaveSize = 32;
   // A 256-weight Q5 block spans four K64 iterations. Keep its header in
   // registers for the Q5 and Q4/Q5 kernels that benefit from this reuse.
-  constexpr bool CacheQ5Header =
-      BM == 256 && BN == 256 &&
-      (Type == gufo::core::GgmlType::kQ5_K ||
-       (Type == gufo::core::GgmlType::kQ4_K &&
-        UpType == gufo::core::GgmlType::kQ5_K));
+  constexpr bool CacheQ5Header = BM == 256 && BN == 256 &&
+                                 (Type == gufo::core::GgmlType::kQ5_K ||
+                                  (Type == gufo::core::GgmlType::kQ4_K &&
+                                   UpType == gufo::core::GgmlType::kQ5_K));
   // These IQ4_XS projections benefit from keeping packed weights until
   // LDS commit and reusing the block header. Q3/IQ4_NL mixed pairs retain
   // immediate decoding.
@@ -204,12 +201,13 @@ __launch_bounds__(WM * WN * 32) __global__
         UpType == gufo::core::GgmlType::kIQ4_XS));
   // The mixed Q6 gate is qualified with the fetch-stage decoder; deferring
   // its decode changes dot-product rounding in this kernel specialization.
-  constexpr int DecodeStage = (Type == gufo::core::GgmlType::kQ4_K ||
-                               Type == gufo::core::GgmlType::kQ5_K ||
-                               (Type == gufo::core::GgmlType::kQ6_K && !Mixed) ||
-                               Type == gufo::core::GgmlType::kQ8_0)
-                                  ? 2
-                                  : 0;
+  constexpr int DecodeStage =
+      (Type == gufo::core::GgmlType::kQ4_K ||
+       Type == gufo::core::GgmlType::kQ5_K ||
+       (Type == gufo::core::GgmlType::kQ6_K && !Mixed) ||
+       Type == gufo::core::GgmlType::kQ8_0)
+          ? 2
+          : 0;
   constexpr int kThreads = WM * WN * WaveSize;
   constexpr int RS = BM / 16;
   constexpr int TS = BN / 16;
@@ -291,16 +289,14 @@ __launch_bounds__(WM * WN * 32) __global__
     if ((kk & 12) == 0)
       __builtin_memcpy(
           &iq_headers[p],
-          reinterpret_cast<const IQ4XSBlock*>(w_row[p]) + unsigned(kk) / 16,
-          8);
-    raw_iq[p] = LoadIqRaw<gufo::core::GgmlType::kIQ4_XS>(
-        w_row[p], unsigned(kk), &iq_headers[p]);
+          reinterpret_cast<const IQ4XSBlock*>(w_row[p]) + unsigned(kk) / 16, 8);
+    raw_iq[p] = LoadIqRaw<gufo::core::GgmlType::kIQ4_XS>(w_row[p], unsigned(kk),
+                                                         &iq_headers[p]);
   };
   const auto fetch_up = [&](int p, int kk) {
     if constexpr (Mixed) {
       if constexpr (UpRaw) {
-        if constexpr (CacheQ5Header &&
-                      UpType == gufo::core::GgmlType::kQ5_K) {
+        if constexpr (CacheQ5Header && UpType == gufo::core::GgmlType::kQ5_K) {
           if ((kk & 12) == 0)
             __builtin_memcpy(
                 &headers[p],
@@ -321,7 +317,10 @@ __launch_bounds__(WM * WN * 32) __global__
       } else {
         gufo::hip::QuantSub16 q;
         gufo::hip::DecodeQuantSub16<true>(UpType, w_row[p], kk, q);
-        union { v16bf f; uint4 u[2]; } packed;
+        union {
+          v16bf f;
+          uint4 u[2];
+        } packed;
 #pragma unroll
         for (int j = 0; j < 16; ++j)
           packed.f[j] = static_cast<_Float16>(__fsub_rn(
@@ -352,12 +351,11 @@ __launch_bounds__(WM * WN * 32) __global__
                            Type == gufo::core::GgmlType::kIQ4_XS) {
           fetch_iq(p, kk);
         } else if constexpr (Type == gufo::core::GgmlType::kIQ4_XS ||
-                           Type == gufo::core::GgmlType::kIQ4_NL) {
+                             Type == gufo::core::GgmlType::kIQ4_NL) {
           const auto packed = LoadIqHalf<Type>(w_row[p], unsigned(kk));
           ra[p][0] = packed.low;
           ra[p][1] = packed.high;
-        }
-        else {
+        } else {
           gufo::hip::QuantSub16 q;
           gufo::hip::DecodeQuantSub16<true>(Type, w_row[p], kk, q);
           union {
@@ -401,7 +399,10 @@ __launch_bounds__(WM * WN * 32) __global__
     if constexpr (Mixed) {
       if constexpr (UpRaw) {
         gufo::hip::QuantSub16 q = DecodeRaw<UpType>(raw_up[p]);
-        union { v16bf f; uint4 u[2]; } packed;
+        union {
+          v16bf f;
+          uint4 u[2];
+        } packed;
 #pragma unroll
         for (int j = 0; j < 16; ++j)
           packed.f[j] = static_cast<_Float16>(__fsub_rn(
@@ -627,8 +628,8 @@ __global__ void HalfNorm(const float* x, const float* residual,
   }
 }
 __global__ void HalfNorm5120(const float* __restrict__ x,
-                              const float* __restrict__ weight,
-                              __half* __restrict__ out, float eps) {
+                             const float* __restrict__ weight,
+                             __half* __restrict__ out, float eps) {
   constexpr unsigned Dim = 5120, Elements = Dim / 256;
   const unsigned row = blockIdx.x, tid = threadIdx.x;
   const std::size_t base = std::size_t(row) * Dim;
@@ -667,8 +668,8 @@ void LaunchBatchedRMSNormFp16(const float* x, const float* residual,
                               std::size_t batch, std::size_t dim, float eps,
                               hipStream_t stream) {
   if (dim == 5120 && residual == nullptr && sum_out == nullptr) {
-    HalfNorm5120<<<batch, 256, 0, stream>>>(
-        x, weight, static_cast<__half*>(out), eps);
+    HalfNorm5120<<<batch, 256, 0, stream>>>(x, weight,
+                                            static_cast<__half*>(out), eps);
     return;
   }
   HalfNorm<<<batch, 256, 0, stream>>>(x, residual, weight, sum_out,
@@ -692,8 +693,22 @@ void DirectGemm(gufo::core::GgmlType type, const void* w, const void* x,
           <<<dim3((batch + 255) / 256, (m + 255) / 256), 1024, 0, stream>>>(
               w, static_cast<const short*>(x), y, batch, m, k, gate);
     };
-    if (Epilogue == HalfEpilogue::kSwiGLU || m >= 4096 ||
-        (LargeKvTile && m >= 1024 && batch >= 1024)) {
+    // A short pass decodes the same weights for fewer rows, so its tiles hold
+    // no more token columns than it needs. Every tile adds the same products
+    // in the same order: a row's result does not depend on the pass width.
+    const auto narrow = [&]<int BN, int WM, int WN>() {
+      HalfPrefillGemmKernel<64, BN, WM, WN, Type, Epilogue>
+          <<<dim3((batch + BN - 1) / BN, (m + 63) / 64), WM * WN * 32, 0,
+             stream>>>(w, static_cast<const short*>(x), y, batch, m, k, gate);
+    };
+    if (m >= 1024 && batch <= 32) {
+      narrow.template operator()<32, 4, 2>();
+    } else if (m >= 1024 && batch <= 64) {
+      narrow.template operator()<64, 4, 2>();
+    } else if (m >= 1024 && batch <= 128) {
+      narrow.template operator()<128, 2, 4>();
+    } else if (Epilogue == HalfEpilogue::kSwiGLU || m >= 4096 ||
+               (LargeKvTile && m >= 1024 && batch >= 1024)) {
       // Only Q4/Q5 benefit from removing the tail checks on complete tiles.
       // Other formats retain the general kernel's better register schedule.
       if constexpr (Type == gufo::core::GgmlType::kQ4_K ||
@@ -773,58 +788,71 @@ bool TryLaunchBatchedDualQuantGEMMSwiGLUFp16(
     gufo::core::GgmlType gate_type, gufo::core::GgmlType up_type,
     const void* gate_weights, const void* up_weights, const void* x, void* y,
     std::size_t batch, std::size_t m, std::size_t k, hipStream_t stream) {
-  const auto launch = [&]<gufo::core::GgmlType Type,
-                          gufo::core::GgmlType UpType = Type>() {
-    const auto tile = [&]<bool Full>() {
-      HalfPrefillGemmKernel<256, 256, 8, 4, Type, HalfEpilogue::kGateUp, Full,
-                            UpType>
-          <<<dim3((batch + 255) / 256, (m + 127) / 128), 1024, 0, stream>>>(
-              gate_weights, static_cast<const short*>(x),
-              static_cast<float*>(y), batch, m, k, nullptr, up_weights);
-    };
-    if constexpr ((Type == gufo::core::GgmlType::kQ4_K ||
-                   Type == gufo::core::GgmlType::kQ5_K) &&
-                  (UpType == gufo::core::GgmlType::kQ4_K ||
-                   UpType == gufo::core::GgmlType::kQ5_K)) {
-      if (m % 128 == 0 && batch % 256 == 0) {
-        tile.template operator()<true>();
-        return;
-      }
-    }
-    tile.template operator()<false>();
-  };
+  const auto launch =
+      [&]<gufo::core::GgmlType Type, gufo::core::GgmlType UpType = Type>() {
+        const auto tile = [&]<bool Full>() {
+          HalfPrefillGemmKernel<256, 256, 8, 4, Type, HalfEpilogue::kGateUp,
+                                Full, UpType>
+              <<<dim3((batch + 255) / 256, (m + 127) / 128), 1024, 0, stream>>>(
+                  gate_weights, static_cast<const short*>(x),
+                  static_cast<float*>(y), batch, m, k, nullptr, up_weights);
+        };
+        // Short passes, as in DirectGemm; each tile holds 32 rows of both
+        // weights.
+        const auto narrow = [&]<int BN, int WM, int WN>() {
+          HalfPrefillGemmKernel<64, BN, WM, WN, Type, HalfEpilogue::kGateUp,
+                                false, UpType>
+              <<<dim3((batch + BN - 1) / BN, (m + 31) / 32), WM * WN * 32, 0,
+                 stream>>>(gate_weights, static_cast<const short*>(x),
+                           static_cast<float*>(y), batch, m, k, nullptr,
+                           up_weights);
+        };
+        if (batch <= 32) {
+          narrow.template operator()<32, 2, 2>();
+          return;
+        }
+        if (batch <= 64) {
+          narrow.template operator()<64, 2, 4>();
+          return;
+        }
+        if (batch <= 128) {
+          narrow.template operator()<128, 2, 4>();
+          return;
+        }
+        if constexpr ((Type == gufo::core::GgmlType::kQ4_K ||
+                       Type == gufo::core::GgmlType::kQ5_K) &&
+                      (UpType == gufo::core::GgmlType::kQ4_K ||
+                       UpType == gufo::core::GgmlType::kQ5_K)) {
+          if (m % 128 == 0 && batch % 256 == 0) {
+            tile.template operator()<true>();
+            return;
+          }
+        }
+        tile.template operator()<false>();
+      };
   using gufo::core::GgmlType;
   // Mixed pairs keep independent row strides and decoders. Qualify each
   // pairing: a shared input alone does not guarantee a faster kernel.
   if (gate_type != up_type) {
     if (gate_type == GgmlType::kQ4_K && up_type == GgmlType::kQ5_K) {
       launch.template operator()<GgmlType::kQ4_K, GgmlType::kQ5_K>();
-    } else if (gate_type == GgmlType::kIQ4_XS &&
-               up_type == GgmlType::kQ5_K) {
+    } else if (gate_type == GgmlType::kIQ4_XS && up_type == GgmlType::kQ5_K) {
       launch.template operator()<GgmlType::kIQ4_XS, GgmlType::kQ5_K>();
-    } else if (gate_type == GgmlType::kQ4_K &&
-               up_type == GgmlType::kIQ4_XS) {
+    } else if (gate_type == GgmlType::kQ4_K && up_type == GgmlType::kIQ4_XS) {
       launch.template operator()<GgmlType::kQ4_K, GgmlType::kIQ4_XS>();
-    } else if (gate_type == GgmlType::kIQ4_XS &&
-               up_type == GgmlType::kQ4_K) {
+    } else if (gate_type == GgmlType::kIQ4_XS && up_type == GgmlType::kQ4_K) {
       launch.template operator()<GgmlType::kIQ4_XS, GgmlType::kQ4_K>();
-    } else if (gate_type == GgmlType::kQ6_K &&
-               up_type == GgmlType::kQ5_K) {
+    } else if (gate_type == GgmlType::kQ6_K && up_type == GgmlType::kQ5_K) {
       launch.template operator()<GgmlType::kQ6_K, GgmlType::kQ5_K>();
-    } else if (gate_type == GgmlType::kIQ4_XS &&
-               up_type == GgmlType::kQ3_K) {
+    } else if (gate_type == GgmlType::kIQ4_XS && up_type == GgmlType::kQ3_K) {
       launch.template operator()<GgmlType::kIQ4_XS, GgmlType::kQ3_K>();
-    } else if (gate_type == GgmlType::kQ3_K &&
-               up_type == GgmlType::kIQ4_XS) {
+    } else if (gate_type == GgmlType::kQ3_K && up_type == GgmlType::kIQ4_XS) {
       launch.template operator()<GgmlType::kQ3_K, GgmlType::kIQ4_XS>();
-    } else if (gate_type == GgmlType::kIQ4_NL &&
-               up_type == GgmlType::kIQ4_XS) {
+    } else if (gate_type == GgmlType::kIQ4_NL && up_type == GgmlType::kIQ4_XS) {
       launch.template operator()<GgmlType::kIQ4_NL, GgmlType::kIQ4_XS>();
-    } else if (gate_type == GgmlType::kIQ4_NL &&
-               up_type == GgmlType::kQ5_K) {
+    } else if (gate_type == GgmlType::kIQ4_NL && up_type == GgmlType::kQ5_K) {
       launch.template operator()<GgmlType::kIQ4_NL, GgmlType::kQ5_K>();
-    } else if (gate_type == GgmlType::kQ5_K &&
-               up_type == GgmlType::kIQ4_NL) {
+    } else if (gate_type == GgmlType::kQ5_K && up_type == GgmlType::kIQ4_NL) {
       launch.template operator()<GgmlType::kQ5_K, GgmlType::kIQ4_NL>();
     } else {
       return false;

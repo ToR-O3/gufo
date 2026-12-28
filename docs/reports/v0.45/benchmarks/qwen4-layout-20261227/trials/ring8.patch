@@ -1,0 +1,13 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_passes.cpp
+@@ -352,7 +352,9 @@
+   if (chain && session.ring_allocation_ == nullptr &&
+       !AllocateGdnRing(session, error_msg))
+     return false;
+-  const bool flush = chain && (session.chain_rows_ + n > kGdnChainRows ||
++  const auto limit = start_pos >= 131072 && c.hidden_size == kQwen4_35B_A3BGeometry.hidden &&
++                     ngram_ && ngram_->RowBytes() == 136 && speculative ? 8U : kGdnChainRows;
++  const bool flush = chain && (session.chain_rows_ + n > limit ||
+                                control_host_->gdn_keep != 0);
+   control_host_->gdn_chain = {chain ? session.gdn_conv_pending_ : 0,
+                               session.chain_start_,

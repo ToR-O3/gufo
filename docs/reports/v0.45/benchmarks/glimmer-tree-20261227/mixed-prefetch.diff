@@ -1,0 +1,38 @@
+--- a/hip/ggml_gemv.hip.cpp
++++ b/hip/ggml_gemv.hip.cpp
+@@ -633,7 +633,7 @@
+ /// a WGP, not three. Reads split 16-byte headers (`meta`, loaded cooperatively
+ /// by tid < 128) and 128- or 160-byte payloads (`data`, software-pipelined into
+ /// VGPRs).
+-template<GgmlKind K, std::uint32_t kTiles>
++template<GgmlKind K, std::uint32_t kTiles, bool kMixed = false>
+ __device__ __forceinline__ void GemvQ45KInt8(GgmlParts parts, Q8Activations xq,
+                                              std::uint32_t cols,
+                                              std::uint32_t rows) {
+@@ -799,8 +799,12 @@
+         const auto next = min(g + 1, groups - 1);
+         const std::size_t base = std::size_t{next} * grp.tall * kBlockVecs;
+         const auto v = kQsVec + grp64 * 2;
+-        blk_next[v] = w_vecs[base + v];
+-        blk_next[v + 1] = w_vecs[base + v + 1];
++        // Broadcast one cached row on the unused final mixed-grid prefetch.
++        const auto* stream = kMixed && g + 1 == groups
++                                 ? reinterpret_cast<const uint4*>(grp.base)
++                                 : w_vecs;
++        blk_next[v] = stream[base + v];
++        blk_next[v + 1] = stream[base + v + 1];
+       }
+ #pragma unroll
+       for (std::uint32_t qh_half = 0; qh_half < 2; ++qh_half) {
+@@ -1674,9 +1678,9 @@
+   if (blockIdx.x < kv_end)
+     GemvQ6KInt8<1, true>(parts, xq, cols, rows);
+   else if (blockIdx.x < q5_end)
+-    GemvQ45KInt8<GgmlKind::kQ5_K, 1>(parts, xq, cols, rows);
++    GemvQ45KInt8<GgmlKind::kQ5_K, 1, true>(parts, xq, cols, rows);
+   else
+-    GemvQ45KInt8<GgmlKind::kQ4_K, 1>(parts, xq, cols, rows);
++    GemvQ45KInt8<GgmlKind::kQ4_K, 1, true>(parts, xq, cols, rows);
+ }
+
+ /// Double-buffered INT8-WMMA prefill GEMM (128x128 tiles) for Q6_K.

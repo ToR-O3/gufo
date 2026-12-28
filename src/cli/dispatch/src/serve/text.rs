@@ -60,6 +60,8 @@ pub struct GufoCliServeLlm {
     pub cache_disk_staging_bytes: GufoCliUnsigned,
     /// `--cache-disk-max-age`, already checked, in seconds.
     pub cache_disk_max_age_seconds: GufoCliUnsigned,
+    /// `--cache-events`: the experimental cache listing and event routes.
+    pub cache_events: bool,
     pub log_progress: bool,
     pub trace_path: GufoCliBytes,
     /// `--tp-*`: one rank of a TP=2 pair.
@@ -115,6 +117,7 @@ pub(crate) struct Config {
     pub cache_disk_bytes: Option<u64>,
     pub cache_disk_staging_bytes: Option<u64>,
     pub cache_disk_max_age_seconds: Option<u64>,
+    pub cache_events: bool,
     pub log_progress: bool,
     pub trace_path: Vec<u8>,
     pub tp_world_size: Option<u64>,
@@ -177,6 +180,7 @@ impl Config {
             cache_disk_bytes: unsigned(self.cache_disk_bytes),
             cache_disk_staging_bytes: unsigned(self.cache_disk_staging_bytes),
             cache_disk_max_age_seconds: unsigned(self.cache_disk_max_age_seconds),
+            cache_events: self.cache_events,
             log_progress: self.log_progress,
             trace_path: bytes(&self.trace_path),
             tp_world_size: unsigned(self.tp_world_size),
@@ -235,6 +239,7 @@ pub(crate) struct Options {
     cache_disk_bytes: usize,
     cache_disk_staging_bytes: usize,
     cache_disk_max_age: usize,
+    cache_events: usize,
     log_progress: usize,
     trace: usize,
     tp: TpOptions,
@@ -270,7 +275,7 @@ impl Command for Options {
             b"-m",
             b"--model",
             b"PATH",
-            b"Path to GGUF model file (required)",
+            b"Model ID, or path to a GGUF model file (required)",
             b"Model",
             Kind::Bytes,
         );
@@ -510,6 +515,15 @@ followed by s, m, h or d, such as 24h (default: no limit)",
             b"Cache",
             Kind::Custom,
         );
+        let cache_events = add(
+            b"",
+            b"--cache-events",
+            b"",
+            b"Serve the experimental GET /cache listing and GET /cache/events stream of \
+retained checkpoints",
+            b"Cache",
+            Kind::Flag,
+        );
         let log_progress = add(
             b"",
             b"--log-progress",
@@ -636,6 +650,7 @@ or 0400)",
             cache_disk_bytes,
             cache_disk_staging_bytes,
             cache_disk_max_age,
+            cache_events,
             log_progress,
             trace,
             tp,
@@ -727,6 +742,7 @@ impl Options {
             cache_disk_max_age_seconds: parsed
                 .bytes(self.cache_disk_max_age)
                 .and_then(|value| duration_seconds(&value)),
+            cache_events: parsed.flag(self.cache_events),
             log_progress: parsed.flag(self.log_progress),
             trace_path: bytes(self.trace),
             tp_world_size: parsed.unsigned(self.tp.world_size),

@@ -1,0 +1,142 @@
+--- a/draft_policy.cpp
++++ b/draft_policy.cpp
+@@ -89,10 +89,15 @@
+   return out;
+ }
+
++double DepthStats::Correct(std::size_t depth, double p) const {
++  if (p >= .9999)
++    return p;
++  return std::clamp(p + error[depth] / (4. + seen[depth]), .025, .9999);
++}
+ DraftTree ChooseTree(std::span<const std::int32_t> candidates,
+                      std::span<const float> scores, std::size_t drafts,
+                      std::size_t top_k, std::size_t max_rows,
+-                     const DraftCosts& costs) {
++                     const DraftCosts& costs, const DepthStats* stats) {
+   struct Node {
+     double mass;
+     std::size_t depth, parent, pick;
+@@ -135,6 +140,19 @@
+       for (std::size_t k = 0; k < top_k; ++k)
+         sum += p[k] = std::exp(scale * (logits[k] - top));
+       if (std::isfinite(top) && std::isfinite(sum)) {
++        if (stats && !short_tail) {
++          auto k =
++              std::size_t(std::max_element(p.begin(), p.end()) - p.begin());
++          double prob = p[k] / sum;
++          tree.confidence[row - 1] = prob;
++          tree.first[row - 1] = candidates[node.depth * top_k + k];
++          if (prob < .9999) {
++            double adj = stats->Correct(node.depth, prob);
++            for (auto& a : p)
++              a *= (1. - adj) / (1. - prob);
++            p[k] = sum * adj;
++          }
++        }
+         for (std::size_t k = 0; k < top_k; ++k)
+           if (p[k] > 0)
+             frontier.push(
+--- a/draft_policy.hpp
++++ b/draft_policy.hpp
+@@ -32,6 +32,19 @@
+ struct DraftTree {
+   std::vector<std::int32_t> tokens;
+   std::array<std::uint8_t, 16> parent{};
++  std::array<double, 16> confidence{};
++  std::array<std::int32_t, 16> first{};
++};
++/// Per-reply prediction error for the strongest transition at each depth.
++/// Never train on paths the target did not reach.
++struct DepthStats {
++  std::array<unsigned, 16> seen{};
++  std::array<double, 16> error{};
++  void Observe(std::size_t depth, double predicted, bool hit) {
++    ++seen[depth];
++    error[depth] += double(hit) - predicted;
++  }
++  double Correct(std::size_t depth, double p) const;
+ };
+
+ /// How often drafts of a given confidence are accepted, learned from outcomes
+@@ -67,7 +80,8 @@
+                                    std::span<const float> scores,
+                                    std::size_t drafts, std::size_t top_k,
+                                    std::size_t max_rows,
+-                                   const DraftCosts& costs);
++                                   const DraftCosts& costs,
++                                   const DepthStats* stats = nullptr);
+
+ /// How many drafts of each session to verify in one forward of at most
+ /// `max_rows` rows, the sessions' own tokens included: rows go to the drafts
+--- a/runner.cpp
++++ b/runner.cpp
+@@ -110,6 +110,7 @@
+   OutputStream stream;
+   ThoughtBudget budget;
+   DraftBackoff backoff;
++  DepthStats depth_stats;
+   std::vector<std::int32_t> history;
+   speculative::PromptLookup<std::int32_t> lookup;
+
+@@ -318,6 +319,7 @@
+                        : OutputStream();
+     s.budget = {};
+     s.backoff = {};
++    s.depth_stats = {};
+     s.lookup.BeginRequest();
+   }
+
+@@ -817,7 +819,7 @@
+           lane.tree =
+               ChooseTree(tokens, scores, drafts, k,
+                          std::min<std::size_t>(room, Engine::kMaxSessionRows),
+-                         GgufDecodeCosts(position));
++                         GgufDecodeCosts(position), &lane.state->depth_stats);
+           lane.drafted = lane.tree.tokens.size();
+           lane.tokens.insert(lane.tokens.end(), lane.tree.tokens.begin(),
+                              lane.tree.tokens.end());
+@@ -853,7 +855,7 @@
+     for (Lane& lane : lanes) {
+       try {
+         KeepVerified(*lane.state, row, lane.tokens, lane.Parents(),
+-                     lane.sampler, *lane.step);
++                     lane.sampler, *lane.step, lane.tree);
+         lane.decode->sampler.get().CopyDrawStateFrom(lane.sampler);
+       } catch (...) {
+         lane.step->failure = std::current_exception();
+@@ -919,8 +921,8 @@
+   void KeepVerified(State& state, std::size_t row,
+                     std::span<const std::int32_t> tokens,
+                     std::span<const std::uint8_t> parents,
+-                    sampling::SamplerState& sampler,
+-                    ext::TextDecodeStep& step) const {
++                    sampling::SamplerState& sampler, ext::TextDecodeStep& step,
++                    const DraftTree& tree) const {
+     const auto finish = [&](std::size_t i) {
+       const auto logits = engine_->VerifiedLogits(row + i);
+       state.session().logits.assign(logits.begin(), logits.end());
+@@ -952,6 +954,9 @@
+         return;
+       }
+       const auto token = static_cast<std::int32_t>(selection.token);
++      if (!parents.empty() && tree.confidence[i] > 0.)
++        state.depth_stats.Observe(logical, tree.confidence[i],
++                                  token == tree.first[i]);
+       if (!parents.empty())
+         while (child < tokens.size() &&
+                (parents[child] != i || tokens[child] != token))
+--- a/tests/draft_policy_test.cpp
++++ b/tests/draft_policy_test.cpp
+@@ -26,6 +26,11 @@
+   CHECK((chain.tokens == std::vector<std::int32_t>{10, 21}));
+   CHECK(std::fabs(chain.confidence[0] - 0.7214F) < 1e-3F);
+   CHECK(chain.confidence[1] > 0.99F);
++  DepthStats depth;
++  depth.Observe(1, .7, false);
++  CHECK(depth.Correct(1, .7) < .7 && depth.Correct(0, .7) == .7);
++  depth.Observe(2, .7, true);
++  CHECK(depth.Correct(2, .7) > .7);
+   const auto tree = ChooseTree(kCandidates, kScores, 2, 3, 5, kGgufCosts);
+   CHECK((tree.tokens == std::vector<std::int32_t>{10, 21, 11, 20}));
+   CHECK(tree.parent[1] == 0 && tree.parent[2] == 1 && tree.parent[3] == 0 &&

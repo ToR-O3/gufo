@@ -1,6 +1,6 @@
 # v0.42.0 統合とカスタムの棚卸し
 
-[カスタム台帳](../../../customizations.md) · [定例ベンチと比較レビュー](../../../benchmark/reports/v042/report.ja.html) · [v0.41の検証記録](../v0410/README.ja.md)
+[カスタム台帳](../../../customizations.md) · [定例ベンチと比較レビュー](../../../reports/v0.42/benchmarks/v0420-review-20261217/report.ja.html) · [v0.41の検証記録](../v0410/README.ja.md)
 
 ## 統合の基準
 
@@ -29,7 +29,7 @@ ToR-O3/gufo の main（a7ac5d52）に [公式 v0.42.0](https://github.com/gufo-o
 
 ## 12月17日の定例測定
 
-[比較の要約](../../../benchmark/reports/v042/README.md) · [全比較表](../../../benchmark/reports/v042/report.ja.html) · [集計JSON](../../../benchmark/reports/v042/summary.json)
+[比較の要約](../../../reports/v0.42/benchmarks/v0420-review-20261217/README.md) · [全比較表](../../../reports/v0.42/benchmarks/v0420-review-20261217/report.ja.html) · [集計JSON](../../../reports/v0.42/benchmarks/v0420-review-20261217/summary.json)
 
 単独は同じ入力とキャッシュ履歴のARを基準に、8段階の履歴長で各3回照合しました。並列は1・2・4・6・8要求を各3回、同じ入力の単独ARと照合しました。表の分母は比較した要求数です。
 
@@ -42,8 +42,8 @@ ToR-O3/gufo の main（a7ac5d52）に [公式 v0.42.0](https://github.com/gufo-o
 
 履歴なしの単独試験でも、Qwen4は先頭16トークンを再利用する場合があります。Unslothの両版とOrcaのv0.41ではARが16、MTPが0でした。3回とも入力と出力は一致しましたが、キャッシュ条件が異なるため単独の照合表から除いています。Orcaのv0.42は両方とも16です。Orcaの履歴なしMTPは版間で処理した入力が16トークン異なります。
 
-- **Qwen4の並列生成**　GDNをセッション別に処理する変更を組み込み、2モデルの並列生成と温度試験を各3回実施しました。[改修前後の比較表](gdn-comparison.ja.html) · [検証記録](gdn-verification.ja.md) · [各回の測定データ](gdn-measurements.json) · [原因の調査](gdn-ar.ja.md)
-- **OrcaのMTP・2並列**　改修前後を交互に各12回測定し、候補検証から通常生成に戻る時の追加時間を調べました。[交互計測の結果](mtp-c2-investigation.ja.md) · [詳細表（HTML）](mtp-c2-investigation.ja.html) · [各回と処理位置ごとの記録](mtp-c2-evidence.json)
+- **Qwen4の並列生成**　GDNをセッション別に処理する変更を組み込み、2モデルの並列生成と温度試験を各3回実施しました。[改修前後の比較表](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/gdn-comparison.ja.html) · [検証記録](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/gdn-verification.ja.md) · [各回の測定データ](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/gdn-measurements.json) · [原因の調査](gdn-ar.ja.md)
+- **OrcaのMTP・2並列**　改修前後を交互に各12回測定し、候補検証から通常生成に戻る時の追加時間を調べました。[交互計測の結果](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/mtp-c2-investigation.ja.md) · [詳細表（HTML）](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/mtp-c2-investigation.ja.html) · [各回と処理位置ごとの記録](../../../reports/v0.42/benchmarks/v0420-gdn-20261217/mtp-c2-evidence.json)
 - **Unslothの単独MTP・反復文**　初回は履歴4K・12K・128Kで103・113・85トークンの時点で終了しました。3回ずつ再試行したところ、4Kは128・128・103、12Kは9・77・88、128Kは全て128でした。前回の集計方法に従い、4Kと12Kは初回の有効2回と1回だけを表示し、128Kは再試行3回を採用しました。1回だけの値はばらつきを評価できません。
 - **Qwen4のCLI**　OrcaのMTPは数値を反復し、毎回114候補中113を採用しました。うち102は履歴からの提案です。CLIの176.63 tok/sを通常文の生成速度として扱うと過大評価になります。
 

@@ -9,7 +9,7 @@
 
 #include "gufo/ext/state.hpp"
 #include "gufo/ext/text.hpp"
-#include "src/families/qwen/dflash/dflash_policy.hpp"
+#include "src/models/qwen/dflash_policy.hpp"
 
 namespace gufo::core {
 struct ModelConfig;

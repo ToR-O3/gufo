@@ -1,0 +1,203 @@
+--- a/src/families/qwen/qwen4exp_engine/dflash2.cpp
++++ b/src/families/qwen/qwen4exp_engine/dflash2.cpp
+@@ -591,7 +591,9 @@
+   const int* anchor = D.h_in;
+   const int* position = D.h_in + S;
+   const auto row = [](int g) { return static_cast<std::size_t>(g) * B; };
+-  const int rows = B * ns;
++  // One causal session: no later block row contributes to the first three proposals.
++  const int active = ns == 1 && D.causal && nmax <= 3 ? 4 : B;
++  const int rows = active * ns;
+   // The head and the selector read only the rows proposals come from:
+   // proposal j of session g comes from block row j + 1 (compacted).
+   int off[S] = {};
+@@ -608,7 +610,7 @@
+     // Every matrix is a K-quant: each producer writes the int8 copy its
+     // consumer reads, no F16 copies.
+     d2::Embed(s, sh, D.target.token_embd, EmbdFormat(D.target), anchor, D.mask,
+-              D.layer[0].attn_norm, D.x, D.h, nullptr, ns, D.eps, D.Kq());
++              D.layer[0].attn_norm, D.x, D.h, nullptr, ns, D.eps, D.Kq(), active);
+     for (int l = 0; l < kLayers; ++l) {
+       const auto& Y = D.layer[l];
+       // attention, wrapped in the attention convolution
+@@ -623,7 +625,7 @@
+         D.Gemv(s, 3, w, m, E, D.a16, y, rows, true, invariant);
+       }
+       d2::QkNormRope(s, sh, D.q, D.k, Y.q_norm, Y.k_norm, position, D.theta,
+-                     D.eps, ns);
++                     D.eps, ns, active);
+       d2::AttnBatch ab{};
+       ab.count = ns;
+       for (int g = 0; g < ns; ++g) {
+@@ -648,7 +650,7 @@
+         aa.row0 = static_cast<int>(row(g));
+         aa.causal = D.causal;
+       }
+-      d2::Attn(s, sh, ab);
++      d2::Attn(s, sh, ab, active);
+       D.Gemv(s, Y.wo, E, sh.q(), D.o16, D.y, rows, true, invariant);
+       d2::ConvAddNorm(s, sh, D.y, D.coef, Y.aconv_base, D.x, Y.ffn_norm, D.h,
+                       nullptr, rows, D.eps, D.Kq());
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2_kernels.hpp
+@@ -39,7 +39,7 @@
+ void Embed(hipStream_t s, const Shape& sh, const void* token_embd,
+            RowFormat fmt, const int* anchor, const float* mask, const float* w,
+            float* x, float* h, _Float16* h16, int sessions, float eps,
+-           const KqOut& q = {});
++           const KqOut& q = {}, int active = kBlock);
+ /// x[0..embd) = token_embd[*id] (rows in `fmt`), F32.
+ void EmbedRow(hipStream_t s, const Shape& sh, const void* token_embd,
+               RowFormat fmt, const int* id, float* x);
+@@ -89,7 +89,7 @@
+ /// r, in place.
+ void QkNormRope(hipStream_t s, const Shape& sh, float* q, float* k,
+                 const float* qnorm, const float* knorm, const int* pos,
+-                float theta, float eps, int sessions);
++                float theta, float eps, int sessions, int active = kBlock);
+ struct QkBatch {
+   float* q;
+   float* k;
+@@ -131,7 +131,7 @@
+   AttnArgs a[8];
+   int count;
+ };
+-void Attn(hipStream_t s, const Shape& sh, const AttnBatch& b);
++void Attn(hipStream_t s, const Shape& sh, const AttnBatch& b, int active = kBlock);
+
+ /// Top `kout` (16 or kShortlist) (value, id) of each of `rows` rows of
+ /// `ld`-strided logits over columns [0, n), largest first (ties: lower id).
+--- a/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
++++ b/src/families/qwen/qwen4exp_engine/rocm/dflash2.hip
+@@ -380,12 +380,12 @@
+   return t.v;
+ }
+ constexpr int kQPerKv = 4;  // query heads per tile
+-template<Shape S>
++template<Shape S, int NQ = kBlock>
+ __global__ void __launch_bounds__(256) k_attn_kv(AttnBatch b) {
+   constexpr int kQ = S.q(), kKV = S.kv(),
+                 kKvShare = S.heads / kQPerKv / S.kv_heads;  // tiles per KV head
+   const AttnArgs& a = b.a[blockIdx.z];
+-  constexpr int NQ = kBlock, NR = kQPerKv, KP = kHead + 8;  // padded K row
++  constexpr int NR = kQPerKv, KP = kHead + 8;  // padded K row
+   constexpr int SR = NR * NQ + 1;                           // padded score row
+   const int kvh = blockIdx.x, split = blockIdx.y, t = threadIdx.x, w = t / 32,
+             l = t % 32;
+@@ -396,7 +396,7 @@
+   const int nctx = pos - lo, nkeys = nctx + kBlock;
+   const int nsplits = a.nsplits;
+   const int per = ((nkeys + nsplits - 1) / nsplits + 31) / 32 * 32;
+-  const int k0 = split * per, k1 = min(nkeys, k0 + per);
++  const int k0 = split * per, k1 = min(nctx + NQ, k0 + per);
+   constexpr float scale = 0.08838834764831845f;
+   __shared__ __attribute__((aligned(16))) _Float16 sk[32][KP];
+   __shared__ __attribute__((aligned(16))) _Float16 sv[32][kHead];
+@@ -405,7 +405,7 @@
+   const int kb = w & 1, qg = (w >> 1) & 1, j16 = l & 15;
+   const int Rq = qg * 16 + j16;  // query row: head kvh * 4 + Rq / 8, row Rq % 8
+   v16h_t bq[8];
+-  if (w < 4) {
++  if (w < NQ / 2) {
+     const float* qp =
+         a.q + (size_t)(Rq % NQ) * kQ + (kvh * NR + Rq / NQ) * kHead;
+ #pragma unroll
+@@ -471,7 +471,7 @@
+     __syncthreads();
+     if (t0 + 32 < k1)
+       fetch(t0 + 32);
+-    if (w < 4) {
++    if (w < NQ / 2) {
+       const _Float16* kr = sk[kb * 16 + j16];
+       v8f_t c = {0, 0, 0, 0, 0, 0, 0, 0};
+ #pragma unroll
+@@ -486,6 +486,8 @@
+         ss[kb * 16 + 2 * i + half][Rq] = c[i];
+     }
+     __syncthreads();
++    if (w >= NQ)
++      continue;
+     const int key = t0 + l;
+     const bool valid = key < k1;
+     float pr[NR];
+@@ -530,6 +532,8 @@
+       }
+     }
+   }
++  if (w >= NQ)
++    return;
+ #pragma unroll
+   for (int r = 0; r < NR; ++r) {
+     const float st = wsum(s[r]);
+@@ -546,11 +550,10 @@
+   }
+ }
+ static_assert(kAttnSplits <= 32, "k_attn_combine2 reduces splits in one wave");
+-template<Shape S>
++template<Shape S, int NQ = kBlock>
+ __global__ void __launch_bounds__(128) k_attn_combine2(AttnBatch b) {
+   constexpr int kQ = S.q();
+   const AttnArgs& a = b.a[blockIdx.z];
+-  constexpr int NQ = kBlock;
+   const int h = blockIdx.x, r = blockIdx.y, d = threadIdx.x;
+   const int nsplits = a.nsplits;
+   const float* ws = a.ws + (size_t)h * nsplits * NQ * (kHead + 2);
+@@ -1766,10 +1769,10 @@
+ void Embed(hipStream_t s, const Shape& sh, const void* token_embd,
+            RowFormat fmt, const int* anchor, const float* mask, const float* w,
+            float* x, float* h, _Float16* h16, int sessions, float eps,
+-           const KqOut& q) {
++           const KqOut& q, int active) {
+   AtShape(sh, [&]<Shape S>() {
+     AtFormat(fmt, [&]<RowFormat F>() {
+-      k_embed<S, F><<<kBlock * sessions, 256, 0, s>>>(
++      k_embed<S, F><<<active * sessions, 256, 0, s>>>(
+           static_cast<const uint8_t*>(token_embd), anchor, mask, w, x, h, h16,
+           eps, q);
+     });
+@@ -1828,20 +1831,25 @@
+ }
+ void QkNormRope(hipStream_t s, const Shape& sh, float* q, float* k,
+                 const float* qnorm, const float* knorm, const int* pos,
+-                float theta, float eps, int sessions) {
++                float theta, float eps, int sessions, int active) {
+   QkBatch b{q, k, qnorm, knorm, pos, theta, eps};
+   AtShape(sh, [&]<Shape S>() {
+-    k_qk<S><<<dim3(kBlock, S.heads + S.kv_heads, sessions), 64, 0, s>>>(b);
++    k_qk<S><<<dim3(active, S.heads + S.kv_heads, sessions), 64, 0, s>>>(b);
+   });
+   Chk("qk");
+ }
+-void Attn(hipStream_t s, const Shape& sh, const AttnBatch& b) {
++void Attn(hipStream_t s, const Shape& sh, const AttnBatch& b, int active) {
+   if (b.count < 1 || b.count > kMaxSelect)
+     throw std::runtime_error("dflash2: bad attention batch");
+   int splits = 1;
+   for (int i = 0; i < b.count; ++i)
+     splits = b.a[i].nsplits > splits ? b.a[i].nsplits : splits;
+   AtShape(sh, [&]<Shape S>() {
++    if (active == 4) {
++      k_attn_kv<S, 4><<<dim3(S.heads / kQPerKv, splits, b.count), 256, 0, s>>>(b);
++      k_attn_combine2<S, 4><<<dim3(S.heads, 4, b.count), 128, 0, s>>>(b);
++      return;
++    }
+     k_attn_kv<S><<<dim3(S.heads / kQPerKv, splits, b.count), 256, 0, s>>>(b);
+     k_attn_combine2<S><<<dim3(S.heads, kBlock, b.count), 128, 0, s>>>(b);
+   });
+--- a/tests/families/qwen/qwen4exp/dflash2_ops_test.cpp
++++ b/tests/families/qwen/qwen4exp/dflash2_ops_test.cpp
+@@ -411,6 +411,14 @@
+   d2::Attn(nullptr, sh, b);
+   std::vector<_Float16> y(B * Q);
+   Hip(hipMemcpy(y.data(), out, y.size() * 2, hipMemcpyDeviceToHost));
++  if (causal) {
++    Hip(hipMemset(out, 0xa5, y.size() * 2));
++    d2::Attn(nullptr, sh, b, 4);
++    std::vector<_Float16> short_rows(4 * Q);
++    Hip(hipMemcpy(short_rows.data(), out, short_rows.size()*2, hipMemcpyDeviceToHost));
++    if (std::memcmp(short_rows.data(), y.data(), short_rows.size()*2) != 0)
++      throw std::runtime_error("causal prefix mismatch");
++  }
+   double err = 0;
+   for (int r = 0; r < B; ++r) {
+     double big = 0, e = 0;

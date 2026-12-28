@@ -4,6 +4,15 @@
 
 On Orca Mix-33G, both repeated and distinct prompts matched the reference token IDs and full-logit hashes in 4-, 6- and 8-way MTP. The six-way AR check matched all 144 sampled GDN states. MTP can skip those probes. See the [aligned comparisons and missing observations](../../reviews/v0440/qualification.ja.md).
 
+## Screened output head and draft lengths, December 22, 2026
+
+The checks of [Flash-Next](../qwen3.8-flash-next/QUALITY.md#screened-output-head-and-draft-lengths-december-22-2026)
+hold for UD-Q4_K_XL (no drafter, MTP, DFlash2) and UD-Q8_K_XL (no drafter,
+MTP) against `main` `e355a35d8`: without a drafter all 29 texts and log
+probabilities match, with one every greedy, schema and tool-call text does.
+Seeded and greedy requests on UD-Q4_K_XL give the same text alone and beside
+three others with MTP and DFlash2.
+
 ## Int8 WMMA output head, December 13, 2026
 
 On gfx1151 with UD-Q4_K_XL, the WMMA Q6_K head against the dp4a head on the same build (logit dumps of a

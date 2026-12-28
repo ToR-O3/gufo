@@ -13,6 +13,7 @@ import statistics
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from family_smoke import request
 
@@ -250,7 +251,11 @@ def check_server(base_url, plan):
     probe = {"model": plan["model"], "messages": [{"role": "user", "content": "Test"}],
              "thinking_temperature": 3}
     try:
-        request(base_url + "/v1/chat/completions/input_tokens", probe, timeout=10)
+        # Inspect the JSON error here before family_smoke.request consumes its body.
+        check = Request(base_url + "/v1/chat/completions/input_tokens", json.dumps(probe).encode(),
+                        {"Content-Type": "application/json"})
+        with urlopen(check, timeout=10):
+            pass
     except HTTPError as error:
         payload = json.load(error)
         if error.code != 400 or payload.get("error", {}).get("code") != "invalid_thinking_temperature":

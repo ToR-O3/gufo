@@ -8,6 +8,8 @@
 #include <random>
 #include <vector>
 
+#include "src/families/qwen/qwen4exp_engine/dflash2_head.hpp"
+
 namespace qfn = gufo::models::qwen4exp;
 
 namespace {
@@ -152,6 +154,26 @@ int main() {
   REQUIRE(w >= 2 && w < 7);
   REQUIRE(qfn::ChooseDflash2Width(sure, 3, fresh, costs, 0, 3.0, true) == 3);
 
+  // Weak long-context runs trim trailing head rows. A string
+  // of full four-row cycles can recover the full proposal budget.
+  {
+    qfn::Dflash2Rate weak(costs);
+    for (int i = 0; i < 200; ++i)
+      weak.Observe(1, 0, 131072);
+    const auto rows = [&](int n, std::uint32_t context, std::size_t bytes) {
+      return qfn::Qwen4GreedyHeadRows(n, context, bytes, costs, weak);
+    };
+    REQUIRE(rows(7, 131072, 72) == 7);   // IQ4_NL
+    REQUIRE(rows(7, 131072, 256) == 7);  // BF16
+    REQUIRE(rows(7, 131071, 136) == 7);  // Q8_0
+    REQUIRE(rows(7, 131072, 136) == 3);
+    for (int n = 0; n <= 3; ++n)
+      REQUIRE(rows(n, 131072, 136) == n);
+    for (int i = 0; i < 200; ++i)
+      weak.Observe(4, 3, 131072);
+    REQUIRE(rows(7, 131072, 136) == 7);
+  }
+
   // the long-run-rate rule (one session's widths): the same choices at the
   // initial rate; a faster long-run rate verifies no more drafts
   qfn::Dflash2Rate rate(costs);
@@ -277,6 +299,18 @@ int main() {
   qfn::Dflash2Calibration sampled(kTable, true);
   // often a single candidate, as at the default top-p
   const auto draw = [&] { return unit(rng) < 0.4f ? 1.f : unit(rng); };
+  // A pass that splits its launches every eight rows costs more there; a
+  // stopping rule sees the step spread over the rows.
+  qfn::Dflash2PolicyTable split_table = kTable;
+  split_table.step = 2.5;
+  const qfn::Dflash2Costs split(split_table);
+  const auto extra = [&](int rows, bool stepped) {
+    return split.Verify(rows, 0, 2, stepped) - costs.Verify(rows, 0, 2);
+  };
+  REQUIRE(std::abs(extra(8, true)) < 1e-9);
+  REQUIRE(std::abs(extra(9, true) - 2.5) < 1e-9);
+  REQUIRE(std::abs(extra(10, false) - 2.5) < 1e-9);
+  REQUIRE(split.Verify(8, 0, 1) == costs.Verify(8, 0, 1));
   for (int trial = 0; trial < 20000; ++trial) {
     float a[7], b[7];
     for (int i = 0; i < 7; ++i)
@@ -304,13 +338,13 @@ int main() {
     const int nn[2] = {7, 7};
     const qfn::Dflash2Calibration* cc[2] = {&sampled, &sampled};
     int w1[2] = {}, w2[2] = {};
-    qfn::ChooseDflash2BatchWidths(2, pa, nn, cc, costs, 0, costs.Draft(2),
+    qfn::ChooseDflash2BatchWidths(2, pa, nn, cc, split, 0, split.Draft(2),
                                   false, w1);
     for (int i = 0; i < 7; ++i)
       b[i] = i <= w1[0] ? a[i] : draw();
     for (int i = 0; i < 7; ++i)
       b2[i] = i <= w1[1] ? a2[i] : draw();
-    qfn::ChooseDflash2BatchWidths(2, pb, nn, cc, costs, 0, costs.Draft(2),
+    qfn::ChooseDflash2BatchWidths(2, pb, nn, cc, split, 0, split.Draft(2),
                                   false, w2);
     REQUIRE(w2[0] == w1[0] && w2[1] == w1[1]);
   }

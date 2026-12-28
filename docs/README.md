@@ -9,7 +9,7 @@ install it, run models, and extend it with your own.
 ## Get started
 
 1. [Quickstart](quickstart.md): from a fresh machine to a first answer in
-   five steps.
+   four steps.
 2. [Install](install/README.md): prepare the host, then use the container,
    the Debian or Arch Linux package, Nix, a build from source or Windows.
 3. [Models](models/README.md): the classes, the memory each model needs, the
@@ -53,5 +53,5 @@ Developer documentation, design records and per-model evidence live in
 ## Community fork records
 
 - [Release reports](reports/README.md): this fork’s measurements and investigations by release.
-- [Customizations](customizations.md) and the [v0.44 integration review](internal/reviews/v0440/README.ja.md) cover retained changes and verification.
+- [Customizations](customizations.md) and the [v0.45 integration review](internal/reviews/v0450/README.ja.md) cover retained changes and verification.
 - [Benchmark policy](benchmark-policy.md): repeat counts, comparison conditions and reporting rules.

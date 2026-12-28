@@ -1,0 +1,66 @@
+--- a/src/families/qwen/qwen4exp_engine/rocm/kernels_moe.hip.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/kernels_moe.hip.cpp
+@@ -672,7 +672,7 @@
+ __device__ __forceinline__ void RouterGroups(const std::int32_t* ids,
+                                              std::int32_t* groups,
+                                              unsigned masks[2][256]) {
+-  static_assert(tokens >= 4 && tokens <= 8 && kThreads == 256);
++  static_assert(tokens >= 2 && tokens <= 8 && kThreads == 256);
+   constexpr unsigned slots = tokens * 8;
+   const unsigned a = threadIdx.x;
+   masks[0][a] = masks[1][a] = 0;
+@@ -771,10 +771,10 @@
+       FusedClear(&st->done);
+       FusedClear(&st->exited);
+     }
+-    if constexpr (tokens >= 4)
++    if constexpr (tokens >= 2)
+       last = final;
+   }
+-  if constexpr (tokens >= 4) {
++  if constexpr (tokens >= 2) {
+     if (groups != nullptr) {
+       __syncthreads();
+       if (last) {
+--- a/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
++++ b/src/families/qwen/qwen4exp_engine/rocm/executor_layers.cpp
+@@ -2257,7 +2257,7 @@
+   const auto& gate = l.ffn_gate_exps;
+   const auto& up = l.ffn_up_exps;
+   const bool group =
+-      halo_wave32_ && default_stages_ && !last_only && n_tokens >= 4 &&
++      halo_wave32_ && default_stages_ && !last_only && n_tokens >= 2 &&
+       n_tokens <= 8 && used == 8 && c.num_experts == 256 && gate.rows == 512 &&
+       gate.cols == 2048 && gate.format_state == nullptr &&
+       up.format_state == nullptr && up.type == gate.type &&
+--- a/src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.hip.cpp
++++ b/src/families/qwen/qwen4exp_mmq/qwen4exp_mmq.hip.cpp
+@@ -712,7 +712,7 @@
+     int weight_type, const void* gate, const void* up, const float* x,
+     const void* x_q8, const int32_t* ids, int32_t* groups, float* out, int m,
+     int k, int tokens, int experts, int experts_used, hipStream_t stream) {
+-  const bool narrow = tokens >= 4 && tokens <= MMVQ_MAX_BATCH_SIZE &&
++  const bool narrow = tokens >= 2 && tokens <= MMVQ_MAX_BATCH_SIZE &&
+                       m == 512 && k == 2048 && experts_used == 8 &&
+                       (weight_type == GGML_TYPE_Q4_K ||
+                        weight_type == GGML_TYPE_Q5_K);
+--- a/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
++++ b/src/families/qwen/qwen4exp_mmq/mmvq.hip.cpp
+@@ -1165,7 +1165,7 @@
+ extern "C" int qwen4exp_mmq_moe_down_vec_masks(
+     int type, const void* w, const float* x, void* scratch, const int32_t* groups,
+     float* out, int slots, hipStream_t stream) {
+-  if ((type != GGML_TYPE_Q5_K && type != GGML_TYPE_Q6_K) || slots < 32 ||
++  if ((type != GGML_TYPE_Q5_K && type != GGML_TYPE_Q6_K) || slots < 16 ||
+       slots > 64 || slots % 8 != 0 || !is_gfx1151_wave32())
+     return -1;
+   if (qwen4exp_mmq_quantize_q8_1(x, scratch, slots, 512, stream) != 0)
+@@ -1263,7 +1263,7 @@
+
+ // At most 3 * 10 slots on the tuned shapes, one ballot per wave.
+ // Wider batches amortize a separate grouping launch.
+-constexpr int kVoteTokens = 3;
++constexpr int kVoteTokens = 1;
+
+ template<ggml_type type, int tokens, bool single_request = false,
+          bool reuse = false, bool coupled = false>

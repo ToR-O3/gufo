@@ -1,0 +1,11 @@
+--- a/hip/drafter.cpp
++++ b/hip/drafter.cpp
+@@ -199,7 +199,7 @@
+     // The leading BPE ranks cover common pieces. Always keep every group
+     // touched by this prompt or reply, the anchor, and the control range.
+     constexpr unsigned total = 202048 / 128;
+-    constexpr unsigned prefix = 65536 / 128;
++    constexpr unsigned prefix = 98304 / 128;
+     std::array<bool, total> seen{};
+     for (auto id : history)
+       if (static_cast<unsigned>(id) < c.vocab_size)

@@ -1,22 +1,37 @@
-// Host snapshot layout and session save/restore, including the optional
-// DFlash2 draft window.
+// Session snapshots: the host fields (token history, last logits, draft
+// policy) ahead of the executor's payload (Session::SaveSnapshot,
+// Session::RestoreSnapshot).
+
 #include <algorithm>
 #include <array>
-#include <cstdint>
+#include <chrono>
+#include <cmath>
 #include <cstring>
+#include <gufo/ext/experimental/device_lora.hpp>
 #include <gufo/ext/experimental/snapshot_transfer.hpp>
+#include <gufo/ext/host.hpp>
+#include <gufo/ext/host_budget.hpp>
 #include <limits>
-#include <memory>
-#include <span>
-#include <string>
-#include <string_view>
+#include <numeric>
+#include <optional>
 #include <type_traits>
-#include <utility>
-#include <vector>
 
+#include "src/families/qwen/draft_vocab/draft_vocab.hpp"
+#include "src/families/qwen/qwen4exp_engine/distributed/tp_partition.hpp"
 #include "src/families/qwen/qwen4exp_engine/engine.hpp"
+#include "src/families/qwen/qwen4exp_engine/mtp_sampling.hpp"
 #include "src/families/qwen/qwen4exp_engine/qwen4exp_continuation_hooks.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/device_model.hpp"
 #include "src/families/qwen/qwen4exp_engine/rocm/executor.hpp"
+#include "src/families/qwen/qwen4exp_engine/rocm/kernels.hpp"
+#include "src/families/qwen/qwen4exp_engine/stages.hpp"
+#include "src/families/qwen/qwen4exp_engine/weight_source.hpp"
+#include "src/families/qwen/qwen4exp_model/config.hpp"
+#include "src/families/qwen/qwen4exp_model/model_traits.hpp"
+#include "src/families/qwen/qwen4exp_model/ngram.hpp"
+#include "src/families/qwen/qwen4exp_model/rope_scaling.hpp"
+#include "src/families/qwen/qwen4exp_model/weights.hpp"
+#include "src/runtime/distributed/tp_all_reduce.hpp"
 #include "src/runtime/distributed/tp_communicator.hpp"
 
 namespace gufo::models::qwen4exp {
@@ -99,7 +114,7 @@ std::unique_ptr<SessionSnapshot> Session::SaveSnapshot(
     AssignError(error_msg, "snapshot needs a synced, non-empty context");
     return nullptr;
   }
-  if (!session_->CheckCancellation(error_msg))
+  if (!session_->CheckCancellation(error_msg) || !CompleteLogits(error_msg))
     return nullptr;
   return SaveSnapshotImpl(*session_, tokens_, logits_, KeptHiddenRows(),
                           error_msg, mode);
@@ -294,9 +309,8 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
   std::vector<std::int32_t> tokens(header.token_count);
   std::memcpy(tokens.data(), in, tokens.size() * sizeof(std::int32_t));
   in += tokens.size() * sizeof(std::int32_t);
-  std::vector<float> logits(header.vocab_size);
-  std::memcpy(logits.data(), in, logits.size() * sizeof(float));
-  in += logits.size() * sizeof(float);
+  const auto* saved_logits = in;
+  in += logits_.size_bytes();
 
   if (image_identity.empty())
     ConfigureVision(nullptr);
@@ -333,8 +347,9 @@ bool Session::RestoreSnapshotImpl(std::span<const std::uint8_t> payload,
   lookup_.Restore(header.lookup);
   ClearLineView();
   ResetThinkCloseCache();
-  logits_ = std::move(logits);
+  std::memcpy(MutableLogits(), saved_logits, logits_.size_bytes());
   hidden_base_ = info.position - info.hidden_rows;
+  RestoreCatchUp();
   d2_.first = d2_.valid = info.position;
   d2_.pending = 0;
   if (window.rows != 0) {
