@@ -14,6 +14,8 @@ struct Batch {
   static constexpr std::size_t kInput = 24 * kWidth;
   std::vector<float> input, alpha, tau;
 
+  std::vector<RowCache::Request> reads;
+
   // One lane. 'start' is the beginning of the whole pass, even when
   // staging a later group. History may already contain future positions.
   template<class Tokens, class Vocabulary>
@@ -30,6 +32,7 @@ struct Batch {
     input.assign(count * kInput, 0);
     alpha.assign(count, 0);
     tau.assign(count, 0);
+    reads.clear();
     std::size_t enabled = 0;
     for (std::size_t i = 0; i < count; ++i) {
       const auto row = first + i;
@@ -45,14 +48,13 @@ struct Batch {
         continue;
       const auto rows = buckets.Select(*ids, settings.shuffle_seed);
       for (std::size_t c = 0; c < rows.size(); ++c) {
-        const auto& values = cache.Read(rows[c]);
-        std::copy(values.begin(), values.end(),
-                  input.data() + i * kInput + c * kWidth);
+        reads.push_back({rows[c], input.data() + i * kInput + c * kWidth});
       }
       alpha[i] = strength.alpha;
       tau[i] = strength.tau;
       ++enabled;
     }
+    cache.Gather(reads);
     return enabled;
   }
 };

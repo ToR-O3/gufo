@@ -6,12 +6,17 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <limits>
+#include <memory>
 #include <optional>
+#include <semaphore>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
 #include <vector>
 
 #include "nemosand/settings.hpp"
@@ -97,7 +102,8 @@ inline bool CompleteEnd(std::string_view text) {
     return false;
   // RFC 3629 excludes overlongs, surrogates and values above U+10FFFF.
   const auto second = static_cast<unsigned char>(text[i + 1]);
-  return !(lead == 0xe0 && second < 0xa0) && !(lead == 0xed && second >= 0xa0) &&
+  return !(lead == 0xe0 && second < 0xa0) &&
+         !(lead == 0xed && second >= 0xa0) &&
          !(lead == 0xf0 && second < 0x90) && !(lead == 0xf4 && second > 0x8f);
 }
 
@@ -150,12 +156,104 @@ public:
     if (!capacity || payload.empty() || payload.size() % kStride)
       throw std::invalid_argument("NemoSand: Q8_0 table size");
   }
-  const Decoded& Read(std::uint32_t row) {
+  RowCache(const RowCache&) = delete;
+  RowCache& operator=(const RowCache&) = delete;
+  const Decoded& Read(std::uint32_t row) { return Lookup(row, hits, misses); }
+
+  struct Request {
+    std::uint32_t row;
+    float* dst;
+  };
+
+  // Only the engine thread submits work. All accesses to a given cache
+  // slot run in input order on one worker, including tag collisions.
+  void Gather(std::span<const Request> requests) {
+    // Budget readers from likely misses, not the total number of rows.
+    // This estimate is only for scheduling. Lookup checks the actual tag.
+    const auto serial = [&] {
+      for (const auto& r : requests) {
+        const auto& v = Read(r.row);
+        std::copy(v.begin(), v.end(), r.dst);
+      }
+    };
+    constexpr std::size_t kReaders = 96, kRowsPerReader = 4;
+    std::size_t cold = 0;
+    for (const auto& r : requests)
+      if (slots_[r.row % slots_.size()].tag != r.row &&
+          ++cold == kReaders * kRowsPerReader)
+        break;
+    const auto n = (cold + kRowsPerReader - 1) / kRowsPerReader;
+    if (n <= 1)
+      return serial();
+    while (workers_.size() < n) {
+      try {
+        workers_.push_back(std::make_unique<Worker>(*this));
+      } catch (const std::system_error&) {
+        // A host may restrict thread creation. Keep the serial path usable.
+        return serial();
+      }
+    }
+    for (std::size_t i = 0; i < n; ++i)
+      workers_[i]->jobs.clear();
+    for (auto r : requests)
+      workers_[r.row % slots_.size() % n]->jobs.push_back(r);
+    for (std::size_t i = 0; i < n; ++i)
+      workers_[i]->start.release();
+    std::exception_ptr error;
+    for (std::size_t i = 0; i < n; ++i) {
+      auto& w = *workers_[i];
+      w.done.acquire();
+      hits += w.hits;
+      misses += w.misses;
+      if (w.error && !error)
+        error = w.error;
+    }
+    if (error)
+      std::rethrow_exception(error);
+  }
+  std::uint64_t hits{}, misses{};
+
+private:
+  struct Worker {
+    std::vector<Request> jobs;
+    std::binary_semaphore start{0}, done{0};
+    std::uint64_t hits{}, misses{};
+    std::exception_ptr error;
+    bool stop{};
+    std::thread thread;
+    explicit Worker(RowCache& cache)
+        : thread([this, &cache] {
+            for (;;) {
+              start.acquire();
+              if (stop)
+                return;
+              hits = misses = 0;
+              error = nullptr;
+              try {
+                for (auto r : jobs) {
+                  const auto& v = cache.Lookup(r.row, hits, misses);
+                  std::copy(v.begin(), v.end(), r.dst);
+                }
+              } catch (...) {
+                error = std::current_exception();
+              }
+              done.release();
+            }
+          }) {}
+    ~Worker() {
+      stop = true;
+      start.release();
+      thread.join();
+    }
+  };
+
+  const Decoded& Lookup(std::uint32_t row, std::uint64_t& hit_count,
+                        std::uint64_t& miss_count) {
     if (row >= payload_.size() / kStride)
       throw std::out_of_range("NemoSand: Q8_0 row out of range");
     auto& slot = slots_[row % slots_.size()];
     if (slot.tag == row) {
-      ++hits;
+      ++hit_count;
       return slot.values;
     }
     slot.tag = invalid;
@@ -171,12 +269,10 @@ public:
             scale * static_cast<float>(std::bit_cast<std::int8_t>(p[j + 2]));
     }
     slot.tag = row;
-    ++misses;
+    ++miss_count;
     return slot.values;
   }
-  std::uint64_t hits{}, misses{};
 
-private:
   static constexpr auto invalid = std::numeric_limits<std::uint32_t>::max();
   struct Slot {
     std::uint32_t tag{invalid};
@@ -184,6 +280,7 @@ private:
   };
   std::span<const std::uint8_t> payload_;
   std::vector<Slot> slots_;
+  std::vector<std::unique_ptr<Worker>> workers_;
 };
 
 }  // namespace nemosand

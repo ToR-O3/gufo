@@ -144,6 +144,47 @@ int main() {
   Reject([&] { cache.Read(2); });
   Reject([&] { cache.Read(3); });
   assert(cache.Read(0)[0] == -63.5f);
+  // Partition by slot, not by row. Neighbours include both collisions
+  // and cache hits. All 256 positions must retain physical output order.
+  constexpr std::size_t total = 256 * 24;
+  std::vector<std::uint8_t> data(509 * kStride);
+  for (std::size_t i = 0; i < 509; ++i)
+    for (std::size_t k = 0; k < 8; ++k) {
+      const auto b = i * kStride + k * 34;
+      data[b + 1] = 0x3c;
+      for (std::size_t j = 2; j < 34; ++j)
+        data[b + j] = static_cast<std::uint8_t>(i + k + j);
+    }
+  RowCache parallel(data, 97), serial(data, 97);
+  std::vector<Decoded> actual(total), expected(total);
+  std::vector<RowCache::Request> reads;
+  parallel.Gather({});
+  for (std::size_t n : {24, 96, 6144, 192, 768, 792, 24}) {
+    reads.clear();
+    for (std::size_t k = 0; k < n; ++k) {
+      const auto id = static_cast<std::uint32_t>(((k / 2) * 97 + k / 37) % 509);
+      expected[k] = serial.Read(id);
+      reads.push_back({id, actual[k].data()});
+    }
+    parallel.Gather(reads);
+    assert(std::memcmp(expected.data(), actual.data(), n * sizeof(Decoded)) ==
+           0);
+    assert(parallel.hits == serial.hits && parallel.misses == serial.misses);
+  }
+  // A failed worker must drain its siblings before returning or reusing
+  // output buffers. An invalid scale must not be cached.
+  reads.front().row = 509;
+  Reject([&] { parallel.Gather(reads); });
+  reads.front().row = 508;
+  data[508 * kStride + 1] = 0x7c;
+  RowCache bad(data, 97);
+  Reject([&] { bad.Gather(reads); });
+  data[508 * kStride + 1] = 0x3c;
+  bad.Gather(reads);
+  assert(actual.front() == serial.Read(508));
+  std::cout
+      << "PASS parallel gather: collisions, tail widths, errors and recovery\n";
+
   std::cout << "PASS settings / regions / alternate branches / slot0 24+24 "
                "rows / Q8_0\n";
 }
