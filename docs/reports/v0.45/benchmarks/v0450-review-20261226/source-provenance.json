@@ -126,5 +126,50 @@
       "src/families/qwen/qwen4exp_model/ngram.cpp": "b4001e1880ad8f8139c99197acadc0040bb698c90cfef77f5dc563d1ac37a0a3",
       "src/families/qwen/qwen4exp_engine/dflash2_head.hpp": "526aca8cff42599111c628199ab59d210894b8cee829619fec13bb7f8a2644b8"
     }
+  },
+  "nemosand": {
+    "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
+    "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+    "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+    "files": {
+      "run.py": "290a91b8edf56a672e2d96faef2bf85400506e56396311a646f3dcbdeeb0ceb4",
+      "control.py": "94083a909e928453a90036c9880882e167fe0cf7b2a8d6b6132830c1026e795e"
+    },
+    "module": "ddc9de569d366f73068e1f2612f68ec6c8b56d75865c0e8f92cb6c95f89b3065",
+    "binarySha256": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+    "api": "0.3.146",
+    "driver_file_count": 24,
+    "build": "Linux x86-64, ROCm 10.1 gfx1151, Gufo v0.45 SDK, external nemochonk_nano 0.2.0",
+    "nemosand_upstream": "7a3903452055d2e687830d4bf6d5c79ad57c23a6",
+    "mode": "phase",
+    "supplementary": [
+      {
+        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
+        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+        "files": {
+          "session.py": "52320eb2b6c4b95334150f4d49c76d64855806dfa07437f745c857581e07faf9",
+          "session-control.py": "fd66af63d1025628691f4a94827071e3998e9e87f7d06c5fc400ea1b61ca4b1c"
+        }
+      },
+      {
+        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
+        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+        "files": {
+          "parallel.py": "f506a8afeac8d5b93e51692b6cca75ff8d07b8f8dbc7293cd37bf75285ab0fb3",
+          "parallel-control.py": "62c0b4eec0ea186bfa7c7e999d3f532f8997ff6e2ea2983487fb7ce687a747f3"
+        }
+      },
+      {
+        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
+        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+        "files": {
+          "fixed.py": "1cc1fbc63bd328201f7b4d9de907744057ecb3bb47805be422b6417861079b3a",
+          "fixed-control.py": "4b09e4f99718e94033300f7d76e9f60be7b28b52888dad063f5d992d8141e88e"
+        }
+      }
+    ]
   }
 }
