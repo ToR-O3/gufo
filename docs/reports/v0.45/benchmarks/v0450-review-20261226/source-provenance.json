@@ -126,5 +126,40 @@
       "src/families/qwen/qwen4exp_model/ngram.cpp": "b4001e1880ad8f8139c99197acadc0040bb698c90cfef77f5dc563d1ac37a0a3",
       "src/families/qwen/qwen4exp_engine/dflash2_head.hpp": "526aca8cff42599111c628199ab59d210894b8cee829619fec13bb7f8a2644b8"
     }
+  },
+  "nemosand": {
+    "head": "0328e0471d2a7780ffd9055e853f43a892dcc54d",
+    "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
+    "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
+    "files": {
+      "run.py": "5278215d3f2ed853d03fd44b246fe380247ad381dc29e34c662f9b11b7897144",
+      "control.py": "044ff7b51fb66c00b9d127cf3f388cf32be6ec82a9a66bbc5777cab0d98c36df",
+      "windows-gpu.py": "5763d28e72129d65b0a3ac68174983c80fd07e6e0c6c77e13825e5df23675a47"
+    },
+    "mode": "phase",
+    "api": "0.3.146",
+    "build": "Linux x86-64, ROCm 10.1 gfx1151, Gufo v0.45 SDK, external nemochonk_nano 0.2.0",
+    "nemosand_upstream": "7a3903452055d2e687830d4bf6d5c79ad57c23a6",
+    "driver_file_count": 24,
+    "binarySha256": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+    "module": "b95940c9071fcc1a709a454cb32c1a9561bd03c4ea806622feb5f30883ec381d",
+    "build_id": "c432075ff06a3973021c4878ceee7fbaf76ddf05e3df122335af6b812ce1d289",
+    "branch": "codex/nemosand-v0440-main",
+    "dirty": true,
+    "source_sha256": {
+      "patches/chunk.patch": "ea192fa8f24babb16fa5c70deb72fb5129b23741e8a1ae50588007a501cdb051",
+      "patches/reassign.patch": "72dbf3ec110722244c1739fe5a58d4d1eb679fdc00237cec8c5be0a63c951b22",
+      "patches/overlap.patch": "5bfdaf6344cc6ea93e7cc0346abaf5a45369f3abaa17c2b659750173e9573f94",
+      "tools/prepare_effort.py": "9aabdad2213e194a36660e1f44b9060048ea4c03685793a2e33e8cad8159958c",
+      "nemosand/rows.hpp": "3ff44cd7daf6928471a9478423376d259937eb8dcab2e867e2324dd6c741566e",
+      "nemosand/batch.hpp": "b67555476e913aca06727d9a2861d3bf1c715b0afdc2e53a2f57740caaf3f504",
+      "nemosand/engram.hpp": "164ea898bab2bdf55c2dab1e33a7b7b9352379937d0587f563b2baf49826f958"
+    },
+    "source_count": 117,
+    "source_manifest_sha256": "f8d72b098e8bcc957f2167dbaea018d3982cd6c9654f8447e78781e0dc95dfc1",
+    "models": "model-files.json#nemosand",
+    "configuration_sha256": "ce6f7abd228486263ce11256694c5a652afb97dac5e16bb2887e37eb47ce1243",
+    "date_jst": "2026-12-29",
+    "notes_ja": "0328e047 に履歴の一括保全と2,048行転送、行の動的分担、生成時の並行読み込みを加えたローカル版。思考強度の事前準備ツールは定例測定に使っていない。"
   }
 }

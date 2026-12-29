@@ -1,0 +1,457 @@
+{
+  "build_id": "c432075ff06a3973021c4878ceee7fbaf76ddf05e3df122335af6b812ce1d289",
+  "host_sha256": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+  "base_tree": [
+    100,
+    "80bc308e260806846985e2eb9eee7b6f768eb48397f0f7e3e35a02ba31819552"
+  ],
+  "module_tree": [
+    117,
+    "0e659d1b1954366f017ef11a6d2a56405211d3f92def31b18ac39b39fae79d2d"
+  ],
+  "sdk_modules": {
+    "base": "621eb75f0a70d6a27e526a4a03a8dd88fc4ea553a9ce5be9a78ccf2ba3dbfd2a",
+    "module": "ddc9de569d366f73068e1f2612f68ec6c8b56d75865c0e8f92cb6c95f89b3065"
+  },
+  "models": {
+    "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf": {
+      "size": 49524185280,
+      "sha256": "acaa1922b5c5ec587179a7781ae1d144a985b7929406e9a21c4d59dc0a594c8d"
+    },
+    "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00002-of-00002.gguf": {
+      "size": 3858659584,
+      "sha256": "c874ab8b2eac25887ac94889ef1bf966f91945e35f107f020d1f1b84b94ff5c4"
+    },
+    "mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf": {
+      "size": 3530492736,
+      "sha256": "634a6f417421b99bc16e02e1844e55b352406de3adbbd84e4df6fbb536ba69ce"
+    },
+    "mmproj-BF16.gguf": {
+      "size": 3375479264,
+      "sha256": "6bbdcc3e5c69bc909d19fbd9f7eaaf35096018354398ec723198d932b0b1087b"
+    },
+    "adapter_m4mx_slot0_gate_f32.bin": {
+      "size": 36864,
+      "sha256": "252efb6bab6d9c5584947554273cb758349e81179663a9cc716d46565e539373"
+    },
+    "adapter_m4mx_slot0_kv_f16.bin": {
+      "size": 150994944,
+      "sha256": "eefeca349abb36c19394a374776b27cde711e9eba0557233b5c97005d019bc11"
+    },
+    "ds41_engram_meta.json": {
+      "size": 5078,
+      "sha256": "e1e6bcb4df8ceceb91015bde0719b32a43dc319a288e31494407bc9224200529"
+    },
+    "ds41_token_map.bin": {
+      "size": 1034240,
+      "sha256": "26b9be2936d236a124ba318a998c417bc7032e3e92a3107fe98deee49f1dc496"
+    },
+    "engram": {
+      "size": 208902215392,
+      "sha256": "680e0703d38e42d4f9c5eba5fc73b2e49e0789105a59a2b7357c900913c36e24"
+    },
+    "vocab": {
+      "size": 5782365,
+      "sha256": "a8c9b1b8f47f2fbc3075988a8018fc18a65bb927c86aad9315143db7c36544d0"
+    }
+  },
+  "inputs": {
+    "history": "61b7060cfa2fe5dcc7ffb4a5fcdc249d1fe11d5a44b5fec29537a218b543a2d1",
+    "gates": "f9946f40f2459e9ac4b939f626d5888e9f8dce7c4f08a562279fadf571b98802"
+  },
+  "bridge": {
+    "positions": 384,
+    "control": 22,
+    "lookups": 340,
+    "skipped": 44,
+    "rows": 8160,
+    "floats": 2088960,
+    "oracle_sha256": "abcd4e866ae536228e5261118fa8f859efdbe5482add433218a9b77896550ef7",
+    "value_sha256": "7b6685903cb5c5f10e4a49cab2ac470015c9724ae61db2cbdf62a2537201c264"
+  },
+  "comparisons": {
+    "stock-off": {
+      "positions": 384,
+      "different": 0,
+      "first0": null,
+      "top1_different": 0
+    },
+    "inactive-compact": {
+      "positions": 384,
+      "different": 330,
+      "first0": 54,
+      "top1_different": 5
+    },
+    "inactive-phase": {
+      "positions": 384,
+      "different": 330,
+      "first0": 54,
+      "top1_different": 6
+    },
+    "compact-phase": {
+      "positions": 384,
+      "different": 294,
+      "first0": 90,
+      "top1_different": 6
+    },
+    "compact-full": {
+      "positions": 384,
+      "different": 0,
+      "first0": null,
+      "top1_different": 0
+    }
+  },
+  "counts_legend": [
+    "direct_selected",
+    "direct_fired",
+    "verify_selected",
+    "verify_fired",
+    "kept_selected",
+    "kept_fired"
+  ],
+  "original_checks": {
+    "stock": {
+      "counts": {},
+      "logits": "0b0a1be5e6a754014067cc73a3bb0a34e63c1a125d6086a427e44bf692fe6257"
+    },
+    "off": {
+      "counts": {},
+      "logits": "0b0a1be5e6a754014067cc73a3bb0a34e63c1a125d6086a427e44bf692fe6257"
+    },
+    "compact": {
+      "counts": {
+        "input": [
+          104,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          108,
+          3,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          128,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "7205a86070fd4a239b463ac62cbbf6f612b49be1a698e1b24a81f759e98eef09",
+      "trace": "b7dad193f6a16ed634b80c74128a4545fa4911afa56285116f91034721616b82"
+    },
+    "full": {
+      "counts": {
+        "input": [
+          104,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          108,
+          3,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          128,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "7205a86070fd4a239b463ac62cbbf6f612b49be1a698e1b24a81f759e98eef09",
+      "trace": "b7dad193f6a16ed634b80c74128a4545fa4911afa56285116f91034721616b82"
+    },
+    "phase": {
+      "counts": {
+        "input": [
+          104,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          128,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "0b0a1be5e6a754014067cc73a3bb0a34e63c1a125d6086a427e44bf692fe6257"
+    }
+  },
+  "checks": {
+    "off": {
+      "counts": {},
+      "logits": "0b0a1be5e6a754014067cc73a3bb0a34e63c1a125d6086a427e44bf692fe6257"
+    },
+    "inactive": {
+      "logits": "c349255533235cf1033d718a80266b15af44aa996bb2c14ffbf02634a71ccab8",
+      "counts": {
+        "input": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "compact": {
+      "counts": {
+        "input": [
+          160,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          64,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          124,
+          2,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "ae924c846b2cac088226619b70e0c6f5bdd995e7acfa1c8097e1ce02083c00df",
+      "trace": "a222741cc34e005dffce06ed8c5df0860042bb52dc55fbe0cc9792a216458449"
+    },
+    "full": {
+      "counts": {
+        "input": [
+          160,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          64,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          124,
+          2,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "ae924c846b2cac088226619b70e0c6f5bdd995e7acfa1c8097e1ce02083c00df",
+      "trace": "a222741cc34e005dffce06ed8c5df0860042bb52dc55fbe0cc9792a216458449"
+    },
+    "phase": {
+      "counts": {
+        "input": [
+          160,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "thinking": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "answer": [
+          124,
+          2,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logits": "e376960be3db6eac0892351f2106bd110d23585e36871c00436877f6b9943b52"
+    },
+    "spec": {
+      "input": [
+        466,
+        7,
+        20,
+        0,
+        12,
+        0
+      ],
+      "thinking": [
+        224,
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "answer": [
+        211,
+        6,
+        15,
+        2,
+        13,
+        1
+      ]
+    },
+    "batch": {
+      "input": [
+        1044,
+        18,
+        0,
+        0,
+        0,
+        0
+      ],
+      "thinking": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "answer": [
+        12,
+        0,
+        56,
+        0,
+        40,
+        0
+      ]
+    },
+    "cache": {
+      "input": [
+        3896,
+        65,
+        28,
+        0,
+        16,
+        0
+      ],
+      "thinking": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "answer": [
+        3855,
+        64,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "fact_logprobs": {
+    "off256": {
+      "sha256": "8920e2b9f14568ab1a252b140dd0c259164520a0eb44c6b4948cf8e910910683",
+      "rows_different_from_zero": 40,
+      "tokens_different_from_zero": 0
+    },
+    "zero256": {
+      "sha256": "1223765f5cd64f633b56a72e5836f6c1747ad64a0de7138b37a74537601a546e",
+      "rows_different_from_zero": 0,
+      "tokens_different_from_zero": 0
+    },
+    "common256": {
+      "sha256": "41b50902e3281ac71b9a8fc2bd53f577c665f2d5e0fe8daf8501356247af8e25",
+      "rows_different_from_zero": 40,
+      "tokens_different_from_zero": 0
+    },
+    "phase256": {
+      "sha256": "955970d9e35fac6ae8c6775647969074e63fd66771b25f03e7e02e3a83972bd9",
+      "rows_different_from_zero": 40,
+      "tokens_different_from_zero": 0
+    }
+  },
+  "http": {
+    "count": 83,
+    "body": 46,
+    "finish": {
+      "length": 37,
+      "stop": 46
+    },
+    "orphan_close_in_body": 0,
+    "sessions": 2,
+    "context": 32768,
+    "seed": 510
+  },
+  "cache_check": [
+    "PASS chunk invariance: 4 chunkings of 1024 tokens equal one prefill, logits, 8 decodes and every component bit for bit",
+    "PASS restore: 128 continuation tokens bit-identical",
+    "PASS transfer leases: restore and capture identical",
+    "PASS restore into a used slot: guarded before the old rows changed (27 in-callback captures equal them), execution refused mid-restore, Invalidate and destruction release",
+    "PASS MTP after a restore at the prefill: 9 steps, 18 drafts (5 accepted) and every verification row identical",
+    "PASS MTP after a restore between speculative steps: 7 steps, 12 drafts (6 accepted) and every verification row identical",
+    "PASS layered prefill: 7 yields, prefill state + logits + continuation and interleaved decodes identical",
+    "ALL PASS (guard overwrites=21681 releases=405 resets=2)"
+  ]
+}
