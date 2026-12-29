@@ -158,7 +158,9 @@ int main() {
   RowCache parallel(data, 97), serial(data, 97);
   std::vector<Decoded> actual(total), expected(total);
   std::vector<RowCache::Request> reads;
-  parallel.Gather({});
+  unsigned starts = 0;
+  parallel.Gather({}, [&] { ++starts; });
+  assert(starts == 1);
   for (std::size_t n : {24, 96, 6144, 192, 768, 792, 24}) {
     reads.clear();
     for (std::size_t k = 0; k < n; ++k) {
@@ -166,13 +168,20 @@ int main() {
       expected[k] = serial.Read(id);
       reads.push_back({id, actual[k].data()});
     }
-    parallel.Gather(reads);
+    const auto initial = starts;
+    parallel.Gather(reads, [&] { ++starts; });
+    assert(starts == initial + 1);
     assert(std::memcmp(expected.data(), actual.data(), n * sizeof(Decoded)) ==
            0);
     assert(parallel.hits == serial.hits && parallel.misses == serial.misses);
   }
   // A failed worker must drain its siblings before returning or reusing
   // output buffers. An invalid scale must not be cached.
+  Reject([&] {
+    parallel.Gather(reads, [] { throw std::runtime_error("launch failed"); });
+  });
+  parallel.Gather(reads);
+  assert(actual.front() == expected.front());
   reads.front().row = 509;
   Reject([&] { parallel.Gather(reads); });
   reads.front().row = 508;

@@ -7,9 +7,10 @@
 
 2026年12月26日に定例4構成を測定し、2026年12月27日に追加4構成を改修後の実行ファイルで各条件3回測り直しました。対象は自作Qwen4 LangFix＋外部Engram Q8_0（MTP・DFlash2）とGlimmer 1.5のUnsloth版・CHiPS版（DFlash2）です。Unsloth Qwen4の単独MTPは反復文12Kで規定長に届かず、この条件を速度集計から除外しました。
 
-- [NemoSandの定例ベンチ](benchmarks/v0450-review-20261226/report.ja.html#nemosand) · [動作検証](../../internal/models/nemochonk-nano/nemosand/V045.ja.md)（12月28日、変更前は216件と冷間起動3回）
+- [NemoSandの定例ベンチ](benchmarks/v0450-review-20261226/report.ja.html#nemosand) · [動作検証](../../internal/models/nemochonk-nano/nemosand/V045.ja.md)（12月29日、改修版を各条件3回、計282件と冷間起動3回）
 - [NemoSandのEngram先読み抑制](benchmarks/nemosand-readahead-20261228/README.md) · [実測と照合結果](benchmarks/nemosand-readahead-20261228/results.json)（4K〜128Kを含む単独・固定負荷と温度1並列、短文・逆順比較）
 - [NemoSandのEngram並列読み込み](benchmarks/nemosand-gather-20261229/README.md)（12月29日、直列・並列初版・採用版の比較とQ8_0キャッシュ、重複除去の検証）
+- [NemoSandの履歴コピー、Engram読み込み、本文生成と思考強度の切り替え](benchmarks/nemosand-gather-20261229/four.ja.md)（12月29日）
 - [3回の測定値と出力照合](benchmarks/v0450-review-20261226/summary.json)
 - [ビルドと比較元](benchmarks/v0450-review-20261226/source-provenance.json)
 - [モデルの版とファイル情報](benchmarks/v0450-review-20261226/model-files.json)

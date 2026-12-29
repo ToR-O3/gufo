@@ -1,0 +1,18 @@
+--- a/nemochonk_runner.cpp
++++ b/nemochonk_runner.cpp
+@@ -1467,9 +1467,14 @@
+       hooks.transfer_streams = transfers->native_streams;
+       hooks.transfer_leases = transfers->leases;
+     }
+-    return gufo::hip::CreateHipComponentCacheResources(
++    auto resources = gufo::hip::CreateHipComponentCacheResources(
+         std::make_unique<NemoChonkCacheAdapter>(access_, identity_, durable_),
+         ledger, std::move(hooks));
++    // The sized pool budgets 16 independent fences per slot. Preserve the
++    // borrowed ranges together before waiting for the reuse of this slot.
++    if (transfers)
++      resources->reassignment_batch_size = 16;
++    return resources;
+   }
+
+   /// The decoded image of `bytes`, from the cache or decoded here.

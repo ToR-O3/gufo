@@ -128,69 +128,38 @@
     }
   },
   "nemosand": {
-    "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
+    "head": "0328e0471d2a7780ffd9055e853f43a892dcc54d",
     "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
     "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
     "files": {
-      "run.py": "290a91b8edf56a672e2d96faef2bf85400506e56396311a646f3dcbdeeb0ceb4",
-      "control.py": "94083a909e928453a90036c9880882e167fe0cf7b2a8d6b6132830c1026e795e"
+      "run.py": "5278215d3f2ed853d03fd44b246fe380247ad381dc29e34c662f9b11b7897144",
+      "control.py": "044ff7b51fb66c00b9d127cf3f388cf32be6ec82a9a66bbc5777cab0d98c36df",
+      "windows-gpu.py": "5763d28e72129d65b0a3ac68174983c80fd07e6e0c6c77e13825e5df23675a47"
     },
-    "module": "ddc9de569d366f73068e1f2612f68ec6c8b56d75865c0e8f92cb6c95f89b3065",
-    "binarySha256": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+    "mode": "phase",
     "api": "0.3.146",
-    "driver_file_count": 24,
     "build": "Linux x86-64, ROCm 10.1 gfx1151, Gufo v0.45 SDK, external nemochonk_nano 0.2.0",
     "nemosand_upstream": "7a3903452055d2e687830d4bf6d5c79ad57c23a6",
-    "mode": "phase",
-    "supplementary": [
-      {
-        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
-        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
-        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
-        "files": {
-          "session.py": "52320eb2b6c4b95334150f4d49c76d64855806dfa07437f745c857581e07faf9",
-          "session-control.py": "fd66af63d1025628691f4a94827071e3998e9e87f7d06c5fc400ea1b61ca4b1c"
-        }
-      },
-      {
-        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
-        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
-        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
-        "files": {
-          "parallel.py": "f506a8afeac8d5b93e51692b6cca75ff8d07b8f8dbc7293cd37bf75285ab0fb3",
-          "parallel-control.py": "62c0b4eec0ea186bfa7c7e999d3f532f8997ff6e2ea2983487fb7ce687a747f3"
-        }
-      },
-      {
-        "head": "1413ba2c917f748b4ac998a9df40aa9d10fff45d",
-        "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
-        "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
-        "files": {
-          "fixed.py": "1cc1fbc63bd328201f7b4d9de907744057ecb3bb47805be422b6417861079b3a",
-          "fixed-control.py": "4b09e4f99718e94033300f7d76e9f60be7b28b52888dad063f5d992d8141e88e"
-        }
-      }
-    ]
-  },
-  "nemosand_readahead": {
-    "head": "40858159e23ade02aad935ebcefdbb7212296a32",
-    "base": "5e99869d3c57945014f4fea4d9a4f096e1652006",
-    "files": {
-      "run.py": "963ff8b75785afd8009b1e82b43b21804ee1221862a1da8dc773a04d20cf828a",
-      "control.py": "e75dd601945228be77c4f6cc991c8b2615e65f37f648b61ea17ebe6b58afed36",
-      "reverse.py": "b10a8b03ed7b2653d807f7b1b9b608f43d8d554dae3897ecdf8ab3ba683e0e10",
-      "reverse-control.py": "7c2461131aebad713d6450a9db641dabfacd00cc83fb9f1ac0649ebc3b5652a4"
+    "driver_file_count": 24,
+    "binarySha256": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
+    "module": "b95940c9071fcc1a709a454cb32c1a9561bd03c4ea806622feb5f30883ec381d",
+    "build_id": "c432075ff06a3973021c4878ceee7fbaf76ddf05e3df122335af6b812ce1d289",
+    "branch": "codex/nemosand-v0440-main",
+    "dirty": true,
+    "source_sha256": {
+      "patches/chunk.patch": "ea192fa8f24babb16fa5c70deb72fb5129b23741e8a1ae50588007a501cdb051",
+      "patches/reassign.patch": "72dbf3ec110722244c1739fe5a58d4d1eb679fdc00237cec8c5be0a63c951b22",
+      "patches/overlap.patch": "5bfdaf6344cc6ea93e7cc0346abaf5a45369f3abaa17c2b659750173e9573f94",
+      "tools/prepare_effort.py": "9aabdad2213e194a36660e1f44b9060048ea4c03685793a2e33e8cad8159958c",
+      "nemosand/rows.hpp": "3ff44cd7daf6928471a9478423376d259937eb8dcab2e867e2324dd6c741566e",
+      "nemosand/batch.hpp": "b67555476e913aca06727d9a2861d3bf1c715b0afdc2e53a2f57740caaf3f504",
+      "nemosand/engram.hpp": "164ea898bab2bdf55c2dab1e33a7b7b9352379937d0587f563b2baf49826f958"
     },
-    "image": "sha256:9bf05c526f7912d7b91e75c668c92beac642374857405d5e6571dfcd9faee212",
-    "driver": "4c07096a292d2ae55860fab8996bac94c3f8f513",
-    "modules": {
-      "old": "ddc9de569d366f73068e1f2612f68ec6c8b56d75865c0e8f92cb6c95f89b3065",
-      "new": "986bfa93268c0de00d6f43b3ac03261d59f325d6d0d8e5a579c669750ca8c9e9",
-      "host": "e5dd0607ded7c2b01ffb4525f58e4ccd871f7efe06c85fe08409b551d56b26fb",
-      "assets": "3be870e6c08b6b6777c400b46d7116db05a4a68d0006a16766ba2154e66c06c1",
-      "build_id": "c432075ff06a3973021c4878ceee7fbaf76ddf05e3df122335af6b812ce1d289"
-    },
-    "build": "Same host and SDK as nemosand. Only nemosand/assets.cpp differs in the 117 source files.",
-    "models": "model-files.json#nemosand"
+    "source_count": 117,
+    "source_manifest_sha256": "f8d72b098e8bcc957f2167dbaea018d3982cd6c9654f8447e78781e0dc95dfc1",
+    "models": "model-files.json#nemosand",
+    "configuration_sha256": "ce6f7abd228486263ce11256694c5a652afb97dac5e16bb2887e37eb47ce1243",
+    "date_jst": "2026-12-29",
+    "notes_ja": "0328e047 に履歴の一括保全と2,048行転送、行の動的分担、生成時の並行読み込みを加えたローカル版。思考強度の事前準備ツールは定例測定に使っていない。"
   }
 }

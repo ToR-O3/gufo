@@ -77,7 +77,7 @@ class OfflineTest(unittest.TestCase):
             "hip/nemochonk_kernels.hip", "hip/nemochonk_kernels.hpp",
             "tests/cache/nemochonk_cache_test.cpp", "tests/oracle/nemochonk_oracle.cpp",
             "tests/oracle/nemochonk_batch_check.cpp", "tests/oracle/nemochonk_spec_check.cpp",
-            "nemochonk_engine.cpp", "nemochonk_engine.hpp",
+            "nemochonk_engine.cpp", "nemochonk_engine.hpp", "nemochonk_state_layout.hpp",
             "nemochonk_speculative.cpp", "nemochonk_speculative.hpp"})
         manifest = json.loads((module / "extension.json").read_text())
         standard = json.loads((base / "extension.json").read_text())
@@ -87,6 +87,10 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(manifest["options"][0]["name"], "--nemosand-config")
         # A preview is drawn on a host copy even when phases are disabled.
         runner = (module / "nemochonk_runner.cpp").read_text()
+        layout = (module / "nemochonk_state_layout.hpp").read_text()
+        self.assertIn("kRowsPerChunk = 2048;", layout)
+        self.assertIn('" chunk_rows:" << kRowsPerChunk', runner)
+        self.assertIn("resources->reassignment_batch_size = 16;", runner)
         save = runner.split("st.pending = selection;", 1)[1].split("st.preview_draw =", 1)[0]
         self.assertNotIn("if (", save)
         self.assertIn("st.preview_draw = sampler.SaveDrawState();", runner)

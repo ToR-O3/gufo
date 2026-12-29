@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -167,10 +169,13 @@ public:
 
   // Only the engine thread submits work. All accesses to a given cache
   // slot run in input order on one worker, including tag collisions.
-  void Gather(std::span<const Request> requests) {
+  void Gather(std::span<const Request> requests,
+              const std::function<void()>& overlap = {}) {
     // Budget readers from likely misses, not the total number of rows.
     // This estimate is only for scheduling. Lookup checks the actual tag.
     const auto serial = [&] {
+      if (overlap)
+        overlap();
       for (const auto& r : requests) {
         const auto& v = Read(r.row);
         std::copy(v.begin(), v.end(), r.dst);
@@ -182,9 +187,11 @@ public:
       if (slots_[r.row % slots_.size()].tag != r.row &&
           ++cold == kReaders * kRowsPerReader)
         break;
-    const auto n = (cold + kRowsPerReader - 1) / kRowsPerReader;
-    if (n <= 1)
+    if (cold <= kRowsPerReader)
       return serial();
+    // A single decode or verify step cannot hide a long queue per reader.
+    const auto per_reader = requests.size() <= 96 ? 1u : kRowsPerReader;
+    const auto n = (cold + per_reader - 1) / per_reader;
     while (workers_.size() < n) {
       try {
         workers_.push_back(std::make_unique<Worker>(*this));
@@ -193,13 +200,28 @@ public:
         return serial();
       }
     }
-    for (std::size_t i = 0; i < n; ++i)
-      workers_[i]->jobs.clear();
+    // Keep colliding tags in input order but let another reader take
+    // the next group while this reader is waiting for a page fault.
+    const auto groups = n * 16;
+    if (jobs_.size() < groups)
+      jobs_.resize(groups);
+    for (std::size_t i = 0; i < groups; ++i)
+      jobs_[i].clear();
     for (auto r : requests)
-      workers_[r.row % slots_.size() % n]->jobs.push_back(r);
+      jobs_[r.row % slots_.size() % groups].push_back(r);
+    groups_ = groups;
+    next_.store(0, std::memory_order_relaxed);
     for (std::size_t i = 0; i < n; ++i)
       workers_[i]->start.release();
+    // Workers own pointers into the caller's input buffer until drained,
+    // even when submitting the independent first block fails.
     std::exception_ptr error;
+    try {
+      if (overlap)
+        overlap();
+    } catch (...) {
+      error = std::current_exception();
+    }
     for (std::size_t i = 0; i < n; ++i) {
       auto& w = *workers_[i];
       w.done.acquire();
@@ -215,7 +237,6 @@ public:
 
 private:
   struct Worker {
-    std::vector<Request> jobs;
     std::binary_semaphore start{0}, done{0};
     std::uint64_t hits{}, misses{};
     std::exception_ptr error;
@@ -230,9 +251,15 @@ private:
               hits = misses = 0;
               error = nullptr;
               try {
-                for (auto r : jobs) {
-                  const auto& v = cache.Lookup(r.row, hits, misses);
-                  std::copy(v.begin(), v.end(), r.dst);
+                for (;;) {
+                  const auto group =
+                      cache.next_.fetch_add(1, std::memory_order_relaxed);
+                  if (group >= cache.groups_)
+                    break;
+                  for (auto r : cache.jobs_[group]) {
+                    const auto& v = cache.Lookup(r.row, hits, misses);
+                    std::copy(v.begin(), v.end(), r.dst);
+                  }
                 }
               } catch (...) {
                 error = std::current_exception();
@@ -280,6 +307,9 @@ private:
   };
   std::span<const std::uint8_t> payload_;
   std::vector<Slot> slots_;
+  std::vector<std::vector<Request>> jobs_;
+  std::size_t groups_{};
+  std::atomic<std::size_t> next_{};
   std::vector<std::unique_ptr<Worker>> workers_;
 };
 

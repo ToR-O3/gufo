@@ -4,6 +4,10 @@
 
 [定例表](../v0450-review-20261226/report.ja.html#nemosand) · [先読み抑制の結果](../nemosand-readahead-20261228/README.md) · [個別値・出力照合・メモリ](../../../../internal/models/nemochonk-nano/nemosand/evidence/v045-gather-20261229.json) · [行の取得](../../../../../external/gufo-nemosand/nemosand/rows.hpp) · [回帰検査](../../../../../external/gufo-nemosand/tests/rows_test.cpp)
 
+[追試で判明した128Kの履歴保全と日本語の読込待ち](wait.ja.md)（12月29日、初版と採用版を再比較）
+
+[続報　NemoSandの履歴コピー、Engram読み込み、本文生成と思考強度の切り替え](four.ja.md)
+
 ## どこで待ち時間が減ったか
 
 先読み抑制済みの直列版と、キャッシュにないと見込む行数で並列度を変える採用版を比較した。各3回の中央値で全値を使用。PrefillとDecodeはtok/s、TTFTはHTTPで最初の思考が届くまでの秒数。読取量は各要求中のサーバープロセスの `read_bytes` 差分で、SSD自体の物理読取量は未測定。

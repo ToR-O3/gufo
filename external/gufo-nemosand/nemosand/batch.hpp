@@ -24,7 +24,7 @@ struct Batch {
                       RowCache& cache, const Regions& regions,
                       std::span<const std::int32_t> history, std::size_t start,
                       std::size_t first, std::size_t count, int tree,
-                      bool prompt) {
+                      bool prompt, const std::function<void()>& overlap = {}) {
     if (!count || count > kBatch || start > history.size() ||
         first > history.size() - start ||
         count > history.size() - start - first)
@@ -54,7 +54,7 @@ struct Batch {
       tau[i] = strength.tau;
       ++enabled;
     }
-    cache.Gather(reads);
+    cache.Gather(reads, overlap);
     return enabled;
   }
 };

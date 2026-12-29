@@ -35,9 +35,13 @@ struct Engram {
               RowStats& stats, std::vector<GateEvent>& pending, bool verify,
               std::span<const std::int32_t> history, std::size_t start,
               std::size_t count, int tree, bool prompt,
-              const auto& check_cancelled, const auto& refresh) {
-    if (assets.settings.prefill_only && !prompt)
+              const auto& check_cancelled, const auto& refresh,
+              const std::function<void()>& overlap = {}) {
+    if (assets.settings.prefill_only && !prompt) {
+      if (overlap)
+        overlap();
       return;
+    }
     if (history.size() != start + count)
       throw std::logic_error("NemoSand: missing session token history");
     if (report && verify)
@@ -48,9 +52,10 @@ struct Engram {
       check_cancelled();
       const auto n = std::min(count - first, Batch::kBatch);
       const auto hits = assets.cache->hits;
-      const auto used = batch.Prepare(assets.settings, *tok, *assets.vocab,
-                                      assets.buckets, *assets.cache, regions,
-                                      history, start, first, n, tree, prompt);
+      const auto used =
+          batch.Prepare(assets.settings, *tok, *assets.vocab, assets.buckets,
+                        *assets.cache, regions, history, start, first, n, tree,
+                        prompt, first ? nullptr : overlap);
       stats.Add(used, assets.cache->hits - hits);
       std::array<float, Batch::kBatch> amounts;
       if (used) {

@@ -9,6 +9,7 @@ I="$(cd ../.. && pwd)"
 exec 9> build/cpu.lock
 flock 9
 nice -n 15 python3 tests/assets_test.py
+nice -n 15 python3 tests/effort_test.py
 nice -n 15 python3 tests/hc_test.py
 cxx=(nice -n 15 g++ -std=c++20 -O0 -Wall -Wextra -Werror -I. -Ibuild/base -I"$I/include" -I"$I")
 for name in temperature rows batch projection; do

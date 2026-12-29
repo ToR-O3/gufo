@@ -1,0 +1,78 @@
+--- a/nemochonk_engine.cpp
++++ b/nemochonk_engine.cpp
+@@ -2383,9 +2383,21 @@
+ }
+
+ void Engine::Inject(Session& s, Scratch& sc, int row0, int rows,
+-                    std::size_t pos0, const PrefillYield* yield, bool verify) {
+-  if (!sc.hc_read_ready)
+-    throw std::logic_error("NemoSand: missing fused block-1 reads");
++                    std::size_t pos0, const PrefillYield* yield, bool verify,
++                    bool first_block) {
++  const auto check_read = [&] {
++    if (!sc.hc_read_ready)
++      throw std::logic_error("NemoSand: missing fused block-1 reads");
++  };
++  std::function<void()> overlap;
++  if (first_block) {
++    overlap = [&] {
++      Block(s, sc, 0, rows, sc.lanes ? 0 : pos0);
++      check_read();
++    };
++  } else {
++    check_read();
++  }
+   const auto& b = blocks_[1];
+   const bool moe = b.kind.ffn == Ffn::kMoe;
+   const bool f16 = sc.prefill && !sc.log &&
+@@ -2407,7 +2419,7 @@
+   try {
+     engram_->Inject(stream_, dst, s.sand_regions_, s.sand_rows_,
+                     s.sand_pending_, verify, s.history(), pos0, rows,
+-                    sc.tree_mode, sc.prefill, cancel, refresh);
++                    sc.tree_mode, sc.prefill, cancel, refresh, overlap);
+   } catch (...) {
+     Check(hipStreamSynchronize(stream_), "drain interrupted injection");
+     throw;
+@@ -2443,8 +2455,13 @@
+   const int groups = yield != nullptr ? std::clamp(yield->groups, 1, n) : 1;
+   int next_group = 1;
+   const bool cancellable = yield != nullptr && yield->cancelled;
+-  for (int il = 0; il < n; ++il) {
+-    if (il == 1 && engram_)
++  // Decode has no prefill yield or cancellation boundary. Submit block 0
++  // while the CPU readers gather the rows needed before block 1.
++  const bool overlap = engram_ && !sc.prefill && !yield;
++  if (overlap)
++    Inject(s, sc, 0, rows, pos0, nullptr, verify_session_ == &s, true);
++  for (int il = overlap ? 1 : 0; il < n; ++il) {
++    if (il == 1 && engram_ && !overlap)
+       Inject(s, sc, 0, rows, pos0, yield, verify_session_ == &s);
+     Block(s, sc, il, rows, pos0);
+     if (cancellable) {
+@@ -2780,8 +2797,12 @@
+     sc.hc_read_ready = false;
+     sc.routed = false;
+     sc.upd_add = nullptr;
+-    for (int il = 0; il < static_cast<int>(blocks_.size()); ++il) {
+-      if (il == 1 && engram_)
++    const bool overlap = engram_ && lanes.size() == 1;
++    if (overlap)
++      Inject(*lanes[0].s, sc, 0, rows, lanes[0].pos0, nullptr, verify, true);
++    for (int il = overlap ? 1 : 0; il < static_cast<int>(blocks_.size());
++         ++il) {
++      if (il == 1 && engram_ && !overlap)
+         for (const auto& lane : lanes)
+           Inject(*lane.s, sc, lane.row0, lane.rows, lane.pos0, nullptr, verify);
+       Block(*lanes[0].s, sc, il, rows, 0);
+--- a/nemochonk_engine.hpp
++++ b/nemochonk_engine.hpp
+@@ -549,7 +549,7 @@
+             int logit_rows, float* logits_out, const PrefillYield* yield,
+             bool follow);
+   void Inject(Session& s, Scratch& sc, int row0, int rows, std::size_t pos0,
+-              const PrefillYield* yield, bool verify);
++              const PrefillYield* yield, bool verify, bool first_block = false);
+   void Block(Session& s, Scratch& sc, int il, int rows, std::size_t pos0);
+   /// The K, V and indexer-key rows of an MQA block for `xa` (sc.proj holds
+   /// them after; with `with_q`, the queries too). With `xq`, the indexer

@@ -1,0 +1,49 @@
+--- a/nemochonk_state_layout.hpp
++++ b/nemochonk_state_layout.hpp
+@@ -46,7 +46,10 @@
+     std::size_t{Config::kGdpConv - 1} * Config::kGdpChannels * 4;
+ inline constexpr std::size_t kLogitsBytes = std::size_t{Config::kVocab} * 4;
+ inline constexpr std::size_t kHiddenBytes = std::size_t{Config::kEmbd} * 4;
+-inline constexpr cache::Rows kRowsPerChunk = 256;
++// One full key/value chunk fits the cache's 1 MiB transfer piece.
++// The checkpoint identity includes chunk_rows, including for disk restores.
++inline constexpr cache::Rows kRowsPerChunk = 2048;
++static_assert(kRowsPerChunk * kKvRowBytes <= (1u << 20));
+ inline constexpr std::size_t kMetaBytes = 64;
+
+ enum class Part : std::uint8_t {
+--- a/tests/cache/nemochonk_cache_test.cpp
++++ b/tests/cache/nemochonk_cache_test.cpp
+@@ -11,7 +11,7 @@
+ //    512), 77, 300 and 512 tokens: the same final logits, the same next 8
+ //    greedy decode logits and the same captured state (every component).
+ // 1. Capture/restore: prefill N tokens in slot A, capture a checkpoint
+-//    through the adapter (rows in 256-row chunks, private state in 4 KiB
++//    through the adapter (rows in layout chunks, private state in 4 KiB
+ //    pieces); restored into fresh slots, through transfer leases and into a
+ //    used slot, the next `tail` teacher-forced tokens give the logits of an
+ //    uninterrupted run. With MTP: greedy speculative decoding (MtpDraftGreedy
+@@ -356,9 +356,9 @@
+         }
+       } else {
+         cp.data[i].resize((hi - lo) * d.row_bytes);
+-        // in 256-row chunks, like the cache
+-        for (gc::Rows r = lo; r < hi; r += 256) {
+-          const auto stop = std::min<gc::Rows>(r + 256, hi);
++        // Use the same chunk boundaries as the cache.
++        for (gc::Rows r = lo; r < hi; r += d.rows_per_chunk) {
++          const auto stop = std::min<gc::Rows>(r + d.rows_per_chunk, hi);
+           CallStream st(pool);
+           auto c = a.CopyRowsOut(
+               slot, d.id, r, stop,
+@@ -392,8 +392,8 @@
+                   "private load %zu", i);
+         }
+       } else {
+-        for (gc::Rows r = lo; r < hi; r += 256) {
+-          const auto stop = std::min<gc::Rows>(r + 256, hi);
++        for (gc::Rows r = lo; r < hi; r += d.rows_per_chunk) {
++          const auto stop = std::min<gc::Rows>(r + d.rows_per_chunk, hi);
+           CallStream st(pool);
+           auto c = a.CopyRowsIn(
+               slot, d.id, r, stop,
